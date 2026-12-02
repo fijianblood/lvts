@@ -6,6 +6,7 @@ import NoquDuo from '../components/NoquDuo';
 import DiscoverServices from '../components/DiscoverServices';
 import DiscoverVision from '../components/DiscoverVision';
 import WhyLvts from '../components/WhyLvts';
+import WorkshopHero from '../components/WorkshopHero';
 import { pageLink } from '../links';
 
 // The line that types itself under the slogan in the hero.
@@ -39,85 +40,83 @@ export default function HomePage({ onNav }: { onNav: (p: string) => void }) {
 
   return (
     <>
-      {/* HERO */}
-      <section style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', overflow: 'hidden', padding: '100px 1.5rem 60px' }}>
-        <video
-          autoPlay muted loop playsInline preload="auto" aria-hidden="true"
-          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.65, zIndex: 0 }}
-        >
-          <source src={`${import.meta.env.BASE_URL}hero-bg.mp4`} type="video/mp4" />
-        </video>
-        <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: 'linear-gradient(135deg, rgba(240,247,255,0.4) 0%, rgba(250,250,254,0.32) 50%, rgba(245,240,255,0.4) 100%)', zIndex: 0 }} />
+      {/* HERO: the words (real text, for Google and screen readers) and the 3D LvTS Workshop. */}
+      <section style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', position: 'relative', overflow: 'hidden', padding: '100px 1.5rem 60px', background: 'linear-gradient(135deg, #f0f7ff 0%, #fafafe 50%, #f5f0ff 100%)' }}>
         <div className="orb" style={{ width: 500, height: 500, background: 'rgba(37,99,235,0.08)', top: '-10%', left: '-8%' }} />
         <div className="orb" style={{ width: 350, height: 350, background: 'rgba(124,58,237,0.07)', bottom: '5%', right: '-5%', animationDelay: '3s' }} />
         <div className="orb" style={{ width: 200, height: 200, background: 'rgba(8,145,178,0.06)', top: '40%', right: '15%', animationDelay: '1.5s' }} />
 
-        <div style={{ position: 'relative', zIndex: 1, maxWidth: 960, textAlign: 'center' }}>
-          {/* Discover LvTS campaign: the message first, then the two experiences, then services. */}
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(37,99,235,0.08)', border: '1px solid rgba(37,99,235,0.2)', borderRadius: 9999, padding: '0.35rem 1rem', marginBottom: '1rem' }}>
-            <div className="pulse-ring" style={{ width: 7, height: 7, borderRadius: '50%', background: '#0891b2' }} />
-            <span style={{ fontSize: '0.75rem', fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#0891b2' }}>🌐 Discover LvTS · Raiwai, Suva, Fiji</span>
-          </div>
-
-          <div style={{ fontSize: '0.8rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#475569', marginBottom: '0.8rem' }}>
-            LomaVata Tech Services · Living With Technology
-          </div>
-
-          <div style={{ position: 'relative', marginBottom: '1rem' }}>
-            <h1 style={{ fontFamily: "'Syne',sans-serif", fontWeight: 800, fontSize: 'clamp(2.3rem,6.4vw,4.5rem)', lineHeight: 1.0, color: '#0f172a', letterSpacing: '-0.02em' }}>
-              Technology brings <span className="grad-text">us together.</span>
-            </h1>
-            <div className="glitch-layer" aria-hidden>
-              <h1 style={{ fontFamily: "'Syne',sans-serif", fontWeight: 800, fontSize: 'clamp(2.3rem,6.4vw,4.5rem)', lineHeight: 1.0, letterSpacing: '-0.02em', opacity: 0.2 }}>
-                Technology brings us together.
-              </h1>
+        <div className="hero-grid">
+          <div className="hero-copy">
+            {/* Discover LvTS campaign: the message first, then the two experiences, then services. */}
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(37,99,235,0.08)', border: '1px solid rgba(37,99,235,0.2)', borderRadius: 9999, padding: '0.35rem 1rem', marginBottom: '1rem' }}>
+              <div className="pulse-ring" style={{ width: 7, height: 7, borderRadius: '50%', background: '#0891b2' }} />
+              <span style={{ fontSize: '0.75rem', fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#0891b2' }}>🌐 Discover LvTS · Raiwai, Suva, Fiji</span>
             </div>
-          </div>
 
-          <p style={{ fontFamily: "'Syne',sans-serif", fontWeight: 800, fontSize: 'clamp(1.2rem,3.6vw,1.9rem)', display: 'flex', gap: '0.55rem', justifyContent: 'center', flexWrap: 'wrap', marginBottom: '0.9rem' }}>
-            <span style={{ color: '#2563eb' }}>Explore.</span><span style={{ color: '#7c3aed' }}>Learn.</span><span style={{ color: '#d97706' }}>Play.</span><span style={{ color: '#0891b2' }}>Connect.</span>
-          </p>
+            <div style={{ fontSize: '0.8rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#475569', marginBottom: '0.8rem' }}>
+              LomaVata Tech Services · Living With Technology
+            </div>
 
-          <div style={{ marginBottom: '1.2rem', minHeight: '2.4rem' }}><TypeWriter /></div>
-
-          <p style={{ fontSize: 'clamp(0.95rem,2vw,1.1rem)', color: '#475569', lineHeight: 1.75, maxWidth: 660, margin: '0 auto 1.6rem' }}>
-            Technology is not just something we use. It is something we can <strong style={{ color: '#0f172a' }}>build, learn from and share</strong>.
-            LomaVata Tech Services is a Fiji-based technology initiative bringing together digital services, interactive learning, gaming and local digital experiences.
-          </p>
-
-          <div style={{ display: 'flex', gap: '0.8rem', justifyContent: 'center', flexWrap: 'wrap' }}>
-            <a {...pageLink('house', onNav)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: 'linear-gradient(140deg,#0e7490,#1e3a8a)', color: '#fff', padding: '0.85rem 1.6rem', borderRadius: 12, fontFamily: "'Space Grotesk',sans-serif", fontWeight: 800, fontSize: '0.95rem', textDecoration: 'none', boxShadow: '0 8px 20px rgba(30,58,138,0.28)', transition: 'transform 0.2s' }}
-              onMouseEnter={e => (e.currentTarget.style.transform = 'translateY(-2px)')}
-              onMouseLeave={e => (e.currentTarget.style.transform = 'translateY(0)')}>
-              🎮 Play Noqublox
-            </a>
-            <a {...pageLink('kids', onNav)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: 'linear-gradient(140deg,#7b5cff,#5b3be6)', color: '#fff', padding: '0.85rem 1.6rem', borderRadius: 12, fontFamily: "'Space Grotesk',sans-serif", fontWeight: 800, fontSize: '0.95rem', textDecoration: 'none', boxShadow: '0 8px 20px rgba(91,59,230,0.28)', transition: 'transform 0.2s' }}
-              onMouseEnter={e => (e.currentTarget.style.transform = 'translateY(-2px)')}
-              onMouseLeave={e => (e.currentTarget.style.transform = 'translateY(0)')}>
-              📚 Start Noqu Vuli
-            </a>
-            <a href="#tech-services"
-              onClick={e => { e.preventDefault(); document.getElementById('tech-services')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: '#fff', border: '1.5px solid rgba(37,99,235,0.3)', color: '#2563eb', padding: '0.85rem 1.6rem', borderRadius: 12, fontFamily: "'Space Grotesk',sans-serif", fontWeight: 800, fontSize: '0.95rem', textDecoration: 'none', boxShadow: '0 2px 8px rgba(37,99,235,0.1)' }}>
-              💻 Our Tech Services
-            </a>
-          </div>
-
-          <p style={{ marginTop: '1.3rem', fontSize: '0.88rem', color: '#64748b' }}>
-            🏝️ Locally inspired. Built in Fiji. You don't have to be a technology expert to explore.
-          </p>
-
-          {/* Stat strip */}
-          <div style={{ marginTop: '4rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '1px', background: 'rgba(37,99,235,0.1)', borderRadius: 12, overflow: 'hidden', border: '1px solid rgba(37,99,235,0.12)' }}>
-            {[{ n: '10+', l: 'Years IT Experience' }, { n: '1500+', l: 'Devices Repaired' }, { n: '4', l: 'Web Projects Live' }, { n: '500+', l: 'Projects Not Live' }].map(s => (
-              <div key={s.l} style={{ background: '#fff', padding: '1.2rem 1rem', textAlign: 'center' }}>
-                <div style={{ fontFamily: "'Syne',sans-serif", fontSize: '1.8rem', fontWeight: 800, color: '#0f172a' }}>{s.n}</div>
-                <div style={{ fontSize: '0.72rem', color: '#94a3b8', letterSpacing: '0.06em', textTransform: 'uppercase', marginTop: '0.2rem' }}>{s.l}</div>
+            <div style={{ position: 'relative', marginBottom: '1rem' }}>
+              <h1 className="hero-h1" style={{ color: '#0f172a' }}>
+                Technology brings <span className="grad-text">us together.</span>
+              </h1>
+              <div className="glitch-layer" aria-hidden>
+                <h1 className="hero-h1" style={{ opacity: 0.2 }}>
+                  Technology brings us together.
+                </h1>
               </div>
-            ))}
+            </div>
+
+            <p className="hero-row" style={{ fontFamily: "'Syne',sans-serif", fontWeight: 800, fontSize: 'clamp(1.2rem,3.6vw,1.9rem)', display: 'flex', gap: '0.55rem', flexWrap: 'wrap', marginBottom: '0.9rem' }}>
+              <span style={{ color: '#2563eb' }}>Explore.</span><span style={{ color: '#7c3aed' }}>Learn.</span><span style={{ color: '#d97706' }}>Play.</span><span style={{ color: '#0891b2' }}>Connect.</span>
+            </p>
+
+            <div style={{ marginBottom: '1.2rem', minHeight: '2.4rem' }}><TypeWriter /></div>
+
+            <p className="hero-lead" style={{ fontSize: 'clamp(0.95rem,2vw,1.1rem)', color: '#475569', lineHeight: 1.75, maxWidth: 660, margin: '0 auto 1.6rem' }}>
+              Technology is not just something we use. It is something we can <strong style={{ color: '#0f172a' }}>build, learn from and share</strong>.
+              LomaVata Tech Services is a Fiji-based technology initiative bringing together digital services, interactive learning, gaming and local digital experiences.
+            </p>
+
+            <div className="hero-row" style={{ display: 'flex', gap: '0.8rem', flexWrap: 'wrap' }}>
+              <a {...pageLink('house', onNav)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: 'linear-gradient(140deg,#0e7490,#1e3a8a)', color: '#fff', padding: '0.85rem 1.6rem', borderRadius: 12, fontFamily: "'Space Grotesk',sans-serif", fontWeight: 800, fontSize: '0.95rem', textDecoration: 'none', boxShadow: '0 8px 20px rgba(30,58,138,0.28)', transition: 'transform 0.2s' }}
+                onMouseEnter={e => (e.currentTarget.style.transform = 'translateY(-2px)')}
+                onMouseLeave={e => (e.currentTarget.style.transform = 'translateY(0)')}>
+                🎮 Play Noqublox
+              </a>
+              <a {...pageLink('kids', onNav)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: 'linear-gradient(140deg,#7b5cff,#5b3be6)', color: '#fff', padding: '0.85rem 1.6rem', borderRadius: 12, fontFamily: "'Space Grotesk',sans-serif", fontWeight: 800, fontSize: '0.95rem', textDecoration: 'none', boxShadow: '0 8px 20px rgba(91,59,230,0.28)', transition: 'transform 0.2s' }}
+                onMouseEnter={e => (e.currentTarget.style.transform = 'translateY(-2px)')}
+                onMouseLeave={e => (e.currentTarget.style.transform = 'translateY(0)')}>
+                📚 Start Noqu Vuli
+              </a>
+              <a href="#tech-services"
+                onClick={e => { e.preventDefault(); document.getElementById('tech-services')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: '#fff', border: '1.5px solid rgba(37,99,235,0.3)', color: '#2563eb', padding: '0.85rem 1.6rem', borderRadius: 12, fontFamily: "'Space Grotesk',sans-serif", fontWeight: 800, fontSize: '0.95rem', textDecoration: 'none', boxShadow: '0 2px 8px rgba(37,99,235,0.1)' }}>
+                💻 Our Tech Services
+              </a>
+            </div>
+
+            <p style={{ marginTop: '1.3rem', fontSize: '0.88rem', color: '#64748b' }}>
+              🏝️ Locally inspired. Built in Fiji. You don't have to be a technology expert to explore.
+            </p>
           </div>
+
+          {/* The 3D LvTS Workshop: every thing in it is also a plain link underneath. */}
+          <WorkshopHero onNav={onNav} />
+        </div>
+
+        {/* Stat strip */}
+        <div style={{ position: 'relative', zIndex: 1, width: '100%', maxWidth: 960, marginTop: '3rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '1px', background: 'rgba(37,99,235,0.1)', borderRadius: 12, overflow: 'hidden', border: '1px solid rgba(37,99,235,0.12)' }}>
+          {[{ n: '10+', l: 'Years IT Experience' }, { n: '1500+', l: 'Devices Repaired' }, { n: '4', l: 'Web Projects Live' }, { n: '500+', l: 'Projects Not Live' }].map(s => (
+            <div key={s.l} style={{ background: '#fff', padding: '1.2rem 1rem', textAlign: 'center' }}>
+              <div style={{ fontFamily: "'Syne',sans-serif", fontSize: '1.8rem', fontWeight: 800, color: '#0f172a' }}>{s.n}</div>
+              <div style={{ fontSize: '0.72rem', color: '#94a3b8', letterSpacing: '0.06em', textTransform: 'uppercase', marginTop: '0.2rem' }}>{s.l}</div>
+            </div>
+          ))}
         </div>
       </section>
 
