@@ -165,6 +165,8 @@ export default function App() {
   return (
     <>
       <NavBar page={menuPage(page)} onNav={navigate} />
+      {/* The page's main content (a "main" landmark, for screen readers). */}
+      <main>
       <AnimatePresence mode="wait" onExitComplete={() => window.scrollTo(0, 0)}>
         <motion.div
           key={page}
@@ -176,6 +178,7 @@ export default function App() {
           {renderPage(page, navigate)}
         </motion.div>
       </AnimatePresence>
+      </main>
       <Footer />
       <ChatWidget page={page} />
     </>

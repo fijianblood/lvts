@@ -135,3 +135,83 @@ body {
   .noqu-duo-chips { display: none; }
   .noqu-duo-btn { width: 100%; padding: 0.65rem 0.5rem; font-size: 0.82rem; }
 }
+
+/* Home page hero: the words on the left, the 3D LvTS Workshop on the right
+   (stacked on phones: words first). See HomePage.tsx and WorkshopHero.tsx. */
+.hero-grid { position: relative; z-index: 1; width: 100%; max-width: 1220px; display: grid; grid-template-columns: 1fr; gap: 2rem; align-items: center; }
+.hero-copy { text-align: center; }
+.hero-copy .hero-row { justify-content: center; }
+.hero-h1 { font-family: 'Syne', sans-serif; font-weight: 800; font-size: clamp(2.3rem, 6.4vw, 4.5rem); line-height: 1.0; letter-spacing: -0.02em; }
+@media (min-width: 980px) {
+  .hero-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 2.6rem; }
+  .hero-copy { text-align: left; }
+  .hero-copy .hero-row { justify-content: flex-start; }
+  .hero-copy .hero-lead { margin-left: 0 !important; }
+  .hero-h1 { font-size: clamp(2.6rem, 4.4vw, 3.9rem); }
+}
+
+.ws-wrap { width: 100%; }
+.ws-stage {
+  position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: 28px; overflow: hidden; isolation: isolate;
+  background:
+    radial-gradient(ellipse 60% 40% at 18% 22%, rgba(255,255,255,0.45), transparent 70%),
+    radial-gradient(ellipse 50% 30% at 70% 12%, rgba(255,255,255,0.35), transparent 70%),
+    linear-gradient(180deg, #a9b8ef 0%, #d9b5dc 34%, #ffc6a0 68%, #ffe1b6 100%);
+  box-shadow: 0 24px 60px rgba(30,58,138,0.22), inset 0 0 0 1px rgba(255,255,255,0.5);
+}
+.ws-sun { position: absolute; width: 38%; aspect-ratio: 1; right: -6%; bottom: 8%; border-radius: 50%; z-index: 0;
+  background: radial-gradient(circle, rgba(255,247,220,0.95) 0 22%, rgba(255,214,150,0.55) 40%, rgba(255,190,140,0) 70%); }
+.ws-stage picture, .ws-still { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ws-still { object-fit: cover; z-index: 1; transition: opacity 0.6s ease; }
+.ws-still.is-gone { opacity: 0; pointer-events: none; }
+.ws-live { position: absolute; inset: 0; z-index: 2; opacity: 0; transition: opacity 0.6s ease; }
+.ws-live.is-live { opacity: 1; }
+.ws-canvas { width: 100%; height: 100%; display: block; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+.ws-hint { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 3; white-space: nowrap; pointer-events: none;
+  background: rgba(15,23,42,0.72); color: #fff; font-size: 0.75rem; font-weight: 600; padding: 0.35rem 0.8rem; border-radius: 999px;
+  animation: ws-hint-out 0.6s ease 6s forwards; }
+@keyframes ws-hint-out { to { opacity: 0; } }
+
+/* A small pulsing button over each tappable thing. */
+.ws-dot { position: absolute; left: 0; top: 0; width: 34px; height: 34px; margin: -17px 0 0 -17px; padding: 0; border: 0; background: none; cursor: pointer; z-index: 3; }
+.ws-dot::before { content: ''; position: absolute; inset: 10px; border-radius: 50%; background: #fff; border: 3px solid #0891b2; box-shadow: 0 2px 6px rgba(15,23,42,0.35); transition: transform 0.15s; }
+.ws-dot-ring { position: absolute; inset: 6px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.9); animation: ws-ring 2.4s ease-out infinite; }
+@keyframes ws-ring { 0% { transform: scale(0.6); opacity: 0.9; } 80%, 100% { transform: scale(1.5); opacity: 0; } }
+.ws-dot-label { position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, 4px); white-space: nowrap; pointer-events: none; opacity: 0;
+  background: #0f172a; color: #fff; font-family: 'Space Grotesk', sans-serif; font-size: 0.75rem; font-weight: 700; padding: 0.3rem 0.6rem; border-radius: 8px; transition: opacity 0.15s, transform 0.15s; }
+.ws-dot:hover::before, .ws-dot:focus-visible::before, .ws-dot.is-hot::before, .ws-dot.is-on::before { transform: scale(1.25); border-color: #d97706; }
+.ws-dot:hover .ws-dot-label, .ws-dot:focus-visible .ws-dot-label, .ws-dot.is-hot .ws-dot-label, .ws-dot.is-on .ws-dot-label { opacity: 1; transform: translate(-50%, -2px); }
+.ws-dot:focus-visible { outline: 3px solid #2563eb; outline-offset: 0; border-radius: 50%; }
+
+/* The card for the thing you picked. */
+.ws-card { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 4; max-width: 420px; margin: 0 auto; text-align: left;
+  background: rgba(255,255,255,0.96); border: 1px solid rgba(15,23,42,0.08); border-radius: 18px; padding: 0.95rem 1.1rem 1rem;
+  box-shadow: 0 14px 36px rgba(15,23,42,0.25); animation: ws-card-in 0.25s ease; }
+@keyframes ws-card-in { from { opacity: 0; transform: translateY(10px); } }
+.ws-card-x { position: absolute; top: 6px; right: 8px; width: 34px; height: 34px; border: 0; background: none; font-size: 1.4rem; line-height: 1; color: #64748b; cursor: pointer; border-radius: 50%; }
+.ws-card-x:hover { background: #f1f5f9; }
+.ws-card-title { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 1.1rem; color: #0f172a; padding-right: 2rem; }
+.ws-card-text { font-size: 0.86rem; color: #475569; line-height: 1.55; margin: 0.3rem 0 0.75rem; }
+.ws-card-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.ws-card-go, .ws-card-alt { display: inline-flex; align-items: center; padding: 0.6rem 1rem; border-radius: 10px; font-weight: 800; font-size: 0.88rem; text-decoration: none; }
+.ws-card-go { background: linear-gradient(140deg, #0e7490, #1e3a8a); color: #fff; }
+.ws-card-alt { background: #fff; color: #1e3a8a; border: 1.5px solid rgba(30,58,138,0.3); }
+
+/* The same things as plain links, for Google and for phones without 3D. */
+.ws-links { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: center; align-items: center; margin-top: 0.9rem; }
+.ws-links-label { width: 100%; text-align: center; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #64748b; margin-bottom: 0.1rem; }
+.ws-chip { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.38rem 0.75rem; border-radius: 999px; background: #fff; border: 1px solid #e2e8f0;
+  color: #1e3a8a; font-size: 0.78rem; font-weight: 700; text-decoration: none; box-shadow: 0 1px 3px rgba(15,23,42,0.06); transition: border-color 0.15s, transform 0.15s; }
+.ws-chip:hover { border-color: #0891b2; transform: translateY(-1px); }
+@media (max-width: 639px) {
+  .ws-stage { aspect-ratio: 5 / 4; border-radius: 22px; }
+  .ws-dot { width: 30px; height: 30px; margin: -15px 0 0 -15px; }
+  .ws-dot::before { inset: 10px; border-width: 2.5px; }
+  .ws-dot-ring { inset: 7px; }
+  .ws-hint { font-size: 0.7rem; top: 8px; }
+  .ws-chip { font-size: 0.74rem; padding: 0.34rem 0.65rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-dot-ring, .ws-hint { animation: none; }
+  .ws-still, .ws-live { transition: none; }
+}
