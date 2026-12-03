@@ -33,7 +33,7 @@ export default function BlogPage({ onNav }: { onNav: (p: string) => void }) {
               <p style={{ color: '#475569', lineHeight: 1.7, margin: '0 0 1rem' }}>{p.description}</p>
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '1rem', fontSize: '0.82rem', color: '#64748b' }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}><CalendarDays size={15} /> <time dateTime={p.date}>{formatDate(p.date)}</time></span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}><Clock size={15} /> {readMinutes(postMarkdown(p.slug))} min read</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}><Clock size={15} /> {p.minutes ?? readMinutes(postMarkdown(p.slug))} min read</span>
                 <span>By {p.author}</span>
                 <a {...pageLink(`post-${p.slug}`, onNav)} style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: '0.3rem', color: '#2563eb', fontWeight: 700, textDecoration: 'none' }}>
                   Read <ArrowRight size={15} />

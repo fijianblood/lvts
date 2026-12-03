@@ -21,8 +21,21 @@ re-explained. Last updated 15 November 2026.
 ## Pages
 Home, Services, Loma (/loma/, was Ask LvTS), Rewards, Noqublox, Kids (Noqu Vuli + Little Chef),
 LabVIEW Help, Neuron Lab (/neuron-lab/) + its guide (/neuron-lab/learn/), Free Tools, MediTrack,
-Blog + one page per post. 15 pages in the sitemap.
+Blog + one page per post. 17 pages in the sitemap.
 Each page has its own Google title, description and link-preview image.
+
+## AI learning path (Dec 2026)
+- Four steps, easiest first, shown as a path bar under each page's hero and a "Next step" card at the bottom
+  (`src/data/aiPath.ts`, `src/components/learn/LearnBits.tsx`): 1 Play = Neuron Lab, 2 Story = How AI learns,
+  3 Deep dive 1 = blog post /blog/perceptron-to-backprop/, 4 Deep dive 2 = /blog/how-transformers-work/.
+- Each step ends with a "Check yourself" quiz (`src/data/aiQuizzes.ts`). Dotted words open a one-line meaning
+  card (`src/data/aiGlossary.ts`, `src/components/learn/Glossary.tsx`); the guide has a full "Words to know" list.
+- The two deep dives come from the owner's "Perceptron to Transformer" notes, rewritten to match the Neuron Lab
+  (inputs 0/1, dials −2 to 2, nudges of 0.1, 100 rounds). Maths sits behind "Show the maths"; research details
+  behind "For the curious". No maths script is downloaded. Worked numbers (backprop, attention) are computed by
+  `src/lib/deepDive.ts` and checked in `tests/site/learn.test.ts`.
+- Interactive blog posts: set `interactive: true` and `minutes` in `src/data/blogPosts.ts` and put the page in
+  `src/pages/posts/<slug>.tsx` (loaded only when opened). Markdown posts work as before.
 
 ## Neuron Lab (/neuron-lab/ and /neuron-lab/learn/)
 - One artificial neuron (perceptron) visitors play with by hand, then teach AND, OR or NOT

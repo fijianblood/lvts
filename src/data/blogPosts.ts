@@ -23,9 +23,38 @@ export interface BlogPost {
   author: string;
   /** Short topic labels shown on the post card. */
   tags: string[];
+  /**
+   * An interactive post: its page is src/pages/posts/<slug>.tsx instead of a
+   * Markdown file (for drawings and controls Markdown can't hold).
+   */
+  interactive?: boolean;
+  /** Reading time for interactive posts (Markdown posts count their own words). */
+  minutes?: number;
 }
 
 export const BLOG_POSTS: BlogPost[] = [
+  {
+    slug: 'perceptron-to-backprop',
+    title: 'Perceptron to backprop: how AI’s dials learn (deep dive, part 1)',
+    seoTitle: 'How Neural Networks Learn: Perceptron to Backprop | LvTS',
+    description: 'A picture-led walk from a board of switches and dials to backpropagation and a 13,002-weight digit reader, with real numbers you can check and a Colab script.',
+    date: '2026-12-03',
+    author: 'Josese Sahib',
+    tags: ['AI', 'Machine learning', 'Interactive'],
+    interactive: true,
+    minutes: 14,
+  },
+  {
+    slug: 'how-transformers-work',
+    title: 'How transformers work: attention, explained simply (deep dive, part 2)',
+    seoTitle: 'How Transformers Work: Attention Explained Simply | LvTS',
+    description: 'The idea inside ChatGPT and Claude in plain words: query, key and value, the mask and the 2017 paper “Attention Is All You Need”, with a table to play with.',
+    date: '2026-12-03',
+    author: 'Josese Sahib',
+    tags: ['AI', 'Transformers', 'Interactive'],
+    interactive: true,
+    minutes: 11,
+  },
   {
     slug: 'one-letter-typosquat-attack',
     title: 'One missing letter: how a fake activation site infected PCs with malware',

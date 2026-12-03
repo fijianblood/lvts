@@ -1,3 +1,4 @@
+import { lazy, Suspense, type ComponentType } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { ArrowLeft, CalendarDays, Clock, MessageCircle } from 'lucide-react';
@@ -5,8 +6,15 @@ import type { BlogPost } from '../data/blogPosts';
 import { pageLink } from '../links';
 import { formatDate, postMarkdown, readMinutes } from '../lib/blog';
 
+type PostModule = { default: ComponentType<{ onNav: (p: string) => void }> };
+// Interactive posts (src/pages/posts/<slug>.tsx) load only when opened.
+const INTERACTIVE = Object.fromEntries(
+  Object.entries(import.meta.glob<PostModule>('./posts/*.tsx')).map(([file, load]) => [file.slice('./posts/'.length, -'.tsx'.length), lazy(load)]),
+);
+
 export default function BlogPostPage({ post, onNav }: { post: BlogPost; onNav: (p: string) => void }) {
   const md = postMarkdown(post.slug);
+  const Interactive = post.interactive ? INTERACTIVE[post.slug] : undefined;
   return (
     <article style={{ background: '#fff' }}>
       <style>{`
@@ -45,11 +53,16 @@ export default function BlogPostPage({ post, onNav }: { post: BlogPost; onNav: (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.1rem', fontSize: '0.88rem', color: '#cbd5e1' }}>
             <span>By {post.author}, LomaVata Tech Services</span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}><CalendarDays size={15} /> <time dateTime={post.date}>{formatDate(post.date)}</time></span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}><Clock size={15} /> {readMinutes(md)} min read</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}><Clock size={15} /> {post.minutes ?? readMinutes(md)} min read</span>
           </div>
         </div>
       </header>
 
+      {Interactive ? (
+        <Suspense fallback={<div style={{ padding: '80px 1.5rem', textAlign: 'center', color: '#64748b' }}>Loading the post…</div>}>
+          <Interactive onNav={onNav} />
+        </Suspense>
+      ) : (
       <div style={{ padding: '40px 1.5rem 60px' }}>
         <div className="blog-body" style={{ maxWidth: 760, margin: '0 auto' }}>
           <ReactMarkdown
@@ -66,6 +79,7 @@ export default function BlogPostPage({ post, onNav }: { post: BlogPost; onNav: (
           </ReactMarkdown>
         </div>
       </div>
+      )}
 
       <footer style={{ padding: '0 1.5rem 120px' }}>
         <div style={{ maxWidth: 760, margin: '0 auto', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 16, padding: '1.5rem', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '1rem', justifyContent: 'space-between' }}>
