@@ -5,8 +5,15 @@ import { existsSync, readFileSync } from 'node:fs';
 import { BLOG_POSTS } from '../../src/data/blogPosts.ts';
 import { pageFromPath, routeById } from '../../src/data/routes.ts';
 
+test('every interactive post has its page file and a reading time', () => {
+  for (const p of BLOG_POSTS.filter((x) => x.interactive)) {
+    assert.ok(existsSync(`src/pages/posts/${p.slug}.tsx`), `src/pages/posts/${p.slug}.tsx is missing`);
+    assert.ok(p.minutes && p.minutes > 0, `${p.slug} needs minutes`);
+  }
+});
+
 test('every post has its Markdown file, with no title line of its own', () => {
-  for (const p of BLOG_POSTS) {
+  for (const p of BLOG_POSTS.filter((x) => !x.interactive)) {
     const file = `src/blog/posts/${p.slug}.md`;
     assert.ok(existsSync(file), `${file} is missing`);
     const md = readFileSync(file, 'utf8');

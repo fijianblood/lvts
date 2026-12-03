@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
-import { ArrowLeft, BookOpen, Brain, ExternalLink } from 'lucide-react';
+import { ArrowLeft, ExternalLink } from 'lucide-react';
+import { GlossaryList, GlossarySheet, Term } from '../components/learn/Glossary';
+import { NextStep, PathBar, QuickCheck } from '../components/learn/LearnBits';
 import { DotsSquare, MistakesChart, XorNetwork } from '../components/neuron/LearnDiagrams';
 import { workedExample, xorRows } from '../lib/neuronExamples';
 import { fmt } from '../lib/perceptron';
@@ -25,6 +27,7 @@ const TOC = [
   { id: 'modern-ai', label: '5. Modern AI' },
   { id: 'at-home', label: '6. Starting at home' },
   { id: 'learning-path', label: '7. A learning path' },
+  { id: 'words', label: 'Words to know' },
 ];
 
 const TIMELINE: { year: string; title: string; text: ReactNode }[] = [
@@ -122,6 +125,7 @@ export default function NeuronLearnPage({ onNav }: { onNav: (p: string) => void 
           </nav>
         </div>
       </section>
+      <PathBar current="neuron-learn" onNav={onNav} />
 
       <Section id="where-ai-begins" n={1} title="Where AI begins">
         <P>AI did not start with computers that talk. It started more than 80 years ago with a simple question: can we describe a brain cell with maths?</P>
@@ -193,7 +197,7 @@ export default function NeuronLearnPage({ onNav }: { onNav: (p: string) => void 
           <li>Nudge each weight: <b>new weight = old weight + learning rate × error × that input</b>.</li>
           <li>Nudge the bias: <b>new bias = old bias + learning rate × error</b>.</li>
         </ol>
-        <P>The <b>learning rate</b> is how big each nudge is. The Neuron Lab uses 0.1. Too big and the neuron jumps around; too small and it learns slowly.</P>
+        <P>The <b><Term k="learning-rate">learning rate</Term></b> is how big each nudge is. The Neuron Lab uses 0.1. Too big and the neuron jumps around; too small and it learns slowly.</P>
         <P>Notice three things about the rule:</P>
         <ul className="ln-list">
           <li>If the guess was right, the error is 0, so nothing changes.</li>
@@ -202,7 +206,7 @@ export default function NeuronLearnPage({ onNav }: { onNav: (p: string) => void 
         </ul>
 
         <H3>Worked example: teaching AND</H3>
-        <P>Start: weight 1 = 0, weight 2 = 0, bias = 0, learning rate 0.1. One pass through all four examples is called a <b>round</b> (in AI jargon, an <i>epoch</i>). The table lists only the mistakes, because correct guesses change nothing.</P>
+        <P>Start: weight 1 = 0, weight 2 = 0, bias = 0, learning rate 0.1. One pass through all four examples is called a <b><Term k="round">round</Term></b> (in AI jargon, an <i>epoch</i>). The table lists only the mistakes, because correct guesses change nothing.</P>
         <Table head={['Round', 'Example', 'Guess', 'Should be', 'Nudge', 'Weight 1', 'Weight 2', 'Bias']}
           rows={worked.rows.map((r) => [String(r.round), r.example, String(r.guess), String(r.right), r.up ? 'up' : 'down', fmt(r.after.w1), fmt(r.after.w2), fmt(r.after.bias)])} />
         <P>
@@ -268,6 +272,11 @@ export default function NeuronLearnPage({ onNav }: { onNav: (p: string) => void 
         <P>Repeat this for thousands or millions of examples, and the whole network slowly improves.</P>
         <P><b>Gradient descent, the picture.</b> Imagine standing on a hilly field in the dark, trying to reach the lowest valley, where the error is smallest. You can’t see far, but you can feel which way the ground slopes under your feet. So you take a small step downhill, feel again, and step again. The learning rate is the size of each step. Backpropagation is how the network feels the slope for every one of its weights at once.</P>
         <P><b>Why it needs so many examples.</b> A network with millions of weights has millions of knobs to set. To set them well, it needs to see enough examples, with enough variety, that it learns the general pattern instead of just memorising the training examples. Memorising is called <b>overfitting</b>: the network does well on examples it has seen and badly on new ones. That’s why we always test on examples kept aside, which the network never trained on.</P>
+        <figure className="ln-figure">
+          <img src={`${import.meta.env.BASE_URL}learn/mnist-weights.png`} width={1080} height={585} loading="lazy" style={{ width: '100%', height: 'auto', display: 'block' }}
+            alt="The first-layer weights of 16 hidden neurons as 28 by 28 pictures: random speckle before training, smooth stroke-like patterns after" />
+          <figcaption>What learning looks like inside. Each square is one hidden neuron’s 784 weights drawn as a picture (red = positive, blue = negative): random speckle before training, smooth strokes after, the patterns each neuron learned to look for. From Joe’s own run in Google Colab; the full story is in <a {...pageLink('post-perceptron-to-backprop', onNav)} className="ln-link">deep dive part 1</a>.</figcaption>
+        </figure>
         <Note><b>Connection to Joe’s MNIST model.</b> The Keras model Joe trained in Google Colab did exactly this: 784 inputs, one or more hidden layers, 10 outputs, backpropagation and gradient descent, run automatically by TensorFlow. The Neuron Lab shows the same process with one neuron, so every number is visible.</Note>
       </Section>
 
@@ -405,18 +414,21 @@ print(torch.cuda.is_available())   # True means PyTorch can use the NVIDIA card`
         </ul>
       </Section>
 
-      {/* Back to the lab + credits */}
-      <section style={{ padding: '56px 1.5rem 72px', background: '#f8fafc' }}>
-        <div className="ln-wrap" style={{ textAlign: 'center' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', color: ACCENT, fontWeight: 700, marginBottom: '0.6rem' }}><Brain size={18} /> Ready to try it?</div>
-          <h2 className="ln-h2" style={{ marginBottom: '1rem' }}>Watch the neuron learn for yourself</h2>
-          <a {...pageLink('neuron-lab', onNav)} className="ln-btn"><BookOpen size={18} /> Open the Neuron Lab</a>
-          <p style={{ maxWidth: 680, margin: '2rem auto 0', color: BODY, lineHeight: 1.75 }}>
-            Built by LomaVata Tech Services, Raiwai, Suva. Want AI or a website for your business?{' '}
-            <a {...pageLink('services', onNav)} style={{ color: '#2563eb', fontWeight: 700 }}>Contact LvTS</a>.
-          </p>
-        </div>
+      <Section id="words" n={8} title="Words to know" alt>
+        <P>Every word on this page that might be new, in one line each. On the Neuron Lab and the deep-dive posts, tap a dotted word to see its line.</P>
+        <GlossaryList />
+      </Section>
+
+      <section style={{ background: '#fff', paddingTop: 40 }}><QuickCheck id="neuron-learn" /></section>
+      <NextStep current="neuron-learn" onNav={onNav} />
+
+      <section style={{ padding: '32px 1.5rem 72px', background: '#fff', textAlign: 'center' }}>
+        <p style={{ maxWidth: 680, margin: '0 auto', color: BODY, lineHeight: 1.75 }}>
+          Built by LomaVata Tech Services, Raiwai, Suva. Want AI or a website for your business?{' '}
+          <a {...pageLink('services', onNav)} style={{ color: '#2563eb', fontWeight: 700 }}>Contact LvTS</a>.
+        </p>
       </section>
+      <GlossarySheet />
     </div>
   );
 }

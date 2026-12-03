@@ -1,6 +1,8 @@
 import { useEffect, useReducer, type ReactNode } from 'react';
 import { useReducedMotion } from 'framer-motion';
-import { Brain, Footprints, Play, Pause, Shuffle, RotateCcw, Fish, BookOpen, Check, X, ShieldCheck, Smartphone, Sparkles } from 'lucide-react';
+import { Brain, Footprints, Play, Pause, Shuffle, RotateCcw, Fish, Check, X, ShieldCheck, Smartphone, Sparkles } from 'lucide-react';
+import { GlossarySheet, Term } from '../components/learn/Glossary';
+import { NextStep, PathBar, QuickCheck } from '../components/learn/LearnBits';
 import NeuronDiagram from '../components/neuron/NeuronDiagram';
 import {
   EXAMPLES, MAX_ROUNDS, START, allRight, fmt, guess, lessonById, randomNeuron, signed, step, total,
@@ -229,7 +231,7 @@ export default function NeuronLabPage({ onNav }: { onNav: (p: string) => void })
             Watch one artificial neuron <span style={{ color: '#5eead4' }}>learn</span>
           </h1>
           <p style={{ color: '#cbd5e1', fontSize: '1.05rem', lineHeight: 1.7, maxWidth: 700, marginBottom: '1.25rem' }}>
-            Every AI, even a chatbot, is built from tiny switches called neurons. Here is one of them. Move its numbers by hand, then press teach and watch it learn a rule by itself, fixing its own mistakes.
+            Every AI, even a chatbot, is built from tiny switches called <Term k="neuron">neurons</Term>. Here is one of them. Move its numbers by hand, then press teach and watch it learn a rule by itself, fixing its own mistakes.
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem 1.4rem', color: '#94a3b8', fontSize: '0.85rem' }}>
             <span className="nl-fact"><ShieldCheck size={16} color="#5eead4" /> No sign-in, nothing sent anywhere</span>
@@ -238,6 +240,7 @@ export default function NeuronLabPage({ onNav }: { onNav: (p: string) => void })
           </div>
         </div>
       </section>
+      <PathBar current="neuron-lab" onNav={onNav} />
 
       {/* The lab */}
       <section style={{ padding: '32px 1rem 56px', background: '#f8fafc' }}>
@@ -367,17 +370,8 @@ export default function NeuronLabPage({ onNav }: { onNav: (p: string) => void })
         </div>
       </section>
 
-      {/* Learn more */}
-      <section style={{ padding: '56px 1.5rem', background: '#f8fafc' }}>
-        <div style={{ maxWidth: 900, margin: '0 auto', background: 'linear-gradient(135deg,#0f172a,#134e4a)', borderRadius: 22, padding: 'clamp(1.5rem,4vw,2.4rem)', color: '#fff' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#5eead4', fontWeight: 700, fontSize: '0.8rem', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '0.6rem' }}><BookOpen size={16} /> Learn more</div>
-          <h2 style={{ fontFamily: "'Syne',sans-serif", fontWeight: 800, fontSize: 'clamp(1.4rem,3.5vw,1.9rem)', lineHeight: 1.2, marginBottom: '0.7rem' }}>From one neuron to chatbots</h2>
-          <p style={{ color: '#cbd5e1', lineHeight: 1.7, marginBottom: '1.3rem', maxWidth: 640 }}>
-            Where AI began in 1943, how this neuron works and learns step by step, why layers solve XOR, how chatbots are made, and how to start learning AI on your own computer.
-          </p>
-          <a {...pageLink('neuron-learn', onNav)} className="nl-btn nl-btn-light">Read the guide</a>
-        </div>
-      </section>
+      <section style={{ background: '#fff', paddingTop: 8 }}><QuickCheck id="neuron-lab" /></section>
+      <NextStep current="neuron-lab" onNav={onNav} />
 
       {/* Credits */}
       <section style={{ padding: '40px 1.5rem 72px', background: '#fff', textAlign: 'center' }}>
@@ -386,6 +380,7 @@ export default function NeuronLabPage({ onNav }: { onNav: (p: string) => void })
           <a {...pageLink('services', onNav)} style={{ color: '#2563eb', fontWeight: 700 }}>Contact LvTS</a>.
         </p>
       </section>
+      <GlossarySheet />
     </div>
   );
 }
