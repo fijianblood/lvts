@@ -114,6 +114,12 @@ export const ROUTES: PageRoute[] = [
     heading: 'How AI learns: from one neuron to chatbots',
   },
   {
+    id: 'hand-tracker', label: 'Hand Tracker', slug: 'hand-tracker',
+    title: 'Hand Tracker: Bounce a Ball With Your Hands | LvTS',
+    description: 'A free webcam game from LomaVata Tech Services: AI reads your hand signs in your browser and you keep the ball in the air. Nothing is uploaded.',
+    heading: 'Hand Tracker: bounce the ball with your hands',
+  },
+  {
     id: 'tools', label: 'Free Tools', slug: 'tools',
     title: 'Free Image to PDF, PDF Merge & Photo Sketch Tools | LvTS',
     description: 'Free tools: photos (JPEG, HEIC, DNG) to PDF, PDF merge and pencil sketch, all in your browser, plus a free YouTube downloader that runs on Google Colab.',
