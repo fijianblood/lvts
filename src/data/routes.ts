@@ -115,9 +115,9 @@ export const ROUTES: PageRoute[] = [
   },
   {
     id: 'hand-tracker', label: 'Hand Tracker', slug: 'hand-tracker',
-    title: 'Hand Tracker: Bounce a Ball With Your Hands | LvTS',
-    description: 'A free webcam game from LomaVata Tech Services: AI reads your hand signs in your browser and you keep the ball in the air. Nothing is uploaded.',
-    heading: 'Hand Tracker: bounce the ball with your hands',
+    title: 'Hand Tracker: Ball Game and Sign Letters | LvTS',
+    description: 'Free from LomaVata Tech Services: a webcam ball game and ASL-style sign letters, read by AI right in your browser. Your video is never uploaded.',
+    heading: 'Hand Tracker: play and spell with your hands',
   },
   {
     id: 'tools', label: 'Free Tools', slug: 'tools',
