@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Camera, Maximize, RotateCcw, Play, ShieldCheck, Wrench, MessageCircle, Circle, Type, Delete, Space, Eraser } from 'lucide-react';
-import { HAND_SIGNS, growReach, newGame, parseReach, signFor, stepGame, type Box, type Game, type Reach } from '../lib/handGame';
+import { HAND_SIGNS, growReach, newGame, parseReach, signFor, speedLevel, stepGame, type Box, type Game, type Reach } from '../lib/handGame';
+import { drawBall, updateTrail, type TrailPoint } from '../lib/fireBall';
 import { LETTER_RULES, Speller, fingersUp, readLetter, type Point } from '../lib/fingerspell';
 import { pageLink } from '../links';
 import { CONTACT } from '../data/contact';
@@ -117,6 +118,7 @@ export default function HandTrackerPage({ onNav }: { onNav: (p: string) => void 
     speller: new Speller(900),
     stream: null as MediaStream | null,
     game: newGame(800) as Game,
+    trail: [] as TrailPoint[],
     reach: parseReach(readStored(REACH_KEY)) as Reach | null,
     best: Number(readStored(BEST_KEY)) || 0,
   });
@@ -133,6 +135,7 @@ export default function HandTrackerPage({ onNav }: { onNav: (p: string) => void 
 
   const restart = useCallback(() => {
     live.current.game = newGame(canvasRef.current?.width ?? 800);
+    live.current.trail = [];
     setOver(false);
   }, []);
 
@@ -323,24 +326,36 @@ export default function HandTrackerPage({ onNav }: { onNav: (p: string) => void 
 
     // The game.
     const wasOver = l.game.over;
-    l.game = stepGame(l.game, boxes, canvas.width, canvas.height);
+    // A hand the model reads as closed (a fist) is a punch.
+    l.game = stepGame(l.game, hands.map((p) => ({ box: p.bbox, fist: p.label === 'closed' })), canvas.width, canvas.height);
+    l.trail = updateTrail(l.trail, l.game);
     if (l.game.over && !wasOver) {
       if (l.game.score > l.best) { l.best = l.game.score; store(BEST_KEY, String(l.best)); }
       setOver(true);
     }
-    const { ball, score } = l.game;
-    ctx.fillStyle = 'orange';
-    ctx.beginPath();
-    ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
-    ctx.fill();
+    const { score } = l.game;
+    drawBall(ctx, l.game, l.trail);
 
     ctx.fillStyle = 'white';
     ctx.strokeStyle = 'black';
     ctx.lineWidth = 4;
     ctx.font = '26px sans-serif';
-    for (const [text, y] of [[`Score: ${score}`, 34], [`Best: ${l.best}`, 66]] as const) {
+    for (const [text, y] of [[`Score: ${score}`, 34], [`Best: ${l.best}`, 66], [`Speed: ${speedLevel(score) + 1}`, 98]] as const) {
       ctx.strokeText(text, 15, y);
       ctx.fillText(text, 15, y);
+    }
+    if (l.game.punchFlash > 0) {
+      const t = l.game.punchFlash / 45;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, t * 1.5);
+      ctx.font = `800 ${Math.round(Math.max(36, Math.min(80, canvas.width / 10)) * (1.3 - 0.3 * t))}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#7c2d12';
+      ctx.fillStyle = '#fbbf24';
+      ctx.strokeText('PUNCH!', canvas.width / 2, canvas.height * 0.22);
+      ctx.fillText('PUNCH!', canvas.width / 2, canvas.height * 0.22);
+      ctx.restore();
     }
     if (l.game.over) {
       ctx.font = `${Math.max(22, Math.min(44, canvas.width / 18))}px sans-serif`;
@@ -441,13 +456,13 @@ export default function HandTrackerPage({ onNav }: { onNav: (p: string) => void 
         </h1>
         <p style={{ color: MUTED, fontSize: '1rem', lineHeight: 1.75 }}>
           Made by <b>LomaVata Tech Services (LvTS)</b> in Raiwai, Suva. AI running right in your browser watches
-          your hands. In the <b>Ball game</b>, keep the orange ball in the air and see your hand sign (open hand,
-          fist, pinch or pointing). In <b>Sign letters</b>, fingerspell letters of the one-hand alphabet and type
+          your hands. In the <b>Ball game</b>, keep the orange ball in the air: it speeds up every 2 hits, and a
+          punch with your fist sets it on fire. In <b>Sign letters</b>, fingerspell letters of the one-hand alphabet and type
           words with your hand.
         </p>
       </div>
 
-      <div style={{ maxWidth: 960, margin: '0 auto' }}>
+      <div>
         <div role="tablist" aria-label="Mode" style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: '1rem' }}>
           {([['game', 'Ball game', Circle], ['letters', 'Sign letters', Type]] as const).map(([id, label, Icon]) => (
             <button key={id} type="button" role="tab" aria-selected={mode === id} onClick={() => setMode(id)}
@@ -456,9 +471,12 @@ export default function HandTrackerPage({ onNav }: { onNav: (p: string) => void 
             </button>
           ))}
         </div>
+        {/* Nearly edge to edge: 8px from each side of the screen (the section has 1.5rem side padding).
+            On wide screens the height stops at 85% of the window and the video stretches to fill, like the
+            original full-screen version; the drawings stretch with it, so the hand boxes still line up. */}
         <div
           ref={stageRef}
-          style={{ position: 'relative', width: `min(100%, ${(78 * aspect).toFixed(1)}vh)`, margin: '0 auto', aspectRatio: String(aspect), background: '#000', borderRadius: 18, overflow: 'hidden', boxShadow: '0 20px 50px rgba(15,23,42,0.25)' }}
+          style={{ position: 'relative', width: 'calc(100% + 2rem)', margin: '0 -1rem', aspectRatio: String(aspect), maxHeight: '85vh', background: '#000', borderRadius: 18, overflow: 'hidden', boxShadow: '0 20px 50px rgba(15,23,42,0.25)' }}
         >
           <video ref={videoRef} playsInline muted autoPlay
             style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill' }} />
@@ -543,6 +561,8 @@ export default function HandTrackerPage({ onNav }: { onNav: (p: string) => void 
           <ul style={{ color: '#334155', lineHeight: 1.8, paddingLeft: '1.2rem', margin: 0 }}>
             <li>Press <b>Start camera</b> and allow the camera. Stand back so your hands are in view, in good light.</li>
             <li>Green boxes show the hands it finds, with the hand sign it reads. Get under the ball and let it land on your hand.</li>
+            <li>The ball goes up a <b>speed level</b> every 2 hits.</li>
+            <li><b>Punch it</b> with a fist ✊ and it flies off faster and <b>catches fire</b> 🔥 for a few seconds.</li>
             <li>The dashed yellow box is your <b>reach</b>: the furthest your hand has been. Press <b>C</b> or the button to reset it.</li>
             <li>If the ball falls off the bottom it's game over: press <b>SPACE</b> or <b>Play again</b>. Your best score is saved on this device.</li>
           </ul>
