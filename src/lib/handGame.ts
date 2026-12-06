@@ -8,20 +8,47 @@ export type Box = [number, number, number, number];
 
 export interface Ball { x: number; y: number; vx: number; vy: number; r: number }
 
-export interface Game { ball: Ball; score: number; over: boolean }
+/** A hand on the canvas, and whether it is a fist (a punch). */
+export interface Hand { box: Box; fist: boolean }
+
+export interface Game {
+  ball: Ball;
+  score: number;
+  over: boolean;
+  /** Frames left of burning after a punch (0 = not on fire). */
+  fire: number;
+  /** Frames left of the "PUNCH!" flash. */
+  punchFlash: number;
+}
+
+/** The speed level goes up by one every this many hits. */
+export const HITS_PER_LEVEL = 2;
+/** How long a punched ball burns, in frames (about 4 seconds at 60 frames a second). */
+export const FIRE_FRAMES = 240;
+/** A punch sends the ball this many times faster. */
+export const PUNCH_BOOST = 1.5;
+
+/** The speed level for a score: 0 at the start, then up one every HITS_PER_LEVEL hits. */
+export const speedLevel = (score: number) => Math.floor(score / HITS_PER_LEVEL);
 
 /** The furthest places a hand's centre has been, as fractions of the canvas (0 to 1). */
 export interface Reach { minX: number; maxX: number; minY: number; maxY: number }
 
 export function newGame(width: number): Game {
-  return { ball: { x: width / 2, y: 80, vx: 4, vy: 2, r: 20 }, score: 0, over: false };
+  return { ball: { x: width / 2, y: 80, vx: 4, vy: 2, r: 20 }, score: 0, over: false, fire: 0, punchFlash: 0 };
 }
 
-/** Moves the ball one frame: gravity, walls, ceiling, bounces off hands, and game over at the bottom. */
-export function stepGame(g: Game, hands: Box[], width: number, height: number): Game {
+/**
+ * Moves the ball one frame: gravity, walls, ceiling, bounces off hands, and game over at the bottom.
+ * Every HITS_PER_LEVEL hits the bounces get faster; a hit with a fist (a punch) is PUNCH_BOOST
+ * times faster again and sets the ball on fire for FIRE_FRAMES.
+ */
+export function stepGame(g: Game, hands: Hand[], width: number, height: number): Game {
   if (g.over) return g;
   const b = { ...g.ball };
   let score = g.score;
+  let fire = Math.max(0, g.fire - 1);
+  let punchFlash = Math.max(0, g.punchFlash - 1);
 
   // Gravity gets stronger as the score grows.
   b.vy += Math.min(0.15 + score * 0.006, 0.4);
@@ -40,21 +67,32 @@ export function stepGame(g: Game, hands: Box[], width: number, height: number): 
   }
 
   // Bounce off a hand, only while the ball is falling.
-  for (const [x, y, w, h] of hands) {
+  for (const { box: [x, y, w, h], fist } of hands) {
     const overHand = b.x > x - b.r && b.x < x + w + b.r;
     const touching = b.y + b.r >= y && b.y - b.r <= y + h;
     if (overHand && touching && b.vy > 0) {
       b.y = y - b.r; // sit on top of the hand
       score++;
-      // Every bounce is a little faster than the last.
-      b.vy = -Math.min(9 + score * 0.5, 22);
+      // Faster every HITS_PER_LEVEL hits.
+      const level = speedLevel(score);
+      let up = Math.min(9 + level * 1.5, 22);
+      let across = Math.min(5 + level * 0.9, 14);
+      // A punch: faster again, and the ball catches fire.
+      if (fist) {
+        up = Math.min(up * PUNCH_BOOST, 30);
+        across = Math.min(across * PUNCH_BOOST, 20);
+        fire = FIRE_FRAMES;
+        punchFlash = 45;
+      }
+      b.vy = -up;
       // Left side of the hand sends it left, right side sends it right.
       const side = (b.x - (x + w / 2)) / (w / 2);
-      b.vx = side * Math.min(5 + score * 0.3, 14);
+      b.vx = side * across;
     }
   }
 
-  return { ball: b, score, over: b.y - b.r > height };
+  const over = b.y - b.r > height;
+  return { ball: b, score, over, fire: over ? 0 : fire, punchFlash };
 }
 
 /** Widens the reach box to take in each hand's centre. Returns the same object when nothing changed. */
