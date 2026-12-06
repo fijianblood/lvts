@@ -447,7 +447,7 @@ export default function HandTrackerPage({ onNav }: { onNav: (p: string) => void 
         </p>
       </div>
 
-      <div style={{ maxWidth: 960, margin: '0 auto' }}>
+      <div>
         <div role="tablist" aria-label="Mode" style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: '1rem' }}>
           {([['game', 'Ball game', Circle], ['letters', 'Sign letters', Type]] as const).map(([id, label, Icon]) => (
             <button key={id} type="button" role="tab" aria-selected={mode === id} onClick={() => setMode(id)}
@@ -456,9 +456,12 @@ export default function HandTrackerPage({ onNav }: { onNav: (p: string) => void 
             </button>
           ))}
         </div>
+        {/* Nearly edge to edge: 8px from each side of the screen (the section has 1.5rem side padding).
+            On wide screens the height stops at 85% of the window and the video stretches to fill, like the
+            original full-screen version; the drawings stretch with it, so the hand boxes still line up. */}
         <div
           ref={stageRef}
-          style={{ position: 'relative', width: `min(100%, ${(78 * aspect).toFixed(1)}vh)`, margin: '0 auto', aspectRatio: String(aspect), background: '#000', borderRadius: 18, overflow: 'hidden', boxShadow: '0 20px 50px rgba(15,23,42,0.25)' }}
+          style={{ position: 'relative', width: 'calc(100% + 2rem)', margin: '0 -1rem', aspectRatio: String(aspect), maxHeight: '85vh', background: '#000', borderRadius: 18, overflow: 'hidden', boxShadow: '0 20px 50px rgba(15,23,42,0.25)' }}
         >
           <video ref={videoRef} playsInline muted autoPlay
             style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill' }} />
