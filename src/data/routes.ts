@@ -114,6 +114,12 @@ export const ROUTES: PageRoute[] = [
     heading: 'How AI learns: from one neuron to chatbots',
   },
   {
+    id: 'chess', label: 'Chess', slug: 'chess',
+    title: 'LvTS Chess: Play Chess Online Free, No Sign-up | LvTS',
+    description: 'Play chess online free on the LomaVata Tech Services website: challenge anyone in the lobby or send a friend a link. No sign-up, safe for kids.',
+    heading: 'LvTS Chess: play chess online, free',
+  },
+  {
     id: 'hand-tracker', label: 'Hand Tracker', slug: 'hand-tracker',
     title: 'Hand Tracker: Ball Game and Sign Letters | LvTS',
     description: 'Free from LomaVata Tech Services: a webcam ball game and ASL-style sign letters, read by AI right in your browser. Your video is never uploaded.',

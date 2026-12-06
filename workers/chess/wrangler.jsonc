@@ -1,0 +1,16 @@
+// LvTS Chess server (see README.md in this folder). A .jsonc file so Wrangler
+// finds this one before the website's wrangler.jsonc in the repo's top folder.
+{
+  "name": "lvts-chess",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+
+  // One Durable Object runs the lobby and every game, and holds the players' WebSockets.
+  "durable_objects": {
+    "bindings": [{ "name": "CHESS", "class_name": "ChessHub" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChessHub"] }],
+
+  // Logs in the Cloudflare dashboard (Workers → lvts-chess → Observability).
+  "observability": { "logs": { "enabled": true, "head_sampling_rate": 1 } }
+}

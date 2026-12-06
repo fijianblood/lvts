@@ -26,6 +26,8 @@ const NeighbourhoodAdminPage = lazy(() => import('./pages/NeighbourhoodAdminPage
 const NeuronLabPage = lazy(() => import('./pages/NeuronLabPage'));
 const NeuronLearnPage = lazy(() => import('./pages/NeuronLearnPage'));
 // The Hand Tracker (a webcam game) loads only when someone opens it.
+// LvTS Chess (online games) too.
+const ChessPage = lazy(() => import('./pages/ChessPage'));
 const HandTrackerPage = lazy(() => import('./pages/HandTrackerPage'));
 
 // Each page has its own address (/lvts/services/), listed in src/data/routes.ts.
@@ -123,6 +125,7 @@ function renderPage(page: string, onNav: (p: string) => void) {
     case 'neighbours-admin': return <Suspense fallback={null}><NeighbourhoodAdminPage /></Suspense>;
     case 'neuron-lab': return <Suspense fallback={<PageLoading what="Neuron Lab" />}><NeuronLabPage onNav={onNav} /></Suspense>;
     case 'neuron-learn': return <Suspense fallback={<PageLoading what="the guide" />}><NeuronLearnPage onNav={onNav} /></Suspense>;
+    case 'chess': return <Suspense fallback={<PageLoading what="LvTS Chess" />}><ChessPage onNav={onNav} /></Suspense>;
     case 'hand-tracker': return <Suspense fallback={<PageLoading what="Hand Tracker" />}><HandTrackerPage onNav={onNav} /></Suspense>;
     case 'blog':     return <BlogPage onNav={onNav} />;
     default: {

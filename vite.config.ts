@@ -105,6 +105,9 @@ export default defineConfig(({ mode }) => {
   const hoodRaw = process.env.NEIGHBOURHOOD_API ?? env.NEIGHBOURHOOD_API
   const hood = hoodRaw === 'off' ? '' : hoodRaw || 'https://lvts-neighbourhood.lomavatatechfiji.workers.dev'
   console.log(`[house-hunt] neighbourhood server: ${hood || 'off'}`)
+  // The online chess server (workers/chess). Set CHESS_API to change it (e.g. http://localhost:8787 to test).
+  const chess = process.env.CHESS_API ?? env.CHESS_API ?? 'https://lvts-chess.lomavatatechfiji.workers.dev'
+  console.log(`[chess] server: ${chess}`)
 
   return {
     base,
@@ -112,6 +115,7 @@ export default defineConfig(({ mode }) => {
       __HOUSE_PRIZE__: JSON.stringify(housePrize),
       __SHOP_PROMOS__: JSON.stringify(shopPromos),
       __NEIGHBOURHOOD_API__: JSON.stringify(hood),
+      __CHESS_API__: JSON.stringify(chess),
     },
     plugins: [
       react(),
