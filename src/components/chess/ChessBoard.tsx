@@ -1,49 +1,15 @@
-import { useState } from 'react';
-import {
-  GLYPH, PROMOS, colorOf, findKing, inCheck, legalMoves, typeOf,
-  type ChessState, type Move, type Promo, type Side,
-} from '../../lib/chess';
+import { typeOf } from '../../lib/chess';
 import { C } from './colors';
+import { PIECE_NAMES, glyph, usePicking, type BoardProps } from './picking';
+import PromoDialog from './PromoDialog';
 
-// The chess board: tap a piece, then tap where it goes. Used by the Chess page
-// for both online games and same-screen games. Colours are the LvTS ones from
-// the original LvTS Chess board.
+// The flat chess board: tap a piece, then tap where it goes. The Chess page
+// shows the 3D board by default and this one when 3D is off or can't run.
+// Colours are the LvTS ones from the original LvTS Chess board.
 
-
-// "︎" asks for the plain text chess symbol, not an emoji picture (some phones draw ♟ as an emoji).
-const glyph = (t: keyof typeof GLYPH) => `${GLYPH[t]}︎`;
-
-interface Props {
-  state: ChessState;
-  /** Black at the bottom. */
-  flipped: boolean;
-  /** Which side the person here may move: one side online, both on one screen, none while waiting or watching. */
-  canMove: Side | 'both' | null;
-  lastMove: Move | null;
-  onMove: (m: Move, promo: Promo) => void;
-}
-
-export default function ChessBoard({ state, flipped, canMove, lastMove, onMove }: Props) {
-  const [selected, setSelected] = useState<[number, number] | null>(null);
-  const [promo, setPromo] = useState<Move | null>(null);
-
-  // A selection from an older position (the other player moved) no longer counts.
-  const mayMove = (side: Side) => canMove === 'both' || canMove === side;
-  const sel = selected && state.b[selected[0]][selected[1]] && colorOf(state.b[selected[0]][selected[1]]) === state.turn && mayMove(state.turn) ? selected : null;
-  const targets = sel ? legalMoves(state, sel[0], sel[1]) : [];
-  const checkKing = inCheck(state.b, state.turn) ? findKing(state.b, state.turn) : null;
-
-  function tap(r: number, c: number) {
-    if (promo) return;
-    const m = targets.find((t) => t.to[0] === r && t.to[1] === c);
-    if (m) {
-      setSelected(null);
-      if (m.promo) setPromo(m); else onMove(m, 'Q');
-      return;
-    }
-    const p = state.b[r][c];
-    setSelected(p && colorOf(p) === state.turn && mayMove(state.turn) ? [r, c] : null);
-  }
+export default function ChessBoard(props: BoardProps) {
+  const { state, flipped, lastMove } = props;
+  const { sel, targets, checkKing, tap, promo, choose, cancelPromo } = usePicking(props);
 
   const order = [0, 1, 2, 3, 4, 5, 6, 7];
   const rows = flipped ? [...order].reverse() : order;
@@ -86,25 +52,8 @@ export default function ChessBoard({ state, flipped, canMove, lastMove, onMove }
         }))}
       </div>
 
-      {promo && (
-        <div role="dialog" aria-label="Promote to"
-          style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: 'rgba(11,23,54,0.6)', borderRadius: 8 }}>
-          <div style={{ background: C.navy, border: `2px solid ${C.gold}`, borderRadius: 12, padding: 16, textAlign: 'center', color: '#fff' }}>
-            <div style={{ fontWeight: 700 }}>Promote to:</div>
-            <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
-              {PROMOS.map((t) => (
-                <button key={t} type="button" aria-label={PIECE_NAMES[t]} onClick={() => { const m = promo; setPromo(null); onMove(m, t); }}
-                  style={{ width: 56, height: 56, display: 'grid', placeItems: 'center', background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: 10, cursor: 'pointer', fontSize: 38, color: state.turn === 'w' ? '#fff' : '#111', textShadow: state.turn === 'w' ? '0 0 2px #000' : '0 0 2px #fff8' }}>
-                  {glyph(t)}
-                </button>
-              ))}
-            </div>
-            <button type="button" onClick={() => setPromo(null)} style={{ marginTop: 10, background: 'none', border: 'none', color: '#cbd5e1', cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
-          </div>
-        </div>
-      )}
+      {promo && <PromoDialog side={state.turn} choose={choose} cancel={cancelPromo} />}
     </div>
   );
 }
 
-const PIECE_NAMES: Record<string, string> = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn' };

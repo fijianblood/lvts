@@ -1,6 +1,6 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Copy, Dices, Flag, Handshake, Link2, LogOut, MessageCircle, RefreshCw, RotateCcw, Swords, Undo2, Users, Wifi, WifiOff, Wrench, X } from 'lucide-react';
-import ChessBoard from '../components/chess/ChessBoard';
+import ChessStage from '../components/chess/ChessStage';
 import { C } from '../components/chess/colors';
 import {
   REASON_TEXT, applyMove, moveText, newGame, outcome, positionKey, randomName, replay, san,
@@ -257,15 +257,16 @@ function OnlineGame({ game, me, online }: { game: GameView; me: Side; online: On
 
   return (
     <div style={{ maxWidth: 1000, margin: '0 auto', display: 'flex', flexWrap: 'wrap', gap: '1.25rem', justifyContent: 'center', alignItems: 'flex-start' }}>
-      <div style={{ width: 'min(100%, 560px, 78vh)' }}>
+      <div style={{ width: 'min(100%, 900px)' }}>
         {playerRow(top)}
-        <ChessBoard state={state} flipped={flipped} canMove={yourTurn ? me : null} lastMove={played.last} onMove={send} />
+        <ChessStage status={headline} moves={played.san.length} running={!waiting && !game.result}
+          board={{ state, flipped, canMove: yourTurn ? me : null, lastMove: played.last, onMove: send }} />
         {playerRow(top === 'w' ? 'b' : 'w')}
       </div>
 
-      <div style={{ flex: '1 1 260px', maxWidth: 420, display: 'grid', gap: '0.9rem' }}>
+      <div style={{ flex: '1 1 260px', maxWidth: 900, display: 'grid', gap: '0.9rem' }}>
         <div style={{ ...card, background: yourTurn ? '#eff6ff' : '#fff', borderColor: yourTurn ? C.blue : '#e2e8f0' }}>
-          <div role="status" aria-live="polite" style={{ fontWeight: 800, fontSize: '1.15rem', color: game.result ? C.orange : C.navy }}>{headline}</div>
+          <div style={{ fontWeight: 800, fontSize: '1.15rem', color: game.result ? C.orange : C.navy }}>{headline}</div>
           {!waiting && !game.result && game.drawOffer && (
             <p style={{ margin: '0.5rem 0 0', color: '#334155' }}>
               {game.drawOffer === me ? 'You offered a draw.' : <><b>{opp?.name}</b> offers a draw.</>}
@@ -353,13 +354,16 @@ function LocalGame() {
 
   return (
     <div style={{ maxWidth: 1000, margin: '0 auto', display: 'flex', flexWrap: 'wrap', gap: '1.25rem', justifyContent: 'center', alignItems: 'flex-start' }}>
-      <div style={{ width: 'min(100%, 560px, 78vh)' }}>
-        <ChessBoard state={state} flipped={flipped} canMove={o.over ? null : 'both'} lastMove={history.at(-1)?.last ?? null}
-          onMove={(m, promo) => setHistory((h) => [...h, { state: applyMove(state, m, promo), san: san(state, m, promo), last: m }])} />
+      <div style={{ width: 'min(100%, 900px)' }}>
+        <ChessStage status={status} moves={history.length} running={!o.over && history.length > 0}
+          board={{
+            state, flipped, canMove: o.over ? null : 'both', lastMove: history.at(-1)?.last ?? null,
+            onMove: (m, promo) => setHistory((h) => [...h, { state: applyMove(state, m, promo), san: san(state, m, promo), last: m }]),
+          }} />
       </div>
-      <div style={{ flex: '1 1 260px', maxWidth: 420, display: 'grid', gap: '0.9rem' }}>
+      <div style={{ flex: '1 1 260px', maxWidth: 900, display: 'grid', gap: '0.9rem' }}>
         <div style={card}>
-          <div role="status" aria-live="polite" style={{ fontWeight: 800, fontSize: '1.15rem', color: o.over ? C.orange : o.check ? '#b45309' : C.navy }}>{status}</div>
+          <div style={{ fontWeight: 800, fontSize: '1.15rem', color: o.over ? C.orange : o.check ? '#b45309' : C.navy }}>{status}</div>
           <p style={{ margin: '0.4rem 0 0', color: MUTED, fontSize: '0.9rem' }}>Two players, one screen: take turns tapping.</p>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
