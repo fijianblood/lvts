@@ -1,0 +1,72 @@
+name: Deploy chess server
+
+# LvTS Chess online play (workers/chess) runs on Cloudflare Workers as
+# "lvts-chess", with one Durable Object holding the lobby and the games.
+# This deploys it when its folder (or the shared rules in src/lib/chess.ts)
+# changes on main, using the same Cloudflare secrets as the other servers:
+#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'workers/chess/**'
+      - 'src/lib/chess.ts'
+      - '.github/workflows/chess-server.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chess-server
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/chess
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check the Cloudflare secrets are set
+        id: ready
+        working-directory: .
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::Chess server not deployed: add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the repository's Actions secrets."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.go == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.go == 'true'
+        with:
+          node-version: 22
+      - run: npm ci
+        if: steps.ready.outputs.go == 'true'
+      - name: Type-check
+        if: steps.ready.outputs.go == 'true'
+        run: npx tsc --noEmit
+      - name: Test
+        if: steps.ready.outputs.go == 'true'
+        run: npm test
+      - name: Deploy
+        if: steps.ready.outputs.go == 'true'
+        run: npx wrangler deploy
+      - name: Check it answers
+        if: steps.ready.outputs.go == 'true'
+        working-directory: .
+        run: |
+          for i in 1 2 3 4 5; do
+            status=$(curl -s -o /dev/null -w '%{http_code}' https://lvts-chess.lomavatatechfiji.workers.dev/)
+            echo "Chess server answered with $status"
+            [ "$status" = "200" ] && exit 0
+            sleep 5
+          done
+          exit 1
