@@ -471,12 +471,11 @@ export default function HandTrackerPage({ onNav }: { onNav: (p: string) => void 
             </button>
           ))}
         </div>
-        {/* Nearly edge to edge: 8px from each side of the screen (the section has 1.5rem side padding).
-            On wide screens the height stops at 85% of the window and the video stretches to fill, like the
-            original full-screen version; the drawings stretch with it, so the hand boxes still line up. */}
+        {/* As wide as the page allows, but always the camera's own shape, so faces aren't stretched:
+            on wide screens it stops at 85% of the window's height and its width follows from that. */}
         <div
           ref={stageRef}
-          style={{ position: 'relative', width: 'calc(100% + 2rem)', margin: '0 -1rem', aspectRatio: String(aspect), maxHeight: '85vh', background: '#000', borderRadius: 18, overflow: 'hidden', boxShadow: '0 20px 50px rgba(15,23,42,0.25)' }}
+          style={{ position: 'relative', width: `min(100%, ${(85 * aspect).toFixed(1)}vh)`, margin: '0 auto', aspectRatio: String(aspect), background: '#000', borderRadius: 18, overflow: 'hidden', boxShadow: '0 20px 50px rgba(15,23,42,0.25)' }}
         >
           <video ref={videoRef} playsInline muted autoPlay
             style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill' }} />
