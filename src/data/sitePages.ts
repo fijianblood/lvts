@@ -2,7 +2,7 @@ import type { ComponentType } from 'react';
 import {
   IconTool, IconGift,
   IconHammer, IconHeartbeat, IconMessageCircle,
-  IconHomeSearch, IconAbc, IconCpu, IconNews, IconBrain,
+  IconHomeSearch, IconAbc, IconCpu, IconNews, IconBrain, IconHandStop,
 } from '@tabler/icons-react';
 
 export interface SitePage {
@@ -24,6 +24,8 @@ export const SITE_PAGES: SitePage[] = [
     blurb: 'Loma, the free LvTS AI assistant: ask about repairs, Windows 11 problems, prices and services, or attach a photo, screenshot, PDF, Word, Excel or text file and ask about it.' },
   { id: 'neuron-lab', label: 'Neuron Lab', icon: IconBrain, color: '#0d9488',
     blurb: 'Neuron Lab: watch one artificial neuron learn, right in your browser. Toggle its inputs, move its weights and bias, then press teach and see it learn AND, OR or NOT by itself (and fail at XOR, which needs many neurons). Plain-language notes explain how AI learns, from 1943 to chatbots. No sign-in; nothing is sent anywhere.' },
+  { id: 'hand-tracker', label: 'Hand Tracker', icon: IconHandStop, color: '#ea580c',
+    blurb: 'Hand Tracker, made by LomaVata Tech Services: a free webcam game. A small AI model (handtrack.js) finds your hands right in the browser, reads your hand sign (open hand, fist, pinch or pointing) and you keep a ball in the air by bouncing it off them; it also draws your reach, the furthest your hand has been. Sign letters mode reads 12 letters of the ASL-style one-hand alphabet (A, B, D, F, I, L, O, S, U, V, W, Y) with the MediaPipe hand model from Google so you can type words with your hand; it is not Fiji Sign Language yet. The video is not recorded or uploaded, and the best score stays on the device.' },
   { id: 'services', label: 'Services', icon: IconTool, color: '#2563eb',
     blurb: 'PS5 service in Raiwai, Suva: full teardown, deep dust clean and fresh liquid metal for overheating, loud or shutting-down consoles. Also PC and laptop repair, website design, networking, antivirus, printers, email hosting, gas ovens and Vitikart store setup.' },
   { id: 'blog', label: 'Blog', icon: IconNews, color: '#0ea5e9',
