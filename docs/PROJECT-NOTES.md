@@ -83,8 +83,9 @@ Each page has its own Google title, description and link-preview image.
   map (`src/game/suva/raiwaiLink.ts`, `JOIN`; the owner can ask for it to be moved). Tested by unit
   tests and a driven round trip in headless Chromium on a local copy, not on a phone. The Nasese
   bus's plate is **MV 248**, the owner's choice, in the Fiji format (two letters, a space, three
-  digits); **the other buses' plates are still placeholders** (CT 202, SB 303, SH 404, WB 505) until
-  the owner sends real ones. The Nasese bus uses pose number 7, so the neighbourhood server
+  digits); the other buses have invented plates in the same format that the owner told me to
+  pick (FG 417, KR 530, BW 762, RD 195), not real ones. The owner says all the bus companies
+  agreed to their names, logos and colours being shown (said in chat, not seen in writing). The Nasese bus uses pose number 7, so the neighbourhood server
   (`workers/neighbourhood`) must be the new version: its "Deploy neighbourhood server" action runs
   when a change under that folder is merged to main (or run it by hand). An old server drops pose 7,
   so other players would see you standing instead of driving. Cars parked on McFarlane Road and
