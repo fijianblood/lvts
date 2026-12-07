@@ -73,21 +73,22 @@ Each page has its own Google title, description and link-preview image.
   hand from the photos and skin templates sent; no photo or skin file is used. The Monsta
   Autocare and Sardar Complex pins were measured from the owner's Google Maps screenshots (still
   about 3 to 5 m out, so marked "about here"). Newer photos/videos: `src/game/suva/README.md` says how.
-- **Waiting for the owner's OK to merge** the branch `claude/vigilant-darwin-965hgx` (follow-up):
-  the **green Nasese bus in the hand-built Raiwai is now drivable**; the **Monsta Autocare bus bay
-  and its entrance are wider** (a bus up to 15 m long, 2.6 m wide, 3.8 m high; the way in from
-  Burerua Street is tested on the real map for three bus sizes); and **Raiwai and Suva are joined**:
-  drive into the green RAIWAI gate on the real McFarlane Road and you carry on in the hand-built
-  Raiwai, and drive out of either end of its McFarlane Road and you are back on the real one.
-  Raiwai is a suburb of Suva (OpenStreetMap says so), but the hand-built Raiwai has no real
-  coordinates, so it is joined at a chosen point rather than laid over the map
-  (`src/game/suva/raiwaiLink.ts`, `JOIN`). Tested by unit tests and driven round trip in headless
-  Chromium on a local copy (not on a phone). **Needs from the owner:** the **real number plates**
-  (the Nasese bus now has MV 248, the owner's choice; the other buses' plates are still placeholders: CT 202, SB 303, SH 404, WB 505), **OK on
-  the join point**, and **a redeploy of the neighbourhood server** (`workers/neighbourhood`, the
-  "Deploy neighbourhood server" action): the Nasese bus uses pose number 7 and the old deployed
-  server drops it, so other players would see you standing, not driving. Cars parked on McFarlane
-  Road and the van were moved to make room for the bus.
+- **Merged at the owner's request (PR #59):** the **green Nasese bus in the hand-built Raiwai is
+  drivable**; the **Monsta Autocare bus bay and its entrance are wider** (a bus up to 15 m long,
+  2.6 m wide, 3.8 m high; the way in from Burerua Street is tested on the real map for three bus
+  sizes); and **Raiwai and Suva are joined**: drive into the green RAIWAI gate on the real McFarlane
+  Road and you carry on in the hand-built Raiwai, and drive out of either end of its McFarlane Road
+  and you are back on the real one. Raiwai is a suburb of Suva (OpenStreetMap says so), but the
+  hand-built Raiwai has no real coordinates, so it is joined at a chosen point, not laid over the
+  map (`src/game/suva/raiwaiLink.ts`, `JOIN`; the owner can ask for it to be moved). Tested by unit
+  tests and a driven round trip in headless Chromium on a local copy, not on a phone. The Nasese
+  bus's plate is **MV 248**, the owner's choice, in the Fiji format (two letters, a space, three
+  digits); **the other buses' plates are still placeholders** (CT 202, SB 303, SH 404, WB 505) until
+  the owner sends real ones. The Nasese bus uses pose number 7, so the neighbourhood server
+  (`workers/neighbourhood`) must be the new version: its "Deploy neighbourhood server" action runs
+  when a change under that folder is merged to main (or run it by hand). An old server drops pose 7,
+  so other players would see you standing instead of driving. Cars parked on McFarlane Road and
+  the van were moved to make room for the bus.
 - **Waiting for the owner's OK to merge** the branch `claude/zealous-einstein-livwpm`:
   PS5 Services page + video + 3D map (scroll fix included), smaller menu logo, Loma accounts
   database file. All tested on a local copy; not yet live.
