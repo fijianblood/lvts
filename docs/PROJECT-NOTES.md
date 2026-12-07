@@ -65,6 +65,12 @@ Each page has its own Google title, description and link-preview image.
   `supabase/migrations/001_loma_accounts.sql`.
 
 ## Status right now
+- **Waiting for the owner's OK to merge** the branch `claude/vigilant-darwin-965hgx`: Noqublox
+  **Drive around Suva** (OpenStreetMap map of Suva to drive, street names, map and search, places to
+  stay, photos) and the **Monsta Autocare car wash** you can drive into and wash. Tested in a
+  browser and by unit tests on a local copy; not live. Needs from the owner: an exact position
+  (Google Maps pin) for Monsta Autocare and Sardar Complex (placed by eye for now), and newer
+  photos/videos as they come (`src/game/suva/README.md` says how to add them).
 - **Waiting for the owner's OK to merge** the branch `claude/zealous-einstein-livwpm`:
   PS5 Services page + video + 3D map (scroll fix included), smaller menu logo, Loma accounts
   database file. All tested on a local copy; not yet live.
@@ -73,6 +79,8 @@ Each page has its own Google title, description and link-preview image.
 - Not decided yet: blog schedule and topics; free or paid Loma accounts.
 
 ## Ideas not started
+- Drive Suva: all of Viti Levu (needs an OpenStreetMap extract made on a machine that can reach
+  Geofabrik; steps in `tools/osm/README.md`); put the car wash into the hand-built Raiwai world.
 - Shrink `payment-methods.png` (217 KB, loads on every page).
 - Google Business Profile: right category, photos, real reviews. Re-submit the sitemap in
   Search Console after big changes.

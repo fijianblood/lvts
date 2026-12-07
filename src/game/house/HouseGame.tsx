@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HouseEngine, type RunResult, type PerkPill, type TalkStart } from './engine.ts';
 import { opening, questions, quiz, farewell, address, type Say, type Question, type Quiz } from './talk.ts';
 import { PLACES, TOOLS, ITEMS, availableChores } from './chores.ts';
@@ -17,6 +17,9 @@ import { useSharedWorld, SHARED, SHARED_CSS, CHAT_MAX, BUILDS_CHANGED, type Join
 import { loadMyBuilds, storeMyBuilds, type Build } from './buildZone.ts';
 import { WorldPill, ChatFeed, ChatPanel } from './SharedWorld.tsx';
 import { ROOM_FINDER_URL } from './sunsetDrive.ts';
+
+// Drive around Suva (OpenStreetMap, the Monsta Autocare car wash): only loaded when someone asks for it
+const SuvaDrive = lazy(() => import('../suva/SuvaDrive.tsx'));
 
 type Phase = 'intro' | 'playing' | 'paused' | 'won' | 'nogl';
 
@@ -253,6 +256,8 @@ export default function HouseGame() {
   const [mine, setMineState] = useState<Mine | null>(() => loadMine());
   const [sharing, setSharing] = useState<{ s: Sharing; msg?: string }>(() => ({ s: loadMine()?.status ?? 'local' }));
   const [creating, setCreating] = useState(false);
+  /** Driving round Suva (a separate 3D view over this one), and where it starts. */
+  const [suva, setSuva] = useState<{ spot?: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [mode, setMode] = useState<'hunt' | 'explore'>('hunt');
   const [shop, setShop] = useState<ShopSpot | null>(null);
@@ -544,10 +549,10 @@ export default function HouseGame() {
   }, []);
   // while you play, the site's dock and chat bubble step out of the way of the HUD
   useEffect(() => {
-    const on = full || phase === 'playing' || phase === 'paused' || phase === 'won' || (phase === 'intro' && inView);
+    const on = full || !!suva || phase === 'playing' || phase === 'paused' || phase === 'won' || (phase === 'intro' && inView);
     document.body.classList.toggle('hh-playing', on);
     return () => document.body.classList.remove('hh-playing');
-  }, [phase, full, inView]);
+  }, [phase, full, inView, suva]);
 
   useEffect(() => {
     if (!full) return;
@@ -613,6 +618,11 @@ export default function HouseGame() {
     setCount(0); setGolden(false); setResult(null); setCopied(false); setNewBest(false);
     setPhase('playing');
     e.start();
+  };
+  /** The map of Suva to drive round (OpenStreetMap), starting at a spot or on McFarlane Road. */
+  const openSuva = (spot?: string) => {
+    if (touch) enterFull();
+    setSuva(spot ? { spot } : {});
   };
   const toggleMap = () => { const big = engineRef.current?.toggleMap(); setMapBig(!!big); };
   const toggleView = () => { const t = engineRef.current?.toggleView(); setThird(!!t); };
@@ -704,7 +714,7 @@ export default function HouseGame() {
   return (
     <div ref={wrapRef} className={`hh-wrap${full ? ' hh-full' : ''}${touch ? ' hh-is-touch' : ''}${rotated ? ' hh-rotated' : ''}`}>
       <div className="hh-rotor">
-      <div ref={stageRef} className="hh-stage" />
+      <div ref={stageRef} className="hh-stage" style={suva ? { display: 'none' } : undefined} />
 
       {/* HUD */}
       <div className={`hh-hud${phase === 'playing' ? '' : ' hh-hud-dim'}`} aria-hidden={phase !== 'playing'}>
@@ -955,7 +965,7 @@ export default function HouseGame() {
       )}
 
       {/* Start card */}
-      {phase === 'intro' && !creating && (
+      {phase === 'intro' && !creating && !suva && (
         <div className="hh-overlay">
           <div className="hh-card">
             <div className="hh-eyebrow">LvTS · First-person 3D</div>
@@ -1003,6 +1013,11 @@ export default function HouseGame() {
               <button type="button" className="hh-btn" onClick={() => play('hunt')}>Start the hunt as {firstName(me)} →</button>
               <button type="button" className="hh-btn hh-btn-explore" onClick={() => play('explore')}>🏘️ Explore the neighbourhood</button>
             </div>
+            <div className="hh-start-row hh-suva-row">
+              <button type="button" className="hh-btn hh-btn-suva" onClick={() => openSuva()}>🚗 Drive around Suva</button>
+              <button type="button" className="hh-btn hh-btn-carwash" onClick={() => openSuva('monsta-autocare')}>🧽 Monsta Autocare car wash</button>
+            </div>
+            <p className="hh-suva-note">Suva’s streets, roads and places to stay, from OpenStreetMap. Find where to stay, then drive there.</p>
             <ul className="hh-keys">
               {touch ? (
                 <>
@@ -1118,6 +1133,12 @@ export default function HouseGame() {
         </div>
       )}
 
+      {suva && (
+        <Suspense fallback={<div className="hh-overlay"><div className="hh-card hh-card-sm"><h3 className="hh-title-sm">Opening Suva…</h3></div></div>}>
+          <SuvaDrive {...(suva.spot ? { spot: suva.spot } : {})} touch={touch} onClose={() => setSuva(null)} />
+        </Suspense>
+      )}
+
       {phase === 'nogl' && (
         <div className="hh-overlay">
           <div className="hh-card hh-card-sm">
@@ -1228,6 +1249,10 @@ body.hh-playing .dock, body.hh-playing .lvts-chat-bubble { opacity: 0 !important
 .hh-start-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; max-width: 520px !important; }
 .hh-start-row .hh-btn { flex: 1 1 200px; }
 .hh-btn.hh-btn-explore { background: linear-gradient(135deg,#0ea5e9,#22c55e); box-shadow: 0 8px 20px rgba(14,165,233,0.3); }
+.hh-suva-row { margin: 0 0 0.4rem; gap: 8px; flex-wrap: wrap; }
+.hh-btn.hh-btn-suva { background: linear-gradient(135deg,#0d6b3a,#16a34a); box-shadow: 0 8px 20px rgba(13,107,58,0.3); }
+.hh-btn.hh-btn-carwash { background: linear-gradient(135deg,#1b86e0,#7c3aed); box-shadow: 0 8px 20px rgba(27,134,224,0.3); }
+.hh-suva-note { margin: 0 0 1rem; font-size: 0.78rem; color: #64748b; }
 .hh-explore-pill { background: linear-gradient(135deg,#0ea5e9,#22c55e); }
 .hh-pick-new { border-style: dashed; }
 .hh-pick-plus { width: 50px; height: 50px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.6rem; border-radius: 12px; background: #eef2ff; color: #4f46e5; }
