@@ -8,8 +8,8 @@ import { box, corrugatedTexture, lambert, noise, plane, repeating } from './carW
 import type { PaintStep } from './buses.ts';
 
 const R = BUS_BAY.roof;
-/** Where the gantry's spray arms hang, either side of the lane's middle: just outside a bus and its mirrors. */
-const ARM = 1.85;
+/** Where the gantry's spray arms hang, either side of the lane's middle: outside the widest bus (BAY_MAX, 2.6 m) and its mirrors, with a bus up to 0.8 m off the middle still clear. */
+const ARM = 2.3;
 /** Where the gantry waits when no job is running: the tail end, out of the way. */
 const PARK = R.v1 - 1.1;
 
@@ -20,6 +20,8 @@ export interface BayJob {
   /** The bus's nose and its length, along the lane (v of the nose; the tail is nose + length). */
   nose: number;
   length: number;
+  /** Half the bus's width: the spray reaches this far in from the arms. */
+  halfW: number;
 }
 
 export interface BusBayModel {
@@ -95,8 +97,8 @@ export function buildBusBay(): BusBayModel {
   const roof = box(group, lw + 0.5, 0.1, ld + 0.4, keep(new THREE.MeshLambertMaterial({ map: roofTex })), cu, R.h + 0.04, cv);
   roof.rotation.z = 0.045;
   box(group, 0.12, 0.34, ld + 0.4, keep(lambert('#1b86e0')), R.u0 - 0.25, R.h + 0.02, cv);        // a blue edge like the shed's
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.9), keep(new THREE.MeshBasicMaterial({ map: keep(signTexture()), side: THREE.DoubleSide })));
-  sign.position.set(cu, R.h - 0.85, R.v1 + 0.2);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 1.2), keep(new THREE.MeshBasicMaterial({ map: keep(signTexture()), side: THREE.DoubleSide })));
+  sign.position.set(cu, R.h - 1.05, R.v1 + 0.2);
   group.add(sign);
   // the rails the gantry runs on
   for (const u of [cu - ARM - 0.15, cu + ARM + 0.15]) box(group, 0.1, 0.1, ld - 1.2, dark, u, R.h - 0.33, cv);
@@ -162,19 +164,19 @@ export function buildBusBay(): BusBayModel {
           colour.set(job.colour);
           for (let n = emit('paint', 170, dt); n > 0; n--) {
             const side = Math.random() < 0.5 ? -1 : 1, T = 0.13 + Math.random() * 0.03;
-            spawn(Kind.Paint, cu + side * (ARM - 0.12), 0.9 + Math.random() * 2.2, gv + (Math.random() - 0.5) * 0.3, -side * (0.62 / T), (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.8, T, colour.r, colour.g, colour.b);
+            spawn(Kind.Paint, cu + side * (ARM - 0.12), 0.9 + Math.random() * 2.2, gv + (Math.random() - 0.5) * 0.3, -side * ((ARM - 0.12 - job.halfW) / T), (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.8, T, colour.r, colour.g, colour.b);
           }
         } else {
           for (let n = emit('dust', 80, dt); n > 0; n--) {
             const side = Math.random() < 0.5 ? -1 : 1;
-            spawn(Kind.Dust, cu + side * 1.2, 0.8 + Math.random() * 2.3, gv + (Math.random() - 0.5) * 0.5, side * 0.5, 0.5 + Math.random() * 0.5, (Math.random() - 0.5) * 0.5, 0.6, 0.62, 0.58, 0.5);
+            spawn(Kind.Dust, cu + side * (job.halfW - 0.05), 0.8 + Math.random() * 2.3, gv + (Math.random() - 0.5) * 0.5, side * 0.5, 0.5 + Math.random() * 0.5, (Math.random() - 0.5) * 0.5, 0.6, 0.62, 0.58, 0.5);
           }
         }
       }
       if (job && job.step.phase.id === 'clear' && !job.step.done) {
         for (let n = emit('spark', 40 * (0.3 + job.step.shine), dt); n > 0; n--) {
           const side = Math.random() < 0.5 ? -1 : 1;
-          spawn(Kind.Spark, cu + side * 1.32, 0.7 + Math.random() * 2.3, job.nose + Math.random() * job.length, 0, 0.2, 0, 0.45, 1, 0.97, 0.75);
+          spawn(Kind.Spark, cu + side * (job.halfW + 0.07), 0.7 + Math.random() * 2.3, job.nose + Math.random() * job.length, 0, 0.2, 0, 0.45, 1, 0.97, 0.75);
         }
       }
       // move and fade (additive: black is nothing)

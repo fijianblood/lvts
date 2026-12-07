@@ -65,18 +65,30 @@ Each page has its own Google title, description and link-preview image.
   `supabase/migrations/001_loma_accounts.sql`.
 
 ## Status right now
-- **Waiting for the owner's OK to merge** the branch `claude/vigilant-darwin-965hgx`: Noqublox
-  **Drive around Suva** (OpenStreetMap map of Suva to drive, street names, map and search, places to
-  stay, photos), the **Monsta Autocare car wash** you can drive into and wash, and **buses to drive**
-  (the Nasese bus, the Vatuwaqa bus (Central Transport), Shore Buses, Wainibokasi and the Sunbeam
-  coach) with a **bus bay at Monsta Autocare** where a bus gets a new paint job or your own colours,
-  name and plate. Tested in a browser and by unit tests on a local copy; not live. The buses are in
-  Drive Suva only, not in the hand-built Raiwai world (the shared server's pose numbers have no room
-  for a bus). Needs from the owner: OK to show the bus companies' names and colours (they are redrawn
-  by hand from the photos and skin templates sent; no photo or skin file is used; plates are made up),
-  and newer photos/videos as they come (`src/game/suva/README.md` says how to add them). The Monsta
-  Autocare and Sardar Complex pins were measured from the owner's Google Maps screenshots (still about
-  3 to 5 m out, so marked "about here").
+- **Merged and live (PR #58, at the owner's request):** Noqublox **Drive around Suva** (OpenStreetMap
+  map of Suva to drive, street names, map and search, places to stay, photos), the **Monsta
+  Autocare car wash**, and **buses to drive** (the Nasese bus, the Vatuwaqa bus (Central Transport),
+  Shore Buses, Wainibokasi and the Sunbeam coach) with a **bus bay at Monsta Autocare** (new paint
+  job or your own colours, name and plate). The bus companies' names and colours are redrawn by
+  hand from the photos and skin templates sent; no photo or skin file is used. The Monsta
+  Autocare and Sardar Complex pins were measured from the owner's Google Maps screenshots (still
+  about 3 to 5 m out, so marked "about here"). Newer photos/videos: `src/game/suva/README.md` says how.
+- **Merged at the owner's request (PR #59):** the **green Nasese bus in the hand-built Raiwai is
+  drivable**; the **Monsta Autocare bus bay and its entrance are wider** (a bus up to 15 m long,
+  2.6 m wide, 3.8 m high; the way in from Burerua Street is tested on the real map for three bus
+  sizes); and **Raiwai and Suva are joined**: drive into the green RAIWAI gate on the real McFarlane
+  Road and you carry on in the hand-built Raiwai, and drive out of either end of its McFarlane Road
+  and you are back on the real one. Raiwai is a suburb of Suva (OpenStreetMap says so), but the
+  hand-built Raiwai has no real coordinates, so it is joined at a chosen point, not laid over the
+  map (`src/game/suva/raiwaiLink.ts`, `JOIN`; the owner can ask for it to be moved). Tested by unit
+  tests and a driven round trip in headless Chromium on a local copy, not on a phone. The Nasese
+  bus's plate is **MV 248**, the owner's choice, in the Fiji format (two letters, a space, three
+  digits); **the other buses' plates are still placeholders** (CT 202, SB 303, SH 404, WB 505) until
+  the owner sends real ones. The Nasese bus uses pose number 7, so the neighbourhood server
+  (`workers/neighbourhood`) must be the new version: its "Deploy neighbourhood server" action runs
+  when a change under that folder is merged to main (or run it by hand). An old server drops pose 7,
+  so other players would see you standing instead of driving. Cars parked on McFarlane Road and
+  the van were moved to make room for the bus.
 - **Waiting for the owner's OK to merge** the branch `claude/zealous-einstein-livwpm`:
   PS5 Services page + video + 3D map (scroll fix included), smaller menu logo, Loma accounts
   database file. All tested on a local copy; not yet live.
@@ -86,7 +98,8 @@ Each page has its own Google title, description and link-preview image.
 
 ## Ideas not started
 - Drive Suva: all of Viti Levu (needs an OpenStreetMap extract made on a machine that can reach
-  Geofabrik; steps in `tools/osm/README.md`); put the car wash into the hand-built Raiwai world.
+  Geofabrik; steps in `tools/osm/README.md`); put the car wash into the hand-built Raiwai world
+  (the two worlds are only joined by the gates for now).
 - Shrink `payment-methods.png` (217 KB, loads on every page).
 - Google Business Profile: right category, photos, real reviews. Re-submit the sitemap in
   Search Console after big changes.

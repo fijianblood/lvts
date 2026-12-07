@@ -10,13 +10,15 @@ import { buildBusBay, type BayJob, type BusBayModel } from './busBayModel.ts';
 import { busModel, type BusModel } from './busModel.ts';
 import { BUS_DIMS, PaintRun, RIDES, busBayFor, busBumpers, cleanPaint, paintFor, rideById, type BodyKind, type BusPaint, type Ride } from './buses.ts';
 import {
-  BAYS, BAY_V, BUS_BAY, LOT, WashRun, bayFor, dirtier, inLot, lotCorners, lotPush, lotToWorld, serviceById, worldToLot, yawFromLot, yawInLot,
+  BAYS, BAY_V, BUS_BAY, LOT, WashRun, approachCorners, bayFor, dirtier, inLot, lotCorners, lotPush, lotToWorld, serviceById, worldToLot, yawFromLot, yawInLot,
   type Lot, type ServiceId,
 } from './carWash.ts';
 import { toXZ, toLatLon } from './geo.ts';
 import { SPOTS, spotById, type Spot } from './spots.ts';
 import { POI_EMOJI, POI_LABEL, ROAD_CLASSES, SERVICE, TRACK, type PoiKind } from './format.ts';
 import { disposeLabels, LABEL_STYLE } from './look.ts';
+import { joinXZ, portalHit, suvaArrival, type Side } from './raiwaiLink.ts';
+import { buildRaiwaiGate, placeRaiwaiGate, type RaiwaiGate } from './raiwaiGateModel.ts';
 
 export interface Hud {
   /** The road you're on, by the name OpenStreetMap has for it (null where it has none). */
@@ -59,9 +61,19 @@ export interface SuvaCallbacks {
   onRide?(id: string, kind: BodyKind | null): void;
   onToast?(text: string): void;
   onView?(v: 'chase' | 'high'): void;
+  /** You drove into the gate where Raiwai joins this road: the page swaps to the hand-built Raiwai (raiwaiLink.ts), keeping your speed, in the gate you went in by. */
+  onRaiwai?(info: { side: Side; ride: string; speed: number }): void;
 }
 
-export interface SuvaOptions { touch: boolean; /** Start at this spot (spots.ts id) instead of McFarlane Road. */ spot?: string; /** Start in this vehicle (a ride's id from buses.ts) instead of the brick car. */ ride?: string }
+export interface SuvaOptions {
+  touch: boolean;
+  /** Start at this spot (spots.ts id) instead of McFarlane Road. */
+  spot?: string;
+  /** Start in this vehicle (a ride's id from buses.ts) instead of the brick car. */
+  ride?: string;
+  /** Start just outside Raiwai's gate (you drove out of the hand-built Raiwai by it), still going at this speed (m/s). */
+  arrive?: { side: Side; speed: number };
+}
 
 const CAR = DIMS.car;
 const FAST = { ...CAR, maxSpeed: 22, accel: 7.5 };
@@ -140,6 +152,12 @@ export class SuvaEngine {
   private loading = true;
   private lastLoading = true;
 
+  // the gate where the hand-built Raiwai joins McFarlane Road (raiwaiLink.ts)
+  private raiwaiGate: RaiwaiGate;
+  private gateBeacon: Beacon;
+  /** Set once you have been sent through, so a frame or two more can't send you twice. */
+  private handedOff = false;
+
   constructor(container: HTMLElement, data: SuvaData, cb: SuvaCallbacks, opts: SuvaOptions) {
     this.container = container;
     this.data = data;
@@ -165,7 +183,7 @@ export class SuvaEngine {
     const monsta = spotById('monsta-autocare')!;
     const [lx, lz] = toXZ(data.index.origin, monsta.lat, monsta.lon);
     this.lot = { x: lx, z: lz, heading: monsta.facing ?? Math.PI / 2 };
-    this.world.exclude.push(lotCorners(this.lot, 2).flat());
+    this.world.exclude.push(lotCorners(this.lot, 2).flat(), approachCorners(this.lot).flat());
     this.wash = buildCarWash();
     this.wash.group.position.set(this.lot.x, 0, this.lot.z);
     this.wash.group.rotation.y = -this.lot.heading;
@@ -189,13 +207,25 @@ export class SuvaEngine {
       this.spotBeacons.push(this.world.beacon(this.scene, x, z, spot.name, spot.emoji, 'spot', spot.approx ? 'about here' : 'photos and videos', LABEL_STYLE.spot.bg));
     }
 
+    // the way into Raiwai: a gate over McFarlane Road with a green beam
+    const [jx, jz] = joinXZ(data.index.origin);
+    this.raiwaiGate = buildRaiwaiGate();
+    placeRaiwaiGate(this.raiwaiGate, jx, jz);
+    this.scene.add(this.raiwaiGate.group);
+    this.gateBeacon = this.world.beacon(this.scene, jx, jz, 'Raiwai', '🏠', 'home', 'Noqublox · drive in', LABEL_STYLE.home.bg);
+
     this.bindInput();
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(container);
     this.resize();
 
     const start = data.index.start;
-    if (opts.spot && spotById(opts.spot)) this.goToSpot(opts.spot);
+    if (opts.arrive) {
+      // you drove out of Raiwai: out of its gate, still going the way you were (and still going at the speed you were)
+      const a = suvaArrival(data.index.origin, opts.arrive.side);
+      this.place(a.x, a.z, a.yaw);
+      this.speed = clamp(opts.arrive.speed, 0, 14);
+    } else if (opts.spot && spotById(opts.spot)) this.goToSpot(opts.spot);
     else this.place(start.x, start.z, start.yaw);
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.frame);
@@ -533,7 +563,7 @@ export class SuvaEngine {
     const dirt = job.dirt0 * (1 - st.flat);
     bus.setDirt(dirt, st.shine);
     const d = BUS_DIMS[bus.kind];
-    this.bayJob = { step: st, colour: st.phase.id === 'art' ? job.next.accent : job.next.body, nose: BUS_BAY.v - d.halfL, length: d.length };
+    this.bayJob = { step: st, colour: st.phase.id === 'art' ? job.next.accent : job.next.body, nose: BUS_BAY.v - d.halfL, length: d.length, halfW: d.halfW };
     if (st.done) {
       bus.finishRepaint();
       this.paints.set(this.ride.id, job.next);
@@ -572,13 +602,14 @@ export class SuvaEngine {
       this.loading = !this.world.isReady(this.x, this.z, 220);
     }
     if (this.pendingSnap && !this.loading) { this.pendingSnap = false; this.snapToRoad(); }
-    if (!this.loading && !this.run && !this.paintRun) this.drive(dt);
+    if (!this.loading && !this.run && !this.paintRun) { this.drive(dt); this.checkRaiwai(); }
     else if (this.run) this.stepWash(dt);
     else if (this.paintRun) this.stepPaint(dt);
     this.syncCar(dt);
     this.moveCamera(dt);
     this.world.tick(this.x, this.z, this.time);
     for (const b of this.spotBeacons) b.beam.visible = Math.hypot(b.x - this.x, b.z - this.z) > 60;
+    this.gateBeacon.beam.visible = Math.hypot(this.gateBeacon.x - this.x, this.gateBeacon.z - this.z) > 60;
     const b = !this.run && !this.menu ? this.bay() : null;
     this.wash.setBayReady(!!b?.ready, this.time);
     if (!this.run) this.emitWash();
@@ -587,6 +618,15 @@ export class SuvaEngine {
     this.busBay.update(dt, this.paintRun ? this.bayJob : null);
     if (!this.paintRun) this.emitPaint();
     if (this.time - this.hudAt > 0.12) { this.hudAt = this.time; this.sendHud(); }
+  }
+
+  /** Driving into the gate where Raiwai joins the road hands you to the hand-built Raiwai (once). */
+  private checkRaiwai() {
+    if (this.handedOff) return;
+    const side = portalHit(this.data.index.origin, this.x, this.z, this.yaw, this.speed);
+    if (!side) return;
+    this.handedOff = true;
+    this.cb.onRaiwai?.({ side, ride: this.ride.id, speed: this.speed });
   }
 
   private drive(dt: number) {
@@ -748,6 +788,7 @@ export class SuvaEngine {
     this.world.dispose();
     this.wash.dispose();
     this.busBay.dispose();
+    this.raiwaiGate.dispose();
     for (const b of this.buses.values()) b.dispose();
     this.tint.dispose();
     disposeLabels();

@@ -340,7 +340,7 @@ export class SuvaWorld {
   }
 
   /** A tall beam of light and a name tag over a spot (a place to stay, a photo spot). */
-  beacon(parent: THREE.Object3D, x: number, z: number, name: string, emoji: string, kind: 'stay' | 'spot', sub: string, beam: string): Beacon {
+  beacon(parent: THREE.Object3D, x: number, z: number, name: string, emoji: string, kind: 'stay' | 'spot' | 'home', sub: string, beam: string): Beacon {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     const m = new THREE.Mesh(this.beamGeo, new THREE.MeshBasicMaterial({ color: beam, transparent: true, opacity: 0.32, depthWrite: false, fog: false, side: THREE.DoubleSide }));

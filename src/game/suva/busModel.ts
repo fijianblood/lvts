@@ -7,7 +7,8 @@
 // startRepaint(next) then repaintTo(flat, art) every frame, then finishRepaint().
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { wheel, type VehicleModel } from '../house/vehicles.ts';
+import type { VehicleModel } from '../house/vehicles.ts';
+import { wheel } from '../house/wheel.ts';
 import { BUS_DIMS, type BodyKind, type BusPaint } from './buses.ts';
 import { AXLES, END_W, PANEL_H, drawBack, drawFlat, drawFront, drawSide, sideSize } from './busLivery.ts';
 

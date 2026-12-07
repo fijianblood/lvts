@@ -78,9 +78,11 @@ export function streetSign(name: string): { tex: THREE.CanvasTexture; aspect: nu
 }
 
 export interface LabelStyle { bg: string; fg: string; emoji?: string }
-export const LABEL_STYLE: Record<'stay' | 'spot' | 'poi', LabelStyle> = {
+export const LABEL_STYLE: Record<'stay' | 'spot' | 'home' | 'poi', LabelStyle> = {
   stay: { bg: '#1d4ed8', fg: '#ffffff' },
   spot: { bg: '#db2777', fg: '#ffffff' },
+  /** The way into the hand-built Raiwai. */
+  home: { bg: '#0f6b2a', fg: '#ffffff' },
   poi: { bg: 'rgba(15,23,42,0.82)', fg: '#ffffff' },
 };
 

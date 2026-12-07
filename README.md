@@ -28,7 +28,8 @@ npm run test:tools   # photo sketch tool, OpenStreetMap map builder
 - **Noqublox game:** `src/game/house/`; its neighbourhood server is in
   `workers/neighbourhood/`.
 - **Drive Suva** (a drivable OpenStreetMap map of Suva with the Monsta Autocare car
-  wash and bus bay, and the Nasese and other Fiji buses to drive): `src/game/suva/`; its map files `public/osm/suva/` are made by
+  wash and bus bay, the Nasese and other Fiji buses to drive, and a gate into the hand-built
+  Raiwai): `src/game/suva/`; its map files `public/osm/suva/` are made by
   `tools/osm/`; its photos are in `public/suva/media/`. Map data © OpenStreetMap
   contributors (ODbL).
 - **Arduino kit firmware** for the LabVIEW page: `src/kit/lvts_kit.ino`.

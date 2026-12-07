@@ -29,6 +29,7 @@ import { shopTall } from './shopInsides.ts';
 import { Sfx } from './audio.ts';
 import * as T from './textures.ts';
 import * as R from './raiwai.ts';
+import { gateReached, raiwaiArrival, type Side } from '../suva/raiwaiLink.ts';
 import { skyAt, hourOf, isDiwali, type Sky } from './daynight.ts';
 import * as D from './diwali.ts';
 import { PLAN, SIGNS, RAIWAI_TREES, POLE_RUNS, FACE_ANGLE, footprint, houseSpec, rng, type PlanItem } from './raiwaiPlan.ts';
@@ -92,6 +93,8 @@ export interface EngineCallbacks extends ChoreCallbacks {
   onBuildPlot?: (plot: number) => void;
   /** You pressed E standing on a plot with a build (inside a house…): add something where you stand. */
   onBuildHere?: (plot: number, parent: Build, at: [number, number]) => void;
+  /** You drove out of one of the road's two gates (suva/raiwaiLink.ts): the vehicle is back where it was parked and the game is paused; open Drive Suva on the real McFarlane Road, going the way you were. */
+  onSuvaGate?: (info: { side: Side; vehicle: string; speed: number }) => void;
 }
 
 export interface EngineOptions { touch: boolean; baseUrl: string }
@@ -1226,7 +1229,7 @@ export class HouseEngine {
     this.buildShops(out);
     for (let x = -68; x < MCFARLANE.x1 - 1; x += 3) push(out, '#f1f1ec', boxGeo(x, ROAD_Y + 0.006, 25.7, x + 1.5, ROAD_Y + 0.012, 25.8));
     const v = van();
-    v.position.set(5.5, ROAD_Y, 27.4);
+    v.position.set(5.5, ROAD_Y, 28.07);
     bake(v, out, this.scene, false);
 
     this.flush(out);
@@ -1301,9 +1304,9 @@ export class HouseEngine {
     }
     for (const r of runs) this.raiwaiNear.add(R.wires(r));
 
-    // parked cars and the Nasese bus
+    // parked cars (the Nasese bus is a vehicle you can drive: buildCars)
     for (const c of PARKED) {
-      const v = c.kind === 'bus' ? R.greenBus() : R.car(c.kind, c.color);
+      const v = R.car(c.kind, c.color);
       v.position.set(c.x, ROAD_Y, c.z);
       // built along +x; nosed into a bay along z in Garden City's car park
       v.rotation.y = c.across ? (c.facing > 0 ? -Math.PI / 2 : Math.PI / 2) : c.facing > 0 ? 0 : Math.PI;
@@ -2304,11 +2307,37 @@ export class HouseEngine {
 
   /** Every vehicle back where it starts. */
   private parkCars() {
-    for (const c of this.cars) {
-      c.x = c.spec.x; c.z = c.spec.z; c.yaw = c.spec.yaw; c.speed = 0; c.steer = 0;
-      c.y = floorAt(c.x, c.z, heightAt(c.x, c.z) + 0.3);
-      this.placeCar(c, 0);
-    }
+    for (const c of this.cars) this.parkCar(c);
+  }
+
+  private parkCar(c: Car) {
+    c.x = c.spec.x; c.z = c.spec.z; c.yaw = c.spec.yaw; c.speed = 0; c.steer = 0;
+    c.y = floorAt(c.x, c.z, heightAt(c.x, c.z) + 0.3);
+    this.placeCar(c, 0);
+  }
+
+  /** Set once you have been sent out of a gate, so it doesn't fire again until you're back in a vehicle. */
+  private gateSent = false;
+
+  /**
+   * You drove in from Drive Suva by one of the road's two gates (suva/raiwaiLink.ts): into the vehicle with this id (the brick car or the
+   * Nasese bus), a few metres inside the gate in your lane, still going at `speed` (m/s). Any other vehicle in the way goes back to where it parks.
+   */
+  arrive(vehicleId: string, side: Side, speed: number) {
+    const i = this.cars.findIndex((c) => c.spec.id === vehicleId);
+    if (i < 0) return;
+    this.endTalk();
+    this.leaveCar();
+    const a = raiwaiArrival(side);
+    this.cars.forEach((o, j) => { if (j !== i && Math.hypot(o.x - a.x, o.z - a.z) < 18) this.parkCar(o); });
+    const c = this.cars[i];
+    c.x = a.x; c.z = a.z; c.yaw = a.yaw; c.steer = 0; c.speed = 0;
+    c.y = floorAt(c.x, c.z, heightAt(c.x, c.z) + 0.3);
+    this.placeCar(c, 0);
+    this.pos = [c.x, c.z];
+    this.floorY = c.y;
+    this.enterCar(i);
+    c.speed = Math.min(Math.max(speed, 0), DIMS[c.spec.kind].maxSpeed);
   }
 
   /** The model on the ground: tilted to the slope, wheels turning and steering, leaning a little in corners. */
@@ -2364,12 +2393,23 @@ export class HouseEngine {
     this.started = true;
     // the camera swings round behind you as you drive
     if (Math.abs(c.speed) > 0.5) this.yaw += Math.atan2(Math.sin(c.yaw - this.yaw), Math.cos(c.yaw - this.yaw)) * (1 - Math.exp(-dt * 2.5));
+    // out of one of the road's gates: on to the real map of Suva
+    const gate = this.mode === 'explore' && this.cb.onSuvaGate && !this.gateSent ? gateReached(c.x, c.z, c.yaw, c.speed) : null;
+    if (gate) {
+      this.gateSent = true;
+      const info = { side: gate, vehicle: c.spec.id, speed: c.speed };
+      this.leaveCar();
+      this.parkCar(c);
+      this.pause('manual');
+      this.cb.onSuvaGate?.(info);
+    }
   }
 
   private enterCar(i: number) {
     if (this.seat) this.standUp();
     const c = this.cars[i];
     this.driving = i;
+    this.gateSent = false;
     c.speed = 0;
     c.steer = 0;
     this.air = false;
@@ -2421,7 +2461,8 @@ export class HouseEngine {
   private remoteCar(r: Remote, vi: number) {
     if (r.car) {
       r.rig.root.remove(r.car.group);
-      r.car.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
+      if (r.car.dispose) r.car.dispose();     // the bus has paint textures of its own to give back
+      else r.car.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
       r.car = undefined;
     }
     if (vi < 0) return;
@@ -3122,7 +3163,7 @@ export class HouseEngine {
       const c = this.cars[this.driving];
       this.focus = { kind: 'vehicle', index: this.driving };
       const slow = Math.abs(c.speed) < 2;
-      this.setPrompt(`🚗 ${Math.round(Math.abs(c.speed) * 3.6)} km/h${slow ? ` · ${key} to get out` : ''}`);
+      this.setPrompt(`${c.spec.kind === 'bus' ? '🚌' : '🚗'} ${Math.round(Math.abs(c.speed) * 3.6)} km/h${slow ? ` · ${key} to get out` : ''}`);
       return;
     }
     if (this.seat) {
@@ -3399,6 +3440,10 @@ export class HouseEngine {
       games: () => ({ hop: { ...this.hop }, riddles: [...this.riddleDone], spinner: spinnerAngle(this.time) }),
       cars: () => ({ driving: this.driving, list: this.cars.map((c) => ({ id: c.spec.id, x: c.x, z: c.z, y: c.y, yaw: c.yaw, speed: c.speed })) }),
       mode: () => this.mode,
+      /** Would vehicle i bump into something (walls, people, other vehicles…) at this spot? */
+      carHits: (i: number, x: number, z: number, yaw: number) => this.carHits(i, x, z, yaw),
+      /** Drive in from Drive Suva by a gate (what HouseGame does when the Suva view hands over). */
+      arrive: (id: string, side: Side, speed: number) => this.arrive(id, side, speed),
       raiwaiLayers: (near: boolean, far: boolean) => { this.raiwaiNear.visible = near; this.raiwaiFar.visible = far; },
       refreshShadows: () => this.refreshShadows(),
       ao: () => !!this.composer,

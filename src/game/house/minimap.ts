@@ -188,9 +188,8 @@ export class Minimap {
     }
     g.fillStyle = 'rgba(15,23,42,0.6)';
     for (const c of PARKED) {
-      const [l, w] = c.kind === 'bus' ? [10.5, 2.5] : [4.8, 1.85];
+      const [l, w] = [4.8, 1.85];
       const [dx, dz] = c.across ? [w, l] : [l, w];
-      g.fillStyle = c.kind === 'bus' ? '#36b45f' : 'rgba(15,23,42,0.6)';
       g.fillRect(this.mx(c.x - dx / 2), this.my(c.z - dz / 2), dx * PPM, dz * PPM);
     }
     // the shops across the road

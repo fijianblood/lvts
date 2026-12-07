@@ -415,51 +415,6 @@ export function shed(w = 30, d = 16, roof = '#3d6fc4'): THREE.Group {
   return g;
 }
 
-let busSides: THREE.Texture | null = null;
-let busFront: THREE.Texture | null = null;
-/** Lettering for the bus: the company's name along the sides, where it's going above the windscreen. */
-function busTextures() {
-  busSides ??= canvasTexture(512, 64, (g, w, h) => {
-    g.fillStyle = '#36b45f'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#ffffff'; g.font = '800 40px "Space Grotesk", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('NASESE BUS', w / 2, h / 2 + 2);
-  });
-  busFront ??= canvasTexture(256, 48, (g, w, h) => {
-    g.fillStyle = '#111417'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#fbbf24'; g.font = '700 30px "JetBrains Mono", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('RAIWAI', w / 2, h / 2 + 1);
-  });
-  return { sides: busSides, front: busFront };
-}
-
-/** The green Nasese bus: white roof, open windows, its name along the sides. Built along +x (front at +x). */
-export function greenBus(): THREE.Group {
-  const g = new THREE.Group();
-  const L = 10.5, W = 2.5;
-  box(g, L, 1.3, W, '#36b45f', 0, 1.15, 0);
-  box(g, L, 0.95, W - 0.04, '#1e2a30', 0, 2.25, 0);           // the window band
-  for (let i = 0; i < 9; i++) for (const s of [-1, 1]) box(g, 0.1, 0.95, 0.04, '#36b45f', -L / 2 + 0.6 + i * 1.15, 2.25, s * (W / 2 - 0.01));
-  box(g, L, 0.25, W, '#f1f1ee', 0, 2.85, 0);
-  box(g, 0.06, 0.95, W - 0.3, '#2b3a44', L / 2 + 0.01, 2.2, 0);   // windscreen
-  const tex = busTextures();
-  for (const s of [-1, 1]) {
-    const side = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 0.65), new THREE.MeshStandardMaterial({ map: tex.sides, roughness: 0.5 }));
-    side.position.set(-0.6, 1.15, s * (W / 2 + 0.006));
-    if (s < 0) side.rotation.y = Math.PI;
-    g.add(side);
-  }
-  const dest = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.3), new THREE.MeshBasicMaterial({ map: tex.front }));
-  dest.position.set(L / 2 + 0.03, 2.82, 0);
-  dest.rotation.y = Math.PI / 2;
-  g.add(dest);
-  box(g, 0.08, 0.25, W, '#e8e6df', L / 2, 0.55, 0);              // bumper
-  for (const x of [-3.4, 3.2]) for (const s of [-1, 1]) {
-    const wh = cyl(g, 0.5, 0.5, 0.3, '#151618', x, 0.5, s * (W / 2 - 0.1), 14);
-    wh.rotation.x = Math.PI / 2;
-  }
-  return g;
-}
-
 /** A parked car: an SUV or a double-cab ute. Built along +x (front at +x). */
 export function car(kind: 'suv' | 'ute' = 'suv', color = '#f2f2f0'): THREE.Group {
   const g = new THREE.Group();

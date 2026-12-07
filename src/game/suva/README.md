@@ -9,8 +9,11 @@ paint job.
 
 Open it from the Noqublox page: **🚗 Drive around Suva**, **🧽 Monsta Autocare car
 wash** to start at the car wash, or **🚌 Drive the Nasese bus** to start in the green
-bus at the bus bay. It is a separate screen from the hand-built Raiwai world and is
-loaded only when opened (its own JavaScript chunk).
+bus at the bus bay. It is a separate screen from the hand-built Raiwai world (loaded
+only when opened, its own JavaScript chunk), but the two are joined: drive into the
+green **RAIWAI** gate on McFarlane Road and you carry on in the hand-built Raiwai, and
+drive out of either end of its McFarlane Road and you are back on the real one (see
+"Raiwai and Suva are joined" below).
 
 ## For visitors
 
@@ -33,6 +36,10 @@ loaded only when opened (its own JavaScript chunk).
   dusty as you drive (more off the road); a wash cleans it.
 - **The bus bay:** in a bus, drive in under the steel canopy with the BUS BAY sign
   (nose toward the shed), stop with the middle of the bus over the line on the floor.
+  The way in and the lane are wide: the lane between the canopy posts is 6.7 m clear
+  and the canopy is 4.8 m up, for a bus up to 15 m long, 2.6 m wide and 3.8 m high (the
+  local bus is 10.6 m, the coach 12.2 m; 15 m is the size the bay was designed for, not
+  a legal limit). The buildings on the way in from Burerua Street are left off the map.
   The panel tells you what is missing while you line up (straighten, move to the
   middle, roll forward or back, stop). Press **E** (or tap 🎨): pick one of the five
   schemes, or **Make my own** (a pattern, four colours, the name along the sides, the
@@ -79,6 +86,8 @@ overlaps the lot is left out of the 3D world.
 | `busLivery.ts` | Draws a paint (the two sides, the front, the back) on canvases, in metres on the bus, so a coach and a local bus both come out right. |
 | `busModel.ts` | The 3D bus (brick style: studded roof, rounded blocks, wheels that roll and steer, brake lights), dirt, and the paint sweep from nose to tail. |
 | `busBayModel.ts` | The bus bay's canopy, painted lane and sign, and the rail-mounted paint gantry with its spray. |
+| `raiwaiLink.ts` | How this map and the hand-built Raiwai join, pure: where the join is on the real McFarlane Road, which gate you come out of, where you start on either side. |
+| `raiwaiGateModel.ts` | The green RAIWAI gate over McFarlane Road at the join. |
 | `BusPanels.tsx` | The vehicle picker and the paint panel (with a preview). |
 | `spots.ts` | The hand-picked places and the photo/video list. **The file to edit for new content.** |
 | `mapDraw.ts`, `SuvaMap.tsx` | The map (minimap and full map, drawn on a canvas from the same files), search, places to stay. |
@@ -87,8 +96,39 @@ overlaps the lot is left out of the 3D world.
 
 The map files are in `public/osm/suva/`, made by `tools/osm/` (see its README for
 the licence, how to refresh them, and how Viti Levu would be added).
-The tests are `tests/house/suva.test.ts`, `tests/house/buses.test.ts` and
-`tests/tools/osm.test.ts`.
+The tests are `tests/house/suva.test.ts`, `tests/house/buses.test.ts`,
+`tests/house/raiwaiLink.test.ts` and `tests/tools/osm.test.ts`.
+
+## Raiwai and Suva are joined
+
+**Is Raiwai inside Suva?** Yes: OpenStreetMap lists Raiwai as a suburb of Suva and
+puts McFarlane Road in it ("McFarlane Road, Raiwai, Suva").
+
+**How the two worlds are joined.** The hand-built Raiwai (the Noqublox neighbourhood)
+was modelled from drone photos, not surveyed: it has no latitude and longitude, its
+McFarlane Road is 278 m long and runs east to west, and OpenStreetMap's is about 730 m
+long and runs north-west to south-east. So the two can't be laid over each other, and
+they are **not** merged into one 3D scene. They are joined like two pieces of one road:
+
+- In Drive Suva a green **RAIWAI** gate (and a green beam and name tag you can see from
+  far off) stands over the real McFarlane Road at `JOIN` in `raiwaiLink.ts`. Drive
+  through it, in either direction, and the page swaps to the hand-built Raiwai: a few
+  metres inside the matching end of its McFarlane Road, in your lane, still going at the
+  speed you had, in the same kind of vehicle (the blue brick car, or the Nasese bus
+  whichever bus you were in).
+- At either end of the hand-built McFarlane Road a "SUVA CITY" board marks the end. Drive
+  out past it and you are back on the real McFarlane Road, 28 m past the join, heading
+  the way you were (out of the west end heads north-west, towards the city; out of the
+  east end heads south-east, towards the Leys Road junction).
+- **`JOIN` is a choice, not a survey:** the part of the real McFarlane Road nearest
+  OpenStreetMap's Raiwai marker (about 115 m away), 40 m in from the road's south-east
+  end so you can drive through it both ways. Move it by changing `JOIN`; the tests check
+  that it is on the real road, along it, and that a car and a bus can drive through it
+  without touching a building.
+- Not carried across: a bus's paint (Raiwai's bus is always the Nasese bus, with its own
+  look), how dirty you are, and anything about which bus you picked. Raiwai has one bus
+  slot because the shared server has one pose number per vehicle, so every bus you take
+  into Raiwai comes out as the Nasese bus.
 
 ## Be honest about what this is
 
@@ -106,18 +146,19 @@ The tests are `tests/house/suva.test.ts`, `tests/house/buses.test.ts` and
   and not as a searchable place.
 - **Only Suva** is built. Viti Levu needs an OpenStreetMap extract (see
   `tools/osm/README.md`).
-- The car wash and the buses are in this Suva drive, **not** in the hand-built Raiwai
-  world: the hand-built world has Damodar City where the car wash's land would be, and
-  the vehicles there are tied to the shared server's pose numbers (a bus would need that
-  list made longer on the server first). The green Nasese bus parked in Raiwai is still
-  only a prop.
+- The car wash is in this Suva drive only, **not** in the hand-built Raiwai world (that
+  world has Damodar City where its land would be). The green Nasese bus **is** in Raiwai
+  now and drivable there (pose number 7 in the shared world: **the neighbourhood server
+  has to be redeployed** or other players will see you standing instead of driving it).
+  The brick cars, the van and the cars parked on McFarlane Road were moved a little to
+  make room for the bus to drive the whole road.
 - **The buses are LvTS's own brick-style models**, 10.6 m (local) and 12.2 m (coach), made
   to look like the buses in the photos, not copies of them. Their paint schemes
   (colours, stripes, lettering) were redrawn by hand from the photos and skin templates
   the owner sent; no photo or skin file is used or shipped. The names on them (Nasese
   Buses, Central Transport Co Ltd, Shore Buses, Sunbeam, Wainibokasi Bus) are real
   companies', and the photos and skin artwork are other people's work: **check that the
-  companies are happy to be shown before this goes live.** The number plates are made up.
+  companies are happy to be shown.** **The number plates:** the Nasese bus is **MV 248**, the owner's choice ("any"), in the Fiji format of two letters, a space and three digits (like PC 236, HA 986, JK 888). **The other plates are placeholders (CT 202, SB 303, SH 404, WB 505, LV 001), not real ones:** the photos don't show a plate clearly enough to read, so they have to come from the owner (change the last argument of each `P(...)` line in `LIVERIES` in `buses.ts`).
 - **The "Vatuwaqa bus" is named from the owner's message;** the lettering drawn on it is
   "Central Transport Co Ltd", as seen in the photo, and the front board says VATUWAQA.
 - **Lining up takes a little driving.** Burerua Street bends past the yard's red tent, and

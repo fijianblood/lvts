@@ -1,5 +1,5 @@
-// Drivable brick vehicles for the shared world: two brick cars on McFarlane
-// Road and the LvTS pickup in the carport (where the Ranger used to stand).
+// Drivable brick vehicles for the shared world: two brick cars and the green Nasese bus on
+// McFarlane Road, and the LvTS pickup in the carport (where the Ranger used to stand).
 // A vehicle faces -z at yaw 0, like everyone in the game, and its driver sits
 // on the right-hand side, because Fiji drives on the left.
 // The models are LvTS's own brick style (not LEGO); the physics is a simple
@@ -10,8 +10,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paint, type Finish } from './models.ts';
 import { canvasTexture } from './textures.ts';
 import { MCFARLANE } from './layout.ts';
+import { wheel } from './wheel.ts';
+import { busModel } from '../suva/busModel.ts';
+import { BUS_DIMS, paintFor } from '../suva/buses.ts';
 
-export type VehicleKind = 'car' | 'pickup';
+export type VehicleKind = 'car' | 'pickup' | 'bus';
 
 export interface VehicleSpec {
   id: string;
@@ -37,21 +40,28 @@ export interface VehicleDims {
   sit: number;
   /** How far behind the camera follows. */
   cam: number;
+  /** How many circles along the middle bump into things (3 if left out): a long vehicle needs more, so a pole can't slip between them. */
+  bumps?: number;
 }
 
 export const DIMS: Record<VehicleKind, VehicleDims> = {
   car: { halfL: 2.35, halfW: 1.05, base: 2.9, wheelR: 0.36, maxSpeed: 13, accel: 6, seat: [0.42, 0.58, 0.32], sit: 0.3, cam: 7.5 },
   pickup: { halfL: 2.75, halfW: 1.05, base: 3.5, wheelR: 0.44, maxSpeed: 12, accel: 5, seat: [0.42, 0.76, -0.38], sit: 0.28, cam: 8.5 },
+  // the Nasese bus is the same one you drive in Drive Suva (the local body of suva/buses.ts), a little slower on this short street
+  bus: { halfL: BUS_DIMS.local.halfL, halfW: BUS_DIMS.local.halfW, base: BUS_DIMS.local.base, wheelR: BUS_DIMS.local.wheelR, maxSpeed: 10, accel: 3.4, seat: [0.6, 1.0, -3.6], sit: 0.3, cam: 13, bumps: 5 },
 };
 
 /** Road level by McFarlane Road (its crown); the lanes: Fiji drives on the left, so eastbound (+x) keeps to the north side. */
-const LANE_N = MCFARLANE.z0 + 2.3, LANE_S = MCFARLANE.z1 - 2.3;
+// the blue car waits at the north kerb with the other parked cars (layout.ts PARKED), so a bus can drive the whole road in the lane beside it
+const KERB_N = 23.2, LANE_S = MCFARLANE.z1 - 2.3;
 
 export const VEHICLES: VehicleSpec[] = [
-  { id: 'blue-car', kind: 'car', name: 'blue brick car', color: '#2f5fd0', x: -14, z: LANE_N, yaw: -Math.PI / 2 },
+  { id: 'blue-car', kind: 'car', name: 'blue brick car', color: '#2f5fd0', x: -9, z: KERB_N, yaw: -Math.PI / 2 },
   { id: 'red-car', kind: 'car', name: 'red brick car', color: '#d83a2f', x: 26, z: LANE_S, yaw: Math.PI / 2 },
   // nose in under the carport, where the Ranger stood
   { id: 'pickup', kind: 'pickup', name: 'LvTS pickup', color: '#24282f', x: 13.5, z: -2.6, yaw: 0 },
+  // the green Nasese bus at the stop by the pool, nose to the west, on the south side (it keeps left)
+  { id: 'nasese-bus', kind: 'bus', name: 'Nasese bus', color: '#2ba84a', x: 92, z: 27.8, yaw: Math.PI / 2 },
 ];
 
 /** The pose number other players see while you drive vehicle `i` (after stand, seat, floor and swing). */
@@ -82,8 +92,13 @@ export function drive(x: number, z: number, yaw: number, speed: number, steer: n
 
 /** Points along the vehicle's middle, each the centre of a circle of radius halfW: what bumps into things. */
 export function bumpers(x: number, z: number, yaw: number, d: VehicleDims): [number, number][] {
-  const o = d.halfL - d.halfW, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-  return [[x + fx * o, z + fz * o], [x, z], [x - fx * o, z - fz * o]];
+  const o = d.halfL - d.halfW, fx = -Math.sin(yaw), fz = -Math.cos(yaw), n = Math.max(3, d.bumps ?? 3);
+  const out: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const t = o - (2 * o * i) / (n - 1);     // from the nose to the tail
+    out.push([x + fx * t, z + fz * t]);
+  }
+  return out;
 }
 
 /** The vehicle's outline in plan, for collision.ts (its angle turns local x/z into world x/z). */
@@ -157,33 +172,6 @@ function glassPane(parent: THREE.Object3D, w: number, h: number, d: number, x: n
 let glassM: THREE.MeshStandardMaterial | null = null;
 const glassMat = () => (glassM ??= new THREE.MeshStandardMaterial({ color: '#bfe4ff', transparent: true, opacity: 0.32, roughness: 0.05, depthWrite: false }));
 
-/** One wheel: `steer` turns it, `spin` rolls (the buses in Drive Suva use it too). */
-export function wheel(r: number, w: number, rim: string) {
-  const steer = new THREE.Group();
-  const spin = new THREE.Group();
-  const tyreGeo = new THREE.CylinderGeometry(r, r, w, 28);
-  tyreGeo.rotateZ(Math.PI / 2);
-  const tyre = new THREE.Mesh<THREE.BufferGeometry>(tyreGeo, paint('#1b1d21', { finish: 'cloth' }));
-  tyre.castShadow = true;
-  const rimGeo = new THREE.CylinderGeometry(r * 0.58, r * 0.58, w + 0.02, 20);
-  rimGeo.rotateZ(Math.PI / 2);
-  const hubGeo = new THREE.CylinderGeometry(r * 0.2, r * 0.2, w + 0.06, 12);
-  hubGeo.rotateZ(Math.PI / 2);
-  // tread blocks round the tyre (so you can see the wheels turn), all one mesh with it
-  const parts: THREE.BufferGeometry[] = [tyreGeo.index ? tyreGeo.toNonIndexed() : tyreGeo];
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI * 2;
-    const b = new THREE.BoxGeometry(w * 0.9, 0.05, 0.08).toNonIndexed();
-    b.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(0, Math.cos(a) * r, Math.sin(a) * r), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -a), new THREE.Vector3(1, 1, 1)));
-    parts.push(b);
-  }
-  tyre.geometry = mergeGeometries(parts);
-  // the rim and its hub cap as one piece: two draw calls a wheel
-  spin.add(tyre, new THREE.Mesh(mergeGeometries([rimGeo.toNonIndexed(), hubGeo.toNonIndexed()]), paint(rim, { finish: 'metal' })));
-  steer.add(spin);
-  return { steer, spin };
-}
-
 export interface VehicleModel {
   /** Placed at the vehicle's position and heading (pitch for slopes). */
   group: THREE.Group;
@@ -191,6 +179,8 @@ export interface VehicleModel {
   body: THREE.Group;
   wheels: THREE.Object3D[];
   steer: THREE.Object3D[];
+  /** Gives back what the model made for itself (the bus's paint textures), when there is something to give back. */
+  dispose?: () => void;
 }
 
 function finishModel(inner: THREE.Group, body: THREE.Group, wheels: THREE.Object3D[], steer: THREE.Object3D[]): VehicleModel {
@@ -314,4 +304,9 @@ export function pickupModel(color: string): VehicleModel {
   return finishModel(inner, body, wheels, steer);
 }
 
-export const vehicleModel = (s: VehicleSpec): VehicleModel => (s.kind === 'pickup' ? pickupModel(s.color) : carModel(s.color));
+/** The Nasese bus: the very same model (and paint) as the one in Drive Suva. */
+export const nasesePaint = () => paintFor('nasese');
+export function vehicleModel(s: VehicleSpec): VehicleModel {
+  if (s.kind === 'bus') return busModel('local', nasesePaint(), { wide: 1024 });
+  return s.kind === 'pickup' ? pickupModel(s.color) : carModel(s.color);
+}

@@ -13,8 +13,10 @@ import { SuvaData } from '../../src/game/suva/data.ts';
 import { searchPlaces, km, stayLabel } from '../../src/game/suva/search.ts';
 import {
   LOT, BAYS, BAY_V, BUS_BAY, SOLIDS, SERVICES, WashRun, serviceById, serviceSecs, FX_CLEAN, dirtier,
-  lotToWorld, worldToLot, yawInLot, yawFromLot, lotCorners, inLot, lotPush, pushFromRect, bayFor, type Lot, type ServiceId,
+  lotToWorld, worldToLot, yawInLot, yawFromLot, lotCorners, approachCorners, inLot, lotPush, pushFromRect, bayFor, type Lot, type ServiceId,
 } from '../../src/game/suva/carWash.ts';
+import { BUS_DIMS, BAY_MAX, busBumpers, busBayFor } from '../../src/game/suva/buses.ts';
+import { drive } from '../../src/game/house/vehicles.ts';
 import { SPOTS, MEDIA, MONSTA_JOBS, spotById, mediaFor, mediaUrl } from '../../src/game/suva/spots.ts';
 
 const OSM_DIR = 'public/osm/suva/';
@@ -227,6 +229,59 @@ test('osm/suva: the car wash lot sits beside the street, not on a road (checked 
   // and the street is close by: the way in is from Burerua Street
   const front = lotToWorld(lot, BUS_BAY.u, LOT.v1 + 8);
   assert.ok(data.roadAt(front[0], front[1], 14)?.road.n === 'Burerua Street', 'Burerua Street is within a few metres of the front of the bus bay lane');
+});
+
+test('osm/suva: every bus up to 15 m long drives in from Burerua Street and parks in the bus bay without touching anything (the real map)', async () => {
+  const data = await openReal();
+  const s = spotById('monsta-autocare')!;
+  const [ox, oz] = toXZ(data.index.origin, s.lat, s.lon);
+  const lot: Lot = { x: ox, z: oz, heading: s.facing ?? Math.PI / 2 };
+  for (const t of data.tilesNear(ox, oz, 200)) await data.tile(...t);
+  // the buildings the game builds: all the map's, except the ones in the lot and on the way in (engine.ts)
+  const skip = [lotCorners(lot, 2).flat(), approachCorners(lot).flat()];
+  const col = new Collider();
+  let built = 0;
+  for (const [i, j] of data.tilesNear(ox, oz, 200)) for (const b of data.tileNow(i, j)!.buildings) {
+    if (skip.some((e) => ringsOverlap(b.p, e))) continue;
+    col.add(`${i}_${j}`, b.p); built++;
+  }
+  assert.ok(built > 100, 'the buildings around the car wash are there');
+  // the real street: Burerua Street from the junction with Grantham Road, then the way in along the bus lane
+  const roadHere = (u: number, v: number) => data.roadAt(...lotToWorld(lot, u, v), 0.5)?.road.n;
+  const path: [number, number][] = [[1.2, 44.5], [5.4, 37.3], [BUS_BAY.u, 30], [BUS_BAY.u, 22], [BUS_BAY.u, BUS_BAY.v - 4]];
+  assert.equal(roadHere(...path[0]), 'Burerua Street', 'the way in starts on Burerua Street');
+  for (const [kind, d] of [['local', BUS_DIMS.local], ['coach', BUS_DIMS.coach], ['the biggest bus', BAY_MAX]] as const) {
+    // heading along the first stretch, then pure pursuit at walking pace with the brick car's own steering limits
+    const toW = path.map(([u, v]) => lotToWorld(lot, u, v));
+    let [x, z] = toW[0];
+    let yaw = Math.atan2(-(toW[1][0] - toW[0][0]), -(toW[1][1] - toW[0][1]));
+    const speed = 3, dt = 1 / 30, look = 6;
+    let reached = false, worst = 0;
+    for (let step = 0; step < 30 * 60 && !reached; step++) {
+      // the first path point still ahead of the bus's middle by `look` metres along the path
+      let k = path.length - 1;
+      for (let q = 0; q < toW.length; q++) if (Math.hypot(toW[q][0] - x, toW[q][1] - z) >= look && Math.hypot(toW[q][0] - toW[toW.length - 1][0], toW[q][1] - toW[toW.length - 1][1]) <= Math.hypot(x - toW[toW.length - 1][0], z - toW[toW.length - 1][1]) + 1e-9) { k = q; break; }
+      const [tx, tz] = toW[k];
+      const fx = -Math.sin(yaw), fz = -Math.cos(yaw), lx = -Math.cos(yaw), lz = Math.sin(yaw);   // forward and left
+      const lat = (tx - x) * lx + (tz - z) * lz, ahead = (tx - x) * fx + (tz - z) * fz;
+      const Ld = Math.max(1, Math.hypot(tx - x, tz - z));
+      const maxSteer = 0.55 * (1 - Math.min(speed / d.maxSpeed, 1) * 0.55);
+      const want = Math.atan((d.base * 2 * lat) / (Ld * Ld));
+      const steer = Math.max(-maxSteer, Math.min(maxSteer, ahead < 0 ? Math.sign(lat || 1) * maxSteer : want));
+      [x, z, yaw] = drive(x, z, yaw, speed, steer, d, dt);
+      for (const [bx, bz] of busBumpers(x, z, yaw, d)) {
+        assert.equal(col.push(bx, bz, d.halfW), null, `${kind}: touched a building at ${worldToLot(lot, bx, bz).map((n) => n.toFixed(1))}`);
+        assert.equal(lotPush(lot, bx, bz, d.halfW), null, `${kind}: touched the car wash at ${worldToLot(lot, bx, bz).map((n) => n.toFixed(1))}`);
+      }
+      worst = Math.max(worst, Math.abs(steer) / maxSteer);
+      const [u, v] = worldToLot(lot, x, z);
+      if (v <= BUS_BAY.v + 0.2 && Math.abs(u - BUS_BAY.u) < 1.5) reached = true;
+    }
+    assert.ok(reached, `${kind}: made it to the mark`);
+    const st = busBayFor(lot, x, z, yaw, 0, d);
+    assert.ok(st?.ready, `${kind}: stopped on the mark, straight and in the lane: ${JSON.stringify(st)}`);
+    assert.ok(worst < 1, `${kind}: never had to steer harder than the wheels allow (${worst.toFixed(2)})`);
+  }
 });
 
 // ── search ──────────────────────────────────────────────────────────────────

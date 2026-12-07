@@ -276,7 +276,8 @@ on them. Baby Aisha babbles, coos and reaches for cuddles instead of talking.
   one mesh per moving part (`bakeMoving` in `figures.ts`: about 10 draw calls a
   person), and only the nearest 16 within 90 m are drawn. Your moves carry how
   you're posed when you aren't standing (1 sitting on a seat, 2 on the ground or
-  going down the slide, 3 on a swing), so friends see you sit and swing; the
+  going down the slide, 3 on a swing, 4 to 7 driving the blue car, the red car, the
+  pickup or the Nasese bus), so friends see you sit, swing and drive; the
   server keeps it (`cleanPos`), and standing sends the same four numbers as
   before, so older copies of the game still work.
 - **The look.** See "How it looks" below.
@@ -327,7 +328,7 @@ From the gate, the places along the road to the left (east) are:
 - the **Methodist Church** (Raiwai branch), the big A-frame church, set back up the bank with its sign by the road;
 - across the road, the **pool** with its covered stand, the **teal two-storey building**, and the **Lomaiviti Training Ground** with rugby posts;
 - after the training ground, on the same side, the **Raiwai Jame Masjid**: white with teal roofs, on a raised yard behind a teal wall with white pillars and little minaret tops, and steps up from the footpath to a teal gate that opens with E onto the yard (`MASJID_YARD` in `layout.ts`); the buildings stay shut;
-- the green **Nasese bus** at the stop by the pool, and cars parked along both edges (you bump into them);
+- the green **Nasese bus** at the stop by the pool (you can drive it, see "Driving" in vehicles.ts), and cars parked along the north kerb (you bump into them);
 - across from the training ground, the campus of **The University of the South Pacific** (USP), with its entrance sign where McFarlane Road ends to the east;
 - beyond the training ground, the commercial sheds, the arena and stadium lights, and the sea with the reef's surf;
 - up the hill to the north and west, more houses, flats and an apartment block, and the hills behind;
@@ -353,7 +354,7 @@ The public places are modelled on drone photos of the area.
 - `towers.ts`: the Raiwai Lookout (its stairs as ramps and landings, its walls and rails, and what's drawn).
 - `playground.ts`: Loma Castle Playground (the castle's floor and step, the slide and its steps as ramps and platforms, the walls and fence, the benches and swings to sit on, what's drawn).
 - `raiwai.ts`: the 3D pieces (houses, flats, church, pool, teal building, training ground, the masjid, the temple, sheds, bus, cars, poles, mango trees, bougainvillea).
-- `layout.ts`: `MCFARLANE`, `SIDE_ROAD`, `MASJID`, the walls along them, and `PARKED` (cars and the bus, with colliders).
+- `layout.ts`: `MCFARLANE`, `SIDE_ROAD`, `MASJID`, the walls along them, and `PARKED` (the cars parked on the road, with colliders).
 - `gardenCity.ts`: Garden City (see "Shops" above).
 
 When exploring, the view opens up (fog from 70 to 700 m, the camera sees 1.6 km);
@@ -370,11 +371,22 @@ a map with search, the places to stay, photos of the Sardar Complex side street)
 **🚌 Drive the Nasese bus** starts in the green bus at that car wash's bus bay, where a bus
 can be painted (the other buses are in the vehicle picker, or press B).
 It lives in `../suva/` (its own README), loads as its own chunk only when opened,
-and reuses the cars' handling from `vehicles.ts`. The Raiwai world above is
-unchanged: the car wash and the buses are not in it, because Damodar City stands where
-the car wash's land would be and the vehicles here are tied to the shared server's pose
-numbers (a bus would need that list made longer first). The green Nasese bus parked at the
-stop by the pool on McFarlane Road is still a prop; the one you drive is in Drive Suva.
+and reuses the cars' handling from `vehicles.ts`. The car wash is not in the Raiwai
+world (Damodar City stands where its land would be), but **the two are joined**:
+McFarlane Road in Raiwai ends in a "SUVA CITY" board at each end, and driving out past
+one puts you on the real McFarlane Road in Drive Suva, still going; driving into the
+green RAIWAI gate there brings you back, in the blue car or the Nasese bus. Raiwai is a
+suburb of Suva, but this hand-built Raiwai was modelled from drone photos and has no
+real coordinates, so it is joined at a chosen point, not laid over the map
+(`../suva/raiwaiLink.ts`; `../suva/README.md` has the details).
+
+**The Nasese bus** at the stop by the pool is a vehicle you drive (E to get in, like the
+cars): `DIMS.bus` in `vehicles.ts` uses the same body and size as Drive Suva's local bus
+(10.6 m), checked by five bumper circles instead of three, and the whole of McFarlane
+Road can be driven in it (`tests/house/vehicles.test.ts`). It is pose number 7 in the
+shared world, so `workers/neighbourhood` has to be redeployed for friends to see it. The
+cars that were parked on both edges of the road are now all on the north kerb, and the
+white van is on the south kerb across from the gate, to leave the bus room.
 
 ## Rotating on phones
 

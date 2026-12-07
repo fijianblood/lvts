@@ -17,6 +17,7 @@ import { useSharedWorld, SHARED, SHARED_CSS, CHAT_MAX, BUILDS_CHANGED, type Join
 import { loadMyBuilds, storeMyBuilds, type Build } from './buildZone.ts';
 import { WorldPill, ChatFeed, ChatPanel } from './SharedWorld.tsx';
 import { ROOM_FINDER_URL } from './sunsetDrive.ts';
+import { raiwaiVehicleFor, rideForVehicle, type Side } from '../suva/raiwaiLink.ts';
 
 // Drive around Suva (OpenStreetMap, the Monsta Autocare car wash): only loaded when someone asks for it
 const SuvaDrive = lazy(() => import('../suva/SuvaDrive.tsx'));
@@ -257,7 +258,7 @@ export default function HouseGame() {
   const [sharing, setSharing] = useState<{ s: Sharing; msg?: string }>(() => ({ s: loadMine()?.status ?? 'local' }));
   const [creating, setCreating] = useState(false);
   /** Driving round Suva (a separate 3D view over this one), and where it starts. */
-  const [suva, setSuva] = useState<{ spot?: string; ride?: string } | null>(null);
+  const [suva, setSuva] = useState<{ spot?: string; ride?: string; arrive?: { side: Side; speed: number } } | null>(null);
   const [saving, setSaving] = useState(false);
   const [mode, setMode] = useState<'hunt' | 'explore'>('hunt');
   const [shop, setShop] = useState<ShopSpot | null>(null);
@@ -460,6 +461,8 @@ export default function HouseGame() {
           onChoreDone: (d) => showToast(`+${d.stars} ⭐ ${d.chore.name}: done!${d.bonus ? `\n+${d.bonus} ⭐ bonus: every chore done!` : ''}\n${thanks(engineRef.current?.character, thankCount.current++)}`, 'star'),
           onUnlock: (p) => showToast(`🔓 ${p.emoji} ${p.name} unlocked!\n${p.reward}. Find it ${p.where}.`, 'gold'),
           onHint: (t) => showToast(t, 'info'),
+          // out of one of the road's gates: on to the real McFarlane Road in Drive Suva, in the same kind of vehicle, still going
+          onSuvaGate: ({ side, vehicle, speed }) => setSuva({ ride: rideForVehicle(vehicle), arrive: { side, speed } }),
         },
         { touch, baseUrl: BASE },
       );
@@ -623,6 +626,15 @@ export default function HouseGame() {
   const openSuva = (spot?: string, ride?: string) => {
     if (touch) enterFull();
     setSuva({ ...(spot ? { spot } : {}), ...(ride ? { ride } : {}) });
+  };
+  /** You drove into the gate on the real McFarlane Road (Drive Suva): back in the hand-built Raiwai, in the brick car or the Nasese bus, still going. */
+  const fromSuva = (info: { side: Side; ride: string; speed: number }) => {
+    const e = engineRef.current;
+    if (!e) return;
+    setSuva(null);
+    if (phase === 'paused' && mode === 'explore') resume();
+    else play('explore');
+    e.arrive(raiwaiVehicleFor(info.ride), info.side, info.speed);
   };
   const toggleMap = () => { const big = engineRef.current?.toggleMap(); setMapBig(!!big); };
   const toggleView = () => { const t = engineRef.current?.toggleView(); setThird(!!t); };
@@ -1051,7 +1063,7 @@ export default function HouseGame() {
       )}
 
       {/* Pause / poster */}
-      {phase === 'paused' && confirmQuit && (
+      {phase === 'paused' && !suva && confirmQuit && (
         <div className="hh-overlay">
           <div className="hh-card hh-card-sm" role="alertdialog" aria-labelledby="hh-quit-title">
             <h3 className="hh-title-sm" id="hh-quit-title">Quit this game?</h3>
@@ -1063,7 +1075,7 @@ export default function HouseGame() {
           </div>
         </div>
       )}
-      {phase === 'paused' && !confirmQuit && reason !== 'poster' && (
+      {phase === 'paused' && !suva && !confirmQuit && reason !== 'poster' && (
         <div className="hh-overlay">
           <div className="hh-card hh-card-sm">
             <h3 className="hh-title-sm">Paused</h3>
@@ -1077,7 +1089,7 @@ export default function HouseGame() {
           </div>
         </div>
       )}
-      {phase === 'paused' && reason === 'poster' && (
+      {phase === 'paused' && !suva && reason === 'poster' && (
         <div className="hh-overlay">
           <div className="hh-card hh-card-poster">
             <div className="hh-row hh-poster-head">
@@ -1136,7 +1148,7 @@ export default function HouseGame() {
 
       {suva && (
         <Suspense fallback={<div className="hh-overlay"><div className="hh-card hh-card-sm"><h3 className="hh-title-sm">Opening Suva…</h3></div></div>}>
-          <SuvaDrive {...(suva.spot ? { spot: suva.spot } : {})} {...(suva.ride ? { ride: suva.ride } : {})} touch={touch} onClose={() => setSuva(null)} />
+          <SuvaDrive {...(suva.spot ? { spot: suva.spot } : {})} {...(suva.ride ? { ride: suva.ride } : {})} {...(suva.arrive ? { arrive: suva.arrive } : {})} touch={touch} onClose={() => setSuva(null)} onRaiwai={fromSuva} />
         </Suspense>
       )}
 
