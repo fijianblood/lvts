@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ARTS, CUSTOM_ARTS, CUSTOM_DEFAULT, LIVERIES, RIDES, BUS_DIMS, PAINT_PHASES, PaintRun, busBayFor, busBumpers, cleanPaint,
+  ARTS, CUSTOM_ARTS, CUSTOM_DEFAULT, LIVERIES, RIDES, BUS_DIMS, BAY_MAX, PAINT_PHASES, PaintRun, busBayFor, busBumpers, cleanPaint,
   liveryById, paintFor, paintSecs, rideById, type BusPaint,
 } from '../../src/game/suva/buses.ts';
 import { AXLES, END_W, PANEL_H, drawBack, drawFlat, drawFront, drawSide, readable, sideSize } from '../../src/game/suva/busLivery.ts';
@@ -106,8 +106,14 @@ test('bus bay: it is under the canopy, clear of the car bays and the shed, and a
   assert.ok(BUS_BAY.u > r.u0 && BUS_BAY.u < r.u1 && BUS_BAY.v > r.v0 && BUS_BAY.v < r.v1, 'the mark is under the canopy');
   const free = BAYS.find((b) => !b.npc)!;
   assert.ok(free.u + 1.2 < r.u0, 'the free car bay (and its way in) is not under the canopy');
-  for (const kind of ['local', 'coach'] as const) {
-    const d = BUS_DIMS[kind];
+  // built wide: the biggest bus (15 m long, 2.6 m wide, 3.8 m tall) has about 2 m to spare either side between the posts, and the roof is well above it
+  const clear = BUS_BAY.postU[1] - BUS_BAY.postU[0] - 0.26;
+  assert.ok(clear >= BAY_MAX.halfW * 2 + 3.5, `${clear.toFixed(2)} m clear between the posts`);
+  assert.ok(Math.abs((BUS_BAY.postU[0] + BUS_BAY.postU[1]) / 2 - BUS_BAY.u) < 1e-9, 'the posts are either side of the lane');
+  assert.ok(r.h >= BAY_MAX.height + 0.9, 'the roof clears the tallest bus and the gantry under it');
+  assert.ok(BAY_MAX.length >= BUS_DIMS.coach.length + 2 && BAY_MAX.halfW * 2 >= 2.6 - 1e-9, 'the design bus is bigger than every bus in the game');
+  for (const kind of ['local', 'coach', 'max'] as const) {
+    const d = kind === 'max' ? BAY_MAX : BUS_DIMS[kind];
     // stopped on the mark, nose to the shed: tail and nose are inside the canopy and the nose is short of the shed
     assert.ok(BUS_BAY.v - d.halfL > SHED.v1 + 1, `${kind}: nose stays clear of the shed front`);
     assert.ok(BUS_BAY.v + d.halfL <= r.v1, `${kind}: the tail is under the canopy`);

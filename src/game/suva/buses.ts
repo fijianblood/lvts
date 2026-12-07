@@ -21,6 +21,13 @@ export const BUS_DIMS: Record<BodyKind, VehicleDims & { /** body height (m) */ h
   coach: { halfL: 6.1, halfW: 1.3, base: 7.3, wheelR: 0.52, maxSpeed: 19, accel: 4, seat: [0.6, 1.4, 4], sit: 0.3, cam: 15, height: 3.35, length: 12.2 },
 };
 
+/**
+ * The biggest bus the bus bay and its way in are built for: a generous 15 m long and 2.6 m wide, 3.8 m tall, with the long
+ * wheelbase that goes with it (a size chosen here, not a rule: the buses in the game are the two bodies above). The tests
+ * drive it in and out of the bay, so any bus up to this size fits.
+ */
+export const BAY_MAX: VehicleDims & { height: number; length: number } = { halfL: 7.5, halfW: 1.3, base: 9, wheelR: 0.55, maxSpeed: 19, accel: 4, seat: [0.6, 1.4, 4], sit: 0.3, cam: 17, height: 3.8, length: 15 };
+
 /** Circles along the bus's middle, one every couple of metres, each as wide as the bus: what bumps into things. */
 export function busBumpers(x: number, z: number, yaw: number, d: VehicleDims): [number, number][] {
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw), span = d.halfL - d.halfW;
@@ -78,7 +85,9 @@ const P = (livery: string, art: Art, body: string, accent: string, trim: string,
 /**
  * The schemes of the buses the owner showed: the green Nasese bus, the yellow and red Vatuwaqa bus (Central Transport),
  * the blue Sunbeam coach, the blue and red Shore Buses and the yellow and black Wainibokasi bus. Colours and lettering are
- * redrawn by hand from the photos; the plates are made up, not real ones.
+ * redrawn by hand from the photos. The company names are the real ones (the owner said to use them). THE PLATES ARE
+ * PLACEHOLDERS: the photos don't show a plate clearly enough to read, so NB 101, CT 202, … are made up. To use a real plate, change
+ * the last argument of that bus's P(...) line below (letters and digits, up to 8): nothing else needs touching.
  */
 export const LIVERIES: Livery[] = [
   { id: 'nasese', name: 'Nasese Buses', blurb: 'Green, with the pale diamond panels.', paint: P('nasese', 'nasese', '#2ba84a', '#e6f4ee', '#0f6b2a', '#eef0ec', 'NASESE BUSES', 'RAIWAI', 'NB 101') },
@@ -157,10 +166,10 @@ export interface BusBayState {
 export function busBayFor(lot: Lot, x: number, z: number, yaw: number, speed: number, d: VehicleDims): BusBayState | null {
   const [u, v] = worldToLot(lot, x, z);
   const off = u - BUS_BAY.u, along = v - BUS_BAY.v;
-  if (Math.abs(off) > 2.6 || v < BUS_BAY.roof.v0 - 1 || v > BUS_BAY.roof.v1 + d.halfL) return null;
+  if (Math.abs(off) > 3.4 || v < BUS_BAY.roof.v0 - 1 || v > BUS_BAY.roof.v1 + d.halfL) return null;
   const a = yawInLot(lot, yaw);
   const straight = Math.abs(a) < 0.2;
-  const inPlace = Math.abs(off) <= 0.9 && Math.abs(along) <= 1.8;
+  const inPlace = Math.abs(off) <= 0.8 && Math.abs(along) <= 1.8;
   const still = Math.abs(speed) < 1.2;
   let hint: string | null = null;
   if (!straight) hint = 'Straighten up: nose toward the shed, in line with the lane.';

@@ -11,6 +11,7 @@ import { km } from './search.ts';
 import { SERVICES } from './carWash.ts';
 import { MEDIA, SPOTS, mediaUrl, spotById } from './spots.ts';
 import { ATTRIBUTION, ATTRIBUTION_URL, type Places } from './format.ts';
+import type { Side } from './raiwaiLink.ts';
 
 const SuvaMap = lazy(() => import('./SuvaMap.tsx'));
 const BASE = import.meta.env.BASE_URL;
@@ -22,11 +23,15 @@ export interface SuvaDriveProps {
   spot?: string;
   /** Start in this vehicle (buses.ts), e.g. "nasese" for the Nasese bus. */
   ride?: string;
+  /** Start just outside Raiwai's gate, still going (you drove out of the hand-built Raiwai). */
+  arrive?: { side: Side; speed: number };
   touch: boolean;
   onClose: () => void;
+  /** You drove into the gate to Raiwai: swap to the hand-built Raiwai (raiwaiLink.ts). */
+  onRaiwai?: (info: { side: Side; ride: string; speed: number }) => void;
 }
 
-export default function SuvaDrive({ spot, ride, touch, onClose }: SuvaDriveProps) {
+export default function SuvaDrive({ spot, ride, arrive, touch, onClose, onRaiwai }: SuvaDriveProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const miniRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<SuvaEngine | null>(null);
@@ -49,6 +54,10 @@ export default function SuvaDrive({ spot, ride, touch, onClose }: SuvaDriveProps
   const toastTimer = useRef(0);
   const overviewRef = useRef<DecodedOverview | null>(null);
   const hudRef = useRef<Hud | null>(null);
+  // read when the engine opens (and again on a retry), not a reason to rebuild it
+  const arriveRef = useRef(arrive);
+  const onRaiwaiRef = useRef(onRaiwai);
+  useEffect(() => { onRaiwaiRef.current = onRaiwai; }, [onRaiwai]);
 
   const say = useCallback((t: string) => {
     setToast(t);
@@ -73,7 +82,8 @@ export default function SuvaDrive({ spot, ride, touch, onClose }: SuvaDriveProps
             onRide: (id, kind) => { setRideId(id); setBusKind(kind); },
             onToast: say,
             onView: setView,
-          }, { touch, ...(spot ? { spot } : {}), ...(ride ? { ride } : {}) });
+            onRaiwai: (info) => onRaiwaiRef.current?.(info),
+          }, { touch, ...(spot ? { spot } : {}), ...(ride ? { ride } : {}), ...(arriveRef.current ? { arrive: arriveRef.current } : {}) });
         } catch {
           setError('3D isn’t available in this browser. Try an up-to-date Chrome, Safari or Firefox.');
           return;

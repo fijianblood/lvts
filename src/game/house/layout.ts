@@ -894,18 +894,17 @@ export const TREES: Tree[] = [
   { kind: 'bush', x: 18.5, z: -9, s: 1.4 }, { kind: 'bush', x: -4.0, z: -9.5, s: 1.5 }, { kind: 'banana', x: -4.2, z: -12.5, s: 1 },
 ];
 
-/** Cars and the Nasese bus parked along McFarlane Road (both edges), clear of the gate and the side road, and in Garden City's car park. Built along x (`across`: nosed into a bay along z instead). */
-export interface Parked { x: number; z: number; kind: 'suv' | 'ute' | 'bus'; color: string; facing: 1 | -1; across?: boolean }
+/** Cars parked along McFarlane Road, all along the north kerb (and the van across from the gate on the south one), so a bus can drive past (z 25.5 to 26 is clear the whole way), clear of the gate and the side road, and in Garden City's car park. Built along x (`across`: nosed into a bay along z instead). (The Nasese bus at the stop by the pool is a drivable vehicle now: vehicles.ts.) */
+export interface Parked { x: number; z: number; kind: 'suv' | 'ute'; color: string; facing: 1 | -1; across?: boolean }
 export const PARKED: Parked[] = [
-  { x: -46, z: 23.5, kind: 'suv', color: '#f2f2f0', facing: 1 },
-  { x: -30, z: 28.0, kind: 'ute', color: '#1d1f22', facing: -1 },
-  { x: -38, z: 23.5, kind: 'suv', color: '#c9ccce', facing: 1 },     // along from the temple's gate
-  { x: 25, z: 23.5, kind: 'suv', color: '#f2f2f0', facing: 1 },
-  { x: 66, z: 23.5, kind: 'ute', color: '#f2f2f0', facing: 1 },
-  { x: 92, z: 27.8, kind: 'bus', color: '#36b45f', facing: -1 },     // the Nasese bus, at the stop by the pool
-  { x: 128, z: 23.5, kind: 'suv', color: '#f2f2f0', facing: 1 },
-  { x: 146, z: 28.0, kind: 'ute', color: '#8a8f94', facing: -1 },
-  { x: 176, z: 28.0, kind: 'suv', color: '#4b5157', facing: -1 },     // by the training ground
+  { x: -46, z: 23.2, kind: 'suv', color: '#f2f2f0', facing: 1 },
+  { x: -30, z: 23.2, kind: 'ute', color: '#1d1f22', facing: 1 },
+  { x: -38, z: 23.2, kind: 'suv', color: '#c9ccce', facing: 1 },     // along from the temple's gate
+  { x: 25, z: 23.2, kind: 'suv', color: '#f2f2f0', facing: 1 },
+  { x: 66, z: 23.2, kind: 'ute', color: '#f2f2f0', facing: 1 },
+  { x: 128, z: 23.2, kind: 'suv', color: '#f2f2f0', facing: 1 },
+  { x: 146, z: 23.2, kind: 'ute', color: '#8a8f94', facing: 1 },
+  { x: 176, z: 23.2, kind: 'suv', color: '#4b5157', facing: 1 },     // by the training ground
   ...GC.parked,
   ...DC.parked,
 ];
@@ -972,10 +971,10 @@ PROPS.push(
   box(13.38, B + 2.2, -9.02, 13.42, B + 2.3, -8.98, '#fff7cc', false, { emissive: true }),
   box(11.2, B + 2.5, -10.6, 15.6, B + 2.6, -7.4, '#5f6468'),
 
-  // the van parked across the road, and the cars and the bus parked along McFarlane Road (you bump into them)
-  box(3.3, ROAD_Y, 26.55, 7.7, ROAD_Y + 2.2, 28.25, 'transparent', true),
+  // the van parked across the road, and the cars parked along McFarlane Road (you bump into them)
+  box(3.3, ROAD_Y, 27.2, 7.7, ROAD_Y + 2.2, 28.95, 'transparent', true),
   ...PARKED.map((c) => {
-    const [l, w] = c.kind === 'bus' ? [10.5, 2.5] : c.kind === 'ute' ? [5.2, 1.85] : [4.6, 1.85];
+    const [l, w] = c.kind === 'ute' ? [5.2, 1.85] : [4.6, 1.85];
     const [hx, hz] = c.across ? [w / 2, l / 2] : [l / 2, w / 2];
     return box(c.x - hx, ROAD_Y, c.z - hz, c.x + hx, ROAD_Y + 2, c.z + hz, 'transparent', true);
   }),

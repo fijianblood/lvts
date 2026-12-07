@@ -29,15 +29,19 @@ export const BAYS: Bay[] = [
 export const BAY_V = -3.4;
 
 /**
- * The bus bay: a lane across the front of the yard in line with the way in, nose to the shed, under a steel canopy.
- * A bus rolls in from the yard's open front and stops with its middle at `BUS_BAY.v`.
+ * The bus bay: a lane in line with the way in, nose to the shed, under a steel canopy. A bus rolls in from the yard's
+ * open front and stops with its middle at `BUS_BAY.v`, so a short bus and a long coach both fit.
+ *
+ * Built wide on purpose, for the biggest bus the game has plus room to spare (`BAY_MAX` in buses.ts: 15 m long, 2.6 m
+ * wide): 7 m between the canopy's posts (6.7 m clear, so the widest bus has about 2 m to spare either side, mirrors
+ * and all), 15.5 m of roof, and a roof 4.8 m up. The way in is the open front of the yard (see the apron test).
  */
 export const BUS_BAY = {
-  u: 4.4, v: 9.4,
+  u: 4.4, v: 9.9,
   /** the canopy's four posts: either side of the lane, at the nose end and at the tail end */
-  postU: [2.3, 6.5], postV: [2.8, 16.2],
+  postU: [0.9, 7.9], postV: [2.6, 17],
   /** the steel roof over the lane, h metres up */
-  roof: { u0: 1.9, u1: 6.9, v0: 2.2, v1: 16.8, h: 4.5 },
+  roof: { u0: 0.4, u1: 8.4, v0: 2, v1: 17.5, h: 4.8 },
 } as const;
 
 /** Boxes you can't drive through (lot frame). Posts, the back wall, the fence, the cabin, the tent, the cars being washed. */
@@ -74,6 +78,15 @@ const wrap = (a: number) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -
 /** The lot as a world-space area, so the map can clear the real buildings out of it (and the minimap can draw it). */
 export function lotCorners(lot: Lot, pad = 1.5): [number, number][] {
   return ([[LOT.u0 - pad, LOT.v0 - pad], [LOT.u1 + pad, LOT.v0 - pad], [LOT.u1 + pad, LOT.v1], [LOT.u0 - pad, LOT.v1]] as const).map(([u, v]) => lotToWorld(lot, u, v));
+}
+
+/**
+ * The way in: a strip 12 m wide and 30 m long straight out from the lot's open front, in line with the bus lane. Nothing
+ * from the map is built on it in the game, and the tests drive the biggest bus (BAY_MAX) in along it, on the real streets.
+ */
+export const APPROACH: Rect = { u0: BUS_BAY.u - 6, u1: BUS_BAY.u + 6, v0: LOT.v1, v1: LOT.v1 + 30 };
+export function approachCorners(lot: Lot): [number, number][] {
+  return ([[APPROACH.u0, APPROACH.v0], [APPROACH.u1, APPROACH.v0], [APPROACH.u1, APPROACH.v1], [APPROACH.u0, APPROACH.v1]] as const).map(([u, v]) => lotToWorld(lot, u, v));
 }
 
 /** Is a world point inside the lot (with a margin)? */
