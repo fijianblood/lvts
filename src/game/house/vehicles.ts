@@ -157,7 +157,8 @@ function glassPane(parent: THREE.Object3D, w: number, h: number, d: number, x: n
 let glassM: THREE.MeshStandardMaterial | null = null;
 const glassMat = () => (glassM ??= new THREE.MeshStandardMaterial({ color: '#bfe4ff', transparent: true, opacity: 0.32, roughness: 0.05, depthWrite: false }));
 
-function wheel(r: number, w: number, rim: string) {
+/** One wheel: `steer` turns it, `spin` rolls (the buses in Drive Suva use it too). */
+export function wheel(r: number, w: number, rim: string) {
   const steer = new THREE.Group();
   const spin = new THREE.Group();
   const tyreGeo = new THREE.CylinderGeometry(r, r, w, 28);
