@@ -39,13 +39,13 @@ export interface Spot {
 
 export const SPOTS: Spot[] = [
   {
-    id: 'monsta-autocare', name: 'Monsta Autocare', emoji: '🧽', lat: -18.144228, lon: 178.448912, approx: true,
-    blurb: 'Car wash & detailing behind Sardar Complex, off Burerua Street: general washing, body polishing, interior cleaning and engine cleaning. Drive your brick car into the free bay and start a wash.',
+    id: 'monsta-autocare', name: 'Monsta Autocare', emoji: '🧽', lat: -18.144165, lon: 178.448544, approx: true,
+    blurb: 'Car wash & detailing behind Sardar Complex, off Burerua Street: general washing, body polishing, interior cleaning and engine cleaning. Drive your brick car into the free bay and start a wash, or bring a bus to the bus bay and give it a new paint job.',
     facing: Math.PI / 2, action: 'carwash',
   },
   {
     id: 'sardar-complex', name: 'Sardar Complex', emoji: '🏬', lat: -18.143993, lon: 178.448449, approx: true,
-    blurb: 'The red and white corner building on Burerua Street. OpenStreetMap does not have it by name yet, so this pin is placed by hand.',
+    blurb: 'The shopping complex at the Grantham Road and Burerua Street corner. OpenStreetMap does not have it by name yet, so this pin is placed by hand (checked against Google Maps).',
   },
   {
     id: 'garden-city', name: 'Garden City', emoji: '🛍️', lat: -18.140612, lon: 178.449933,

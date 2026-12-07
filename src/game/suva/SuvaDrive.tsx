@@ -1,9 +1,11 @@
-// Drive around Suva: the 3D view, the street-name sign, the minimap, the car wash
-// panel, the map with search and places to stay, and the photos and videos.
+// Drive around Suva: the 3D view, the street-name sign, the minimap, the car wash and
+// bus bay panels, the map with search and places to stay, and the photos and videos.
 // Opened from the Noqublox start card (HouseGame.tsx), loaded only when someone asks.
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SuvaData, type DecodedOverview } from './data.ts';
-import { SuvaEngine, type Hud, type WashUi } from './engine.ts';
+import { SuvaEngine, type Hud, type PaintUi, type WashUi } from './engine.ts';
+import { BUS_CSS, PaintPanel, VehiclePicker } from './BusPanels.tsx';
+import { rideById, type BodyKind } from './buses.ts';
 import { drawMap, type MapSpot } from './mapDraw.ts';
 import { km } from './search.ts';
 import { SERVICES } from './carWash.ts';
@@ -13,16 +15,18 @@ import { ATTRIBUTION, ATTRIBUTION_URL, type Places } from './format.ts';
 const SuvaMap = lazy(() => import('./SuvaMap.tsx'));
 const BASE = import.meta.env.BASE_URL;
 
-type Panel = null | 'map' | 'stay' | 'photos';
+type Panel = null | 'map' | 'stay' | 'photos' | 'ride';
 
 export interface SuvaDriveProps {
   /** Start at one of the spots (spots.ts), e.g. "monsta-autocare". */
   spot?: string;
+  /** Start in this vehicle (buses.ts), e.g. "nasese" for the Nasese bus. */
+  ride?: string;
   touch: boolean;
   onClose: () => void;
 }
 
-export default function SuvaDrive({ spot, touch, onClose }: SuvaDriveProps) {
+export default function SuvaDrive({ spot, ride, touch, onClose }: SuvaDriveProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const miniRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<SuvaEngine | null>(null);
@@ -32,6 +36,9 @@ export default function SuvaDrive({ spot, touch, onClose }: SuvaDriveProps) {
   const [attempt, setAttempt] = useState(0);
   const [hud, setHud] = useState<Hud | null>(null);
   const [wash, setWash] = useState<WashUi | null>(null);
+  const [paint, setPaint] = useState<PaintUi | null>(null);
+  const [rideId, setRideId] = useState(ride && rideById(ride) ? ride : 'car');
+  const [busKind, setBusKind] = useState<BodyKind | null>(null);
   const [toast, setToast] = useState('');
   const [view, setView] = useState<'chase' | 'high'>('chase');
   const [panel, setPanel] = useState<Panel>(null);
@@ -62,9 +69,11 @@ export default function SuvaDrive({ spot, touch, onClose }: SuvaDriveProps) {
           engine = new SuvaEngine(stageRef.current, d, {
             onHud: (h) => { hudRef.current = h; setHud(h); },
             onWash: (w) => setWash(w),
+            onPaint: setPaint,
+            onRide: (id, kind) => { setRideId(id); setBusKind(kind); },
             onToast: say,
             onView: setView,
-          }, { touch, ...(spot ? { spot } : {}) });
+          }, { touch, ...(spot ? { spot } : {}), ...(ride ? { ride } : {}) });
         } catch {
           setError('3D isn’t available in this browser. Try an up-to-date Chrome, Safari or Firefox.');
           return;
@@ -82,7 +91,7 @@ export default function SuvaDrive({ spot, touch, onClose }: SuvaDriveProps) {
       engine?.dispose();
       engineRef.current = null;
     };
-  }, [attempt, spot, touch, say]);
+  }, [attempt, spot, ride, touch, say]);
 
   // the minimap in the corner: roads round the car, nose up
   useEffect(() => {
@@ -164,45 +173,51 @@ export default function SuvaDrive({ spot, touch, onClose }: SuvaDriveProps) {
             )}
           </div>
 
-          <div className="sv-hud-tr">
+          <div className="sv-hud-tr" style={paint?.mode === 'menu' ? { display: 'none' } : undefined}>
             <canvas ref={miniRef} width={150} height={150} className="sv-mini" aria-hidden />
             <div className="sv-icons">
               <button type="button" onClick={() => setPanel('map')} aria-label="Map and search (M)" title="Map and search (M)">🗺️</button>
               <button type="button" onClick={() => setPanel('stay')} aria-label="Places to stay" title="Places to stay">🛏️</button>
+              <button type="button" onClick={() => setPanel('ride')} aria-label="Choose a vehicle (B)" title="Choose a vehicle (B)">{rideById(rideId)?.emoji ?? '🚗'}</button>
               <button type="button" onClick={() => { setGalleryFor(nearSpot?.id ?? null); setPanel('photos'); }} aria-label="Photos and videos (G)" title="Photos and videos (G)">🖼️</button>
-              <button type="button" onClick={() => engineRef.current?.setView(view === 'chase' ? 'high' : 'chase')} aria-label="Change the view (V)" title="Change the view (V)">{view === 'chase' ? '🛰️' : '🚗'}</button>
+              <button type="button" onClick={() => engineRef.current?.setView(view === 'chase' ? 'high' : 'chase')} aria-label="Change the view (V)" title="Change the view (V)">{view === 'chase' ? '🛰️' : rideById(rideId)?.emoji ?? '🚗'}</button>
               <button type="button" onClick={onClose} aria-label="Back to Noqublox" title="Back to Noqublox">✕</button>
             </div>
           </div>
 
           <div className="sv-hud-bl">
-            {hud.stay && !wash && <div className="sv-pill sv-stay-pill">🛏️ Nearest place to stay: <b>{hud.stay.name}</b> · {km(hud.stay.d)}</div>}
+            {hud.stay && !wash && !paint && <div className="sv-pill sv-stay-pill">🛏️ Nearest place to stay: <b>{hud.stay.name}</b> · {km(hud.stay.d)}</div>}
             <div className="sv-pill sv-gauges">
               <span className="sv-kmh"><b>{hud.kmh}</b> km/h</span>
-              <span title="How dirty the car is. Monsta Autocare can fix that." className="sv-dirt"><i style={{ width: `${Math.round(hud.dirt * 100)}%` }} /></span>
+              <span title="How dirty your vehicle is. Monsta Autocare can fix that." className="sv-dirt"><i style={{ width: `${Math.round(hud.dirt * 100)}%` }} /></span>
               <small>{hud.washes ? `${hud.washes} wash${hud.washes === 1 ? '' : 'es'}` : 'dirt'}</small>
             </div>
           </div>
 
-          {!touch && !wash && !panel && (
+          {!touch && !wash && !paint && !panel && (
             <div className="sv-keys" aria-hidden>
-              <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive</span><span><kbd>Shift</kbd> fast</span><span><kbd>Space</kbd> brake</span><span><kbd>V</kbd> view</span><span><kbd>M</kbd> map</span><span><kbd>R</kbd> start over</span>
+              <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive</span><span><kbd>Shift</kbd> fast</span><span><kbd>Space</kbd> brake</span><span><kbd>B</kbd> car or bus</span><span><kbd>V</kbd> view</span><span><kbd>M</kbd> map</span><span><kbd>R</kbd> start over</span>
             </div>
           )}
 
-          {nearSpot && !wash && spotById(nearSpot.id) && (
+          {nearSpot && !wash && !paint && spotById(nearSpot.id) && (
             <button type="button" className="sv-spot-chip" onClick={() => { setGalleryFor(nearSpot.id); setPanel('photos'); }}>
               {spotById(nearSpot.id)!.emoji} {spotById(nearSpot.id)!.name} · {km(nearSpot.d)} · photos
             </button>
           )}
 
+          {paint && <PaintPanel paint={paint} touch={touch} kind={busKind} current={() => engineRef.current?.currentPaint() ?? null} onStart={(p) => engineRef.current?.startPaint(p)} onClose={() => engineRef.current?.interact()} onOpen={() => engineRef.current?.interact()} />}
           {wash && <WashPanel wash={wash} touch={touch} onPick={(id) => engineRef.current?.startWash(id)} onClose={() => engineRef.current?.interact()} />}
           {toast && <div className="sv-toast" role="status">{toast}</div>}
 
-          {touch && <Pad engine={engineRef} washReady={wash?.mode === 'ready'} />}
+          {touch && <Pad engine={engineRef} action={wash?.mode === 'ready' ? '🧽' : paint?.mode === 'ready' || paint?.mode === 'run' ? '🎨' : null} />}
 
           <a className="sv-attrib" href={ATTRIBUTION_URL} target="_blank" rel="noopener noreferrer">{ATTRIBUTION}</a>
         </>
+      )}
+
+      {panel === 'ride' && (
+        <VehiclePicker current={rideId} onPick={(id) => { engineRef.current?.setRide(id); setPanel(null); }} onClose={() => setPanel(null)} />
       )}
 
       {panel === 'photos' && (
@@ -242,7 +257,7 @@ export default function SuvaDrive({ spot, touch, onClose }: SuvaDriveProps) {
         </Suspense>
       )}
 
-      <style>{SV_CSS}</style>
+      <style>{SV_CSS}{BUS_CSS}</style>
     </div>
   );
 }
@@ -286,7 +301,7 @@ function WashPanel({ wash, touch, onPick, onClose }: { wash: WashUi; touch: bool
 }
 
 /** Touch controls: steer left and right on the left, go and reverse on the right, fast, and the wash button. */
-function Pad({ engine, washReady }: { engine: React.RefObject<SuvaEngine | null>; washReady: boolean }) {
+function Pad({ engine, action }: { engine: React.RefObject<SuvaEngine | null>; action: string | null }) {
   const held = useRef({ left: false, right: false, gas: false, back: false, fast: false });
   const push = () => {
     const h = held.current;
@@ -305,7 +320,7 @@ function Pad({ engine, washReady }: { engine: React.RefObject<SuvaEngine | null>
     <div className="sv-pad">
       <div className="sv-pad-l">{btn('left', '◀')}{btn('right', '▶')}</div>
       <div className="sv-pad-r">{btn('fast', '⚡', 'fast')}{btn('back', '▼')}{btn('gas', '▲', 'gas')}</div>
-      {washReady && <button type="button" className="sv-pad-wash" onClick={() => engine.current?.interact()} aria-label="Wash">🧽</button>}
+      {action && <button type="button" className="sv-pad-wash" onClick={() => engine.current?.interact()} aria-label={action === '🎨' ? 'Paint the bus' : 'Wash'}>{action}</button>}
     </div>
   );
 }

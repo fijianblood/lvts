@@ -366,11 +366,15 @@ Next to the hand-built Raiwai there is a second, separate screen: **🚗 Drive a
 Suva** on the game's start card. It drives a brick car around a 3D map of the whole
 of Suva made from OpenStreetMap (real street names on the HUD and on roadside signs,
 a map with search, the places to stay, photos of the Sardar Complex side street),
-and **🧽 Monsta Autocare car wash** starts at a car wash you can drive into and run.
+**🧽 Monsta Autocare car wash** starts at a car wash you can drive into and run, and
+**🚌 Drive the Nasese bus** starts in the green bus at that car wash's bus bay, where a bus
+can be painted (the other buses are in the vehicle picker, or press B).
 It lives in `../suva/` (its own README), loads as its own chunk only when opened,
 and reuses the cars' handling from `vehicles.ts`. The Raiwai world above is
-unchanged: the car wash is not in it, because Damodar City stands where its land
-would be and the cars here are tied to the shared server's pose numbers.
+unchanged: the car wash and the buses are not in it, because Damodar City stands where
+the car wash's land would be and the vehicles here are tied to the shared server's pose
+numbers (a bus would need that list made longer first). The green Nasese bus parked at the
+stop by the pool on McFarlane Road is still a prop; the one you drive is in Drive Suva.
 
 ## Rotating on phones
 
@@ -531,7 +535,7 @@ there too, add the same three values as build variables in its settings.
 | `figures.ts` | The people (rounded heads with eyes, brows, nose, lips and ears; shaped hair; elbows, knees, hands with fingers; poses, walk and crawl cycles) and the cat. Everyone you aren't playing is baked into two meshes (body, and head on its own pivot), with colour and shininess on the vertices, so a full house stays cheap to draw (about 7,000 triangles a person). |
 | `minimap.ts` | Fog-of-war minimap revealed by line of sight, with a breadcrumb trail. |
 | `HouseGame.tsx` | HUD, start/pause/win cards, touch controls, fullscreen, and the two buttons that open Drive Suva. |
-| `../suva/` | Drive Suva: the OpenStreetMap map you drive around, the map and search, places to stay, photos, and the Monsta Autocare car wash. Its README has the details. |
+| `../suva/` | Drive Suva: the OpenStreetMap map you drive around, the map and search, places to stay, photos, the Monsta Autocare car wash, and the buses with their paint bay. Its README has the details. |
 | `../../../tools/osm/` | The tool that makes Suva's map files (`public/osm/suva/`) from OpenStreetMap. |
 | `contest.ts`, `prizeCodec.ts` | Contest settings and the code scrambling. |
 | `../../pages/HouseHuntPage.tsx` | The page around the game. |
@@ -559,6 +563,6 @@ players, waking up after a sleep), and the prize-code
 scrambling and round dates. For jumping, it checks the jump itself (height,
 landing, the ceiling cap, clearing a barrier at a run, walls stopping you),
 and re-runs the walkability checks as if every piece of furniture could be
-hopped over (`suva.test.ts` covers Drive Suva: the shipped map files against their index, street names, the places to stay, search, the lot and bay maths, the four wash jobs, and that every photo is a real file with no location data in it): you still can't leave the compound in the hunt or get into a
+hopped over (`suva.test.ts` covers Drive Suva: the shipped map files against their index, street names, the places to stay, search, the lot and bay maths, the four wash jobs, and that every photo is a real file with no location data in it; `buses.test.ts` covers the buses: the colour schemes, cleaning a visitor's paint, the bus bay's rules, the paint job's timing, and that every scheme draws): you still can't leave the compound in the hunt or get into a
 locked place; and that exploring, a running jump clears the compound's fence
 while in the hunt it doesn't.

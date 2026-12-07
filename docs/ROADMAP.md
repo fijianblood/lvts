@@ -28,7 +28,10 @@ Last updated: 7 December 2026.
 - **Noqublox: Drive around Suva** (branch `claude/vigilant-darwin-965hgx`, waiting for the owner's OK):
   a drivable 3D map of Suva from OpenStreetMap (`src/game/suva/`, data in `public/osm/suva/` built by
   `tools/osm/`), with street names, map and search, places to stay, photos of the Sardar Complex side
-  street, and the playable Monsta Autocare car wash. Viti Levu is next, via an OpenStreetMap extract.
+  street, the playable Monsta Autocare car wash, and buses to drive (Nasese, Vatuwaqa, Shore Buses,
+  Wainibokasi, Sunbeam coach) with a paint bay at Monsta Autocare. Viti Levu is next, via an
+  OpenStreetMap extract. Buses in the hand-built Raiwai world would need the shared server's pose list
+  made longer first.
 - **Old addresses still work:** `/little-chef/` opens its tab on Kids; the
   removed `/whiteboard/` and `/seo-tools/` open Free Tools (`aliasOf` in
   `src/data/routes.ts`).

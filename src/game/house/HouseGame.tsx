@@ -257,7 +257,7 @@ export default function HouseGame() {
   const [sharing, setSharing] = useState<{ s: Sharing; msg?: string }>(() => ({ s: loadMine()?.status ?? 'local' }));
   const [creating, setCreating] = useState(false);
   /** Driving round Suva (a separate 3D view over this one), and where it starts. */
-  const [suva, setSuva] = useState<{ spot?: string } | null>(null);
+  const [suva, setSuva] = useState<{ spot?: string; ride?: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [mode, setMode] = useState<'hunt' | 'explore'>('hunt');
   const [shop, setShop] = useState<ShopSpot | null>(null);
@@ -619,10 +619,10 @@ export default function HouseGame() {
     setPhase('playing');
     e.start();
   };
-  /** The map of Suva to drive round (OpenStreetMap), starting at a spot or on McFarlane Road. */
-  const openSuva = (spot?: string) => {
+  /** The map of Suva to drive round (OpenStreetMap), starting at a spot or on McFarlane Road, in the brick car or a bus. */
+  const openSuva = (spot?: string, ride?: string) => {
     if (touch) enterFull();
-    setSuva(spot ? { spot } : {});
+    setSuva({ ...(spot ? { spot } : {}), ...(ride ? { ride } : {}) });
   };
   const toggleMap = () => { const big = engineRef.current?.toggleMap(); setMapBig(!!big); };
   const toggleView = () => { const t = engineRef.current?.toggleView(); setThird(!!t); };
@@ -1016,8 +1016,9 @@ export default function HouseGame() {
             <div className="hh-start-row hh-suva-row">
               <button type="button" className="hh-btn hh-btn-suva" onClick={() => openSuva()}>🚗 Drive around Suva</button>
               <button type="button" className="hh-btn hh-btn-carwash" onClick={() => openSuva('monsta-autocare')}>🧽 Monsta Autocare car wash</button>
+              <button type="button" className="hh-btn hh-btn-bus" onClick={() => openSuva('monsta-autocare', 'nasese')}>🚌 Drive the Nasese bus</button>
             </div>
-            <p className="hh-suva-note">Suva’s streets, roads and places to stay, from OpenStreetMap. Find where to stay, then drive there.</p>
+            <p className="hh-suva-note">Suva’s streets, roads and places to stay, from OpenStreetMap. Find where to stay, then drive there. Drive a bus too, and paint it at the Monsta Autocare bus bay.</p>
             <ul className="hh-keys">
               {touch ? (
                 <>
@@ -1135,7 +1136,7 @@ export default function HouseGame() {
 
       {suva && (
         <Suspense fallback={<div className="hh-overlay"><div className="hh-card hh-card-sm"><h3 className="hh-title-sm">Opening Suva…</h3></div></div>}>
-          <SuvaDrive {...(suva.spot ? { spot: suva.spot } : {})} touch={touch} onClose={() => setSuva(null)} />
+          <SuvaDrive {...(suva.spot ? { spot: suva.spot } : {})} {...(suva.ride ? { ride: suva.ride } : {})} touch={touch} onClose={() => setSuva(null)} />
         </Suspense>
       )}
 
@@ -1252,6 +1253,7 @@ body.hh-playing .dock, body.hh-playing .lvts-chat-bubble { opacity: 0 !important
 .hh-suva-row { margin: 0 0 0.4rem; gap: 8px; flex-wrap: wrap; }
 .hh-btn.hh-btn-suva { background: linear-gradient(135deg,#0d6b3a,#16a34a); box-shadow: 0 8px 20px rgba(13,107,58,0.3); }
 .hh-btn.hh-btn-carwash { background: linear-gradient(135deg,#1b86e0,#7c3aed); box-shadow: 0 8px 20px rgba(27,134,224,0.3); }
+.hh-btn.hh-btn-bus { background: linear-gradient(135deg,#1f8f3f,#2ba84a); box-shadow: 0 8px 20px rgba(43,168,74,0.3); }
 .hh-suva-note { margin: 0 0 1rem; font-size: 0.78rem; color: #64748b; }
 .hh-explore-pill { background: linear-gradient(135deg,#0ea5e9,#22c55e); }
 .hh-pick-new { border-style: dashed; }

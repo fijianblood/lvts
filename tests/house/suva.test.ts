@@ -12,7 +12,7 @@ import { Collider } from '../../src/game/suva/collider.ts';
 import { SuvaData } from '../../src/game/suva/data.ts';
 import { searchPlaces, km, stayLabel } from '../../src/game/suva/search.ts';
 import {
-  LOT, BAYS, BAY_V, SOLIDS, SERVICES, WashRun, serviceById, serviceSecs, FX_CLEAN, dirtier,
+  LOT, BAYS, BAY_V, BUS_BAY, SOLIDS, SERVICES, WashRun, serviceById, serviceSecs, FX_CLEAN, dirtier,
   lotToWorld, worldToLot, yawInLot, yawFromLot, lotCorners, inLot, lotPush, pushFromRect, bayFor, type Lot, type ServiceId,
 } from '../../src/game/suva/carWash.ts';
 import { SPOTS, MEDIA, MONSTA_JOBS, spotById, mediaFor, mediaUrl } from '../../src/game/suva/spots.ts';
@@ -198,6 +198,35 @@ test('osm/suva: the hand-picked spots are on land, near the streets they are sai
   // Sardar's street is Burerua Street (the owner's correction): both pins are within a short walk of it
   assert.ok(await dist(...at('monsta-autocare'), 'Burerua Street') < 40, 'the car wash is just off Burerua Street');
   assert.ok(await dist(...at('sardar-complex'), 'Burerua Street') < 60, 'Sardar Complex is by Burerua Street');
+});
+
+test('osm/suva: the car wash lot sits beside the street, not on a road (checked on the real roads)', async () => {
+  const data = await openReal();
+  const s = spotById('monsta-autocare')!;
+  const [ox, oz] = toXZ(data.index.origin, s.lat, s.lon);
+  const lot: Lot = { x: ox, z: oz, heading: s.facing ?? Math.PI / 2 };
+  for (const t of data.tilesNear(ox, oz, 150)) await data.tile(...t);
+  const roads = data.tilesNear(ox, oz, 150).flatMap(([i, j]) => data.tileNow(i, j)!.roads);
+  const onRoad = (x: number, z: number) => {
+    for (const r of roads) {
+      for (let k = 0; k + 3 < r.p.length; k += 2) {
+        const dx = r.p[k + 2] - r.p[k], dz = r.p[k + 3] - r.p[k + 1], l2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((x - r.p[k]) * dx + (z - r.p[k + 1]) * dz) / l2));
+        if (Math.hypot(x - (r.p[k] + dx * t), z - (r.p[k + 1] + dz * t)) < r.w / 2) return r.n ?? 'an unnamed road';
+      }
+    }
+    return null;
+  };
+  // the east edge of the lot is where the red tent meets the street, and the pin is only good to a few metres: leave that strip out
+  const bad: string[] = [];
+  for (let u = LOT.u0; u <= LOT.u1 - 2; u += 1.5) for (let v = LOT.v0; v <= LOT.v1; v += 1.5) {
+    const hit = onRoad(...lotToWorld(lot, u, v));
+    if (hit) bad.push(`${u},${v} on ${hit}`);
+  }
+  assert.deepEqual(bad, [], 'no part of the lot is on a road');
+  // and the street is close by: the way in is from Burerua Street
+  const front = lotToWorld(lot, BUS_BAY.u, LOT.v1 + 8);
+  assert.ok(data.roadAt(front[0], front[1], 14)?.road.n === 'Burerua Street', 'Burerua Street is within a few metres of the front of the bus bay lane');
 });
 
 // ── search ──────────────────────────────────────────────────────────────────

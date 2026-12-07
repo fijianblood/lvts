@@ -67,10 +67,16 @@ Each page has its own Google title, description and link-preview image.
 ## Status right now
 - **Waiting for the owner's OK to merge** the branch `claude/vigilant-darwin-965hgx`: Noqublox
   **Drive around Suva** (OpenStreetMap map of Suva to drive, street names, map and search, places to
-  stay, photos) and the **Monsta Autocare car wash** you can drive into and wash. Tested in a
-  browser and by unit tests on a local copy; not live. Needs from the owner: an exact position
-  (Google Maps pin) for Monsta Autocare and Sardar Complex (placed by eye for now), and newer
-  photos/videos as they come (`src/game/suva/README.md` says how to add them).
+  stay, photos), the **Monsta Autocare car wash** you can drive into and wash, and **buses to drive**
+  (the Nasese bus, the Vatuwaqa bus (Central Transport), Shore Buses, Wainibokasi and the Sunbeam
+  coach) with a **bus bay at Monsta Autocare** where a bus gets a new paint job or your own colours,
+  name and plate. Tested in a browser and by unit tests on a local copy; not live. The buses are in
+  Drive Suva only, not in the hand-built Raiwai world (the shared server's pose numbers have no room
+  for a bus). Needs from the owner: OK to show the bus companies' names and colours (they are redrawn
+  by hand from the photos and skin templates sent; no photo or skin file is used; plates are made up),
+  and newer photos/videos as they come (`src/game/suva/README.md` says how to add them). The Monsta
+  Autocare and Sardar Complex pins were measured from the owner's Google Maps screenshots (still about
+  3 to 5 m out, so marked "about here").
 - **Waiting for the owner's OK to merge** the branch `claude/zealous-einstein-livwpm`:
   PS5 Services page + video + 3D map (scroll fix included), smaller menu logo, Loma accounts
   database file. All tested on a local copy; not yet live.

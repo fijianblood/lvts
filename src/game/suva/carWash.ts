@@ -28,6 +28,18 @@ export const BAYS: Bay[] = [
 /** Where a car rests in a bay (the middle of it, nose to the back wall). */
 export const BAY_V = -3.4;
 
+/**
+ * The bus bay: a lane across the front of the yard in line with the way in, nose to the shed, under a steel canopy.
+ * A bus rolls in from the yard's open front and stops with its middle at `BUS_BAY.v`.
+ */
+export const BUS_BAY = {
+  u: 4.4, v: 9.4,
+  /** the canopy's four posts: either side of the lane, at the nose end and at the tail end */
+  postU: [2.3, 6.5], postV: [2.8, 16.2],
+  /** the steel roof over the lane, h metres up */
+  roof: { u0: 1.9, u1: 6.9, v0: 2.2, v1: 16.8, h: 4.5 },
+} as const;
+
 /** Boxes you can't drive through (lot frame). Posts, the back wall, the fence, the cabin, the tent, the cars being washed. */
 export const SOLIDS: Rect[] = (() => {
   const s: Rect[] = [
@@ -39,6 +51,7 @@ export const SOLIDS: Rect[] = (() => {
   ];
   for (const u of [-11, -6, -1, 4, 6.5]) s.push({ u0: u - 0.12, u1: u + 0.12, v0: -0.22, v1: 0.02 });   // the front posts
   for (const b of BAYS) if (b.npc) s.push({ u0: b.u - 0.95, u1: b.u + 0.95, v0: BAY_V - 2.3, v1: BAY_V + 2.3 });
+  for (const u of BUS_BAY.postU) for (const v of BUS_BAY.postV) s.push({ u0: u - 0.13, u1: u + 0.13, v0: v - 0.13, v1: v + 0.13 });   // the bus bay canopy's posts
   return s;
 })();
 

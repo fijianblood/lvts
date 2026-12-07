@@ -1,13 +1,16 @@
-// Drive around Suva: the three.js scene, the brick car, the camera, the keys, and
-// Monsta Autocare's car wash. The map itself is world.ts; the numbers about how a
-// car moves are the same ones the Raiwai game uses (vehicles.ts).
+// Drive around Suva: the three.js scene, the brick car and the buses, the camera, the keys,
+// and Monsta Autocare's car wash and bus bay. The map itself is world.ts; the numbers about
+// how a car moves are the same ones the Raiwai game uses (vehicles.ts).
 import * as THREE from 'three';
-import { carModel, DIMS, nextSpeed, steerFor, drive, bumpers, type VehicleModel } from '../house/vehicles.ts';
+import { carModel, DIMS, nextSpeed, steerFor, drive, bumpers, type VehicleDims, type VehicleModel } from '../house/vehicles.ts';
 import type { SuvaData } from './data.ts';
 import { SuvaWorld, type Beacon } from './world.ts';
 import { buildCarWash, tintable, type CarWashModel } from './carWashModel.ts';
+import { buildBusBay, type BayJob, type BusBayModel } from './busBayModel.ts';
+import { busModel, type BusModel } from './busModel.ts';
+import { BUS_DIMS, PaintRun, RIDES, busBayFor, busBumpers, cleanPaint, paintFor, rideById, type BodyKind, type BusPaint, type Ride } from './buses.ts';
 import {
-  BAYS, BAY_V, WashRun, bayFor, dirtier, inLot, lotCorners, lotPush, lotToWorld, serviceById, worldToLot, yawFromLot, yawInLot,
+  BAYS, BAY_V, BUS_BAY, LOT, WashRun, bayFor, dirtier, inLot, lotCorners, lotPush, lotToWorld, serviceById, worldToLot, yawFromLot, yawInLot,
   type Lot, type ServiceId,
 } from './carWash.ts';
 import { toXZ, toLatLon } from './geo.ts';
@@ -40,14 +43,25 @@ export type WashUi =
   | { mode: 'run'; service: string; emoji: string; label: string; progress: number }
   | { mode: 'done'; service: string };
 
+/** What the bus bay is saying: a hint while you line up, the paint menu, the job's progress, and "done". */
+export type PaintUi =
+  | { mode: 'near'; hint: string }
+  | { mode: 'ready' }
+  | { mode: 'menu' }
+  | { mode: 'run'; label: string; progress: number }
+  | { mode: 'done' };
+
 export interface SuvaCallbacks {
   onHud?(h: Hud): void;
   onWash?(w: WashUi | null): void;
+  onPaint?(p: PaintUi | null): void;
+  /** The vehicle you are driving changed: a ride's id from buses.ts, and the body shape if it is a bus. */
+  onRide?(id: string, kind: BodyKind | null): void;
   onToast?(text: string): void;
   onView?(v: 'chase' | 'high'): void;
 }
 
-export interface SuvaOptions { touch: boolean; /** Start at this spot (spots.ts id) instead of McFarlane Road. */ spot?: string }
+export interface SuvaOptions { touch: boolean; /** Start at this spot (spots.ts id) instead of McFarlane Road. */ spot?: string; /** Start in this vehicle (a ride's id from buses.ts) instead of the brick car. */ ride?: string }
 
 const CAR = DIMS.car;
 const FAST = { ...CAR, maxSpeed: 22, accel: 7.5 };
@@ -69,6 +83,15 @@ export class SuvaEngine {
   private car: VehicleModel;
   private tint: ReturnType<typeof tintable>;
   private wash: CarWashModel;
+  private busBay: BusBayModel;
+  private touchMode: boolean;
+  /** What you are driving, and (for a bus) its model. One model per body shape, repainted when you change bus. */
+  private ride: Ride = RIDES[0];
+  private bus: BusModel | null = null;
+  private buses = new Map<BodyKind, BusModel>();
+  /** The paint each bus has now (a visitor's changes are kept while the page is open). */
+  private paints = new Map<string, BusPaint>();
+  private braking = false;
   private container: HTMLElement;
   private ro: ResizeObserver;
   private raf = 0;
@@ -102,6 +125,16 @@ export class SuvaEngine {
   private doneUntil = 0;
   private lastWashUi = '';
 
+  // the bus bay
+  private paintRun: PaintRun | null = null;
+  private paintJob: { next: BusPaint; prev: BusPaint; dirt0: number } | null = null;
+  private paintMenu = false;
+  private paintDoneUntil = 0;
+  private lastPaintUi = '';
+  private bayJob: BayJob | null = null;
+  /** Paint jobs done this visit. */
+  paintJobs = 0;
+
   private hudAt = 0;
   private streamAt = -1;
   private loading = true;
@@ -111,6 +144,7 @@ export class SuvaEngine {
     this.container = container;
     this.data = data;
     this.cb = cb;
+    this.touchMode = opts.touch;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: !opts.touch, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, opts.touch ? 1.25 : 1.5));
@@ -136,12 +170,17 @@ export class SuvaEngine {
     this.wash.group.position.set(this.lot.x, 0, this.lot.z);
     this.wash.group.rotation.y = -this.lot.heading;
     this.scene.add(this.wash.group);
+    this.busBay = buildBusBay();
+    this.busBay.group.position.copy(this.wash.group.position);
+    this.busBay.group.rotation.y = this.wash.group.rotation.y;
+    this.scene.add(this.busBay.group);
 
     // the brick car
     this.car = carModel('#2f5fd0');
     this.tint = tintable(this.car);
     this.tint.apply(this.dirt, 0);
     this.scene.add(this.car.group);
+    if (opts.ride && opts.ride !== this.ride.id) this.setRide(opts.ride);
 
     // the hand-picked spots, with a pink beam you can see from far off
     for (const spot of SPOTS) {
@@ -166,6 +205,7 @@ export class SuvaEngine {
   place(x: number, z: number, yaw: number) {
     this.x = x; this.z = z; this.yaw = yaw; this.speed = 0; this.steer = 0; this.steerIn = 0;
     this.cancelWash(true);
+    this.cancelPaint(true);
     this.world.stream(x, z);
     this.loading = true;
     this.streamAt = -1;
@@ -178,8 +218,8 @@ export class SuvaEngine {
     const s = this.spots.find((p) => p.spot.id === id);
     if (!s) return;
     if (s.spot.action === 'carwash') {
-      // in the yard, in line with the free bay, nose to the shed
-      const [x, z] = lotToWorld(this.lot, BAYS[1].u, 14);
+      // a bus waits just outside the yard in line with the bus bay; a car is in the yard in line with the free bay, nose to the shed
+      const [x, z] = this.bus ? lotToWorld(this.lot, BUS_BAY.u, LOT.v1 + 3.5) : lotToWorld(this.lot, BAYS[1].u, 14);
       this.place(x, z, yawFromLot(this.lot, 0));
       return;
     }
@@ -227,7 +267,8 @@ export class SuvaEngine {
     if (k === 'KeyE' || k === 'Enter') this.interact();
     else if (k === 'KeyV') this.setView(this.view === 'chase' ? 'high' : 'chase');
     else if (k === 'KeyR') this.reset();
-    else if (k === 'Escape') { if (this.menu) this.closeMenu(); else if (this.run) this.cancelWash(); }
+    else if (k === 'KeyB') this.cycleRide();
+    else if (k === 'Escape') { if (this.menu) this.closeMenu(); else if (this.paintMenu) this.closePaint(); else if (this.run) this.cancelWash(); else if (this.paintRun) this.cancelPaint(); }
     else if (this.menu && /^Digit[1-4]$/.test(k)) this.startWash(['wash', 'polish', 'interior', 'engine'][Number(k.slice(5)) - 1] as ServiceId);
   };
   private onKeyUp = (e: KeyboardEvent) => { this.keys.delete(keyOf(e)); };
@@ -247,18 +288,27 @@ export class SuvaEngine {
 
   // ── the car wash ────────────────────────────────────────────────────────
   private bay() {
-    if (!inLot(this.lot, this.x, this.z, 4)) return null;
+    if (this.bus || !inLot(this.lot, this.x, this.z, 4)) return null;
     return bayFor(this.lot, this.x, this.z, this.yaw, this.speed);
   }
 
-  /** E / the wash button: choose a job when you're stopped in the free bay; stop a job that's running. */
+  /** E / the wash button: choose a job when you're stopped in the free bay (car) or on the mark in the bus bay (bus); stop a job that's running. */
   interact() {
     if (this.run) { this.cancelWash(); return; }
+    if (this.paintRun) { this.cancelPaint(); return; }
     if (this.menu) { this.closeMenu(); return; }
+    if (this.paintMenu) { this.closePaint(); return; }
+    if (this.bus) {
+      const pb = this.busBayState();
+      if (pb?.ready) { this.paintMenu = true; this.emitPaint(); }
+      else if (pb?.hint) this.cb.onToast?.(pb.hint);
+      else if (inLot(this.lot, this.x, this.z, 3)) this.cb.onToast?.('Drive the bus in under the steel canopy with the BUS BAY sign, nose toward the shed.');
+      return;
+    }
     const b = this.bay();
     if (b?.ready) { this.menu = true; this.emitWash(); }
     else if (b) this.cb.onToast?.('Roll in a little more: nose to the back wall, in the middle of the bay, then stop.');
-    else if (inLot(this.lot, this.x, this.z, 3)) this.cb.onToast?.('Drive into the free bay in the middle (the one with the yellow lines).');
+    else if (inLot(this.lot, this.x, this.z, 3)) this.cb.onToast?.('Drive into the free bay in the middle (the one with the yellow lines). Buses use the bus bay: press B to change vehicle.');
   }
   closeMenu() { this.menu = false; this.emitWash(); }
 
@@ -281,7 +331,7 @@ export class SuvaEngine {
     this.snap = null;
     this.wash.fx.update(0, { dirt: 0, foam: 0, spray: 0, shine: 0, steam: 0, vac: 0 }, null, 0);
     this.wash.fx.reset();
-    this.tint.apply(this.dirt, this.shine);
+    this.applyDirt(this.dirt, this.shine);
     this.emitWash();
   }
 
@@ -304,24 +354,27 @@ export class SuvaEngine {
     this.cb.onWash?.(w);
   }
 
+  /** Roll the vehicle into the exact middle of its bay before a job starts. */
+  private stepSnap(dt: number) {
+    if (!this.snap) return;
+    const s = this.snap;
+    s.t = Math.min(1, s.t + dt / 0.9);
+    const k = s.t * s.t * (3 - 2 * s.t);
+    this.x = s.x + (s.tx - s.x) * k;
+    this.z = s.z + (s.tz - s.z) * k;
+    let dy = s.tyaw - s.yaw;
+    while (dy > Math.PI) dy -= 2 * Math.PI;
+    while (dy < -Math.PI) dy += 2 * Math.PI;
+    this.yaw = s.yaw + dy * k;
+    if (s.t >= 1) this.snap = null;
+  }
+
   private stepWash(dt: number) {
     const run = this.run;
     if (!run) return;
-    // roll into the middle of the bay
-    if (this.snap) {
-      const s = this.snap;
-      s.t = Math.min(1, s.t + dt / 0.9);
-      const k = s.t * s.t * (3 - 2 * s.t);
-      this.x = s.x + (s.tx - s.x) * k;
-      this.z = s.z + (s.tz - s.z) * k;
-      let dy = s.tyaw - s.yaw;
-      while (dy > Math.PI) dy -= 2 * Math.PI;
-      while (dy < -Math.PI) dy += 2 * Math.PI;
-      this.yaw = s.yaw + dy * k;
-      if (s.t >= 1) this.snap = null;
-    }
+    this.stepSnap(dt);
     const st = run.step(dt);
-    this.tint.apply(st.fx.dirt, st.fx.shine);
+    this.applyDirt(st.fx.dirt, st.fx.shine);
     const pose = { u: 0, v: 0, yaw: 0 };
     [pose.u, pose.v] = worldToLot(this.lot, this.x, this.z);
     pose.yaw = yawInLot(this.lot, this.yaw);
@@ -339,6 +392,163 @@ export class SuvaEngine {
       this.cb.onToast?.(`${run.service.emoji} ${run.service.name}: done! Drive out when you’re ready.`);
     }
     this.emitWash();
+  }
+
+  // ── the vehicles ────────────────────────────────────────────────────────
+  get rideId() { return this.ride.id; }
+  /** The body shape of the bus you are driving, or null in the car. */
+  get busKind(): BodyKind | null { return this.bus?.kind ?? null; }
+  /** The paint on the bus you are driving now (a copy), or null in the car. */
+  currentPaint(): BusPaint | null { return this.bus ? { ...this.bus.paint } : null; }
+
+  private paintOf(r: Ride): BusPaint {
+    let p = this.paints.get(r.id);
+    if (!p) { p = paintFor(r.livery ?? 'nasese'); this.paints.set(r.id, p); }
+    return p;
+  }
+
+  /** The vehicle on the road: the brick car or the bus. */
+  private active(): VehicleModel { return this.bus ?? this.car; }
+
+  /** The handling numbers of what you are driving; Shift speeds it up. */
+  private dims(boost = false): VehicleDims {
+    const b: VehicleDims = this.bus ? BUS_DIMS[this.bus.kind] : FAST;
+    return boost ? { ...b, maxSpeed: b.maxSpeed * (this.bus ? 1.4 : BOOST), accel: b.accel * 1.4 } : b;
+  }
+
+  /** Dirt and shine on whatever you are driving. */
+  private applyDirt(dirt: number, shine: number) {
+    if (this.bus) this.bus.setDirt(dirt, shine);
+    else this.tint.apply(dirt, shine);
+  }
+
+  /** Switch vehicle, where you are: the brick car or one of the buses (rides in buses.ts). */
+  setRide(id: string) {
+    const r = rideById(id);
+    if (!r || r.id === this.ride.id) return;
+    this.cancelWash(true);
+    this.cancelPaint(true);
+    this.car.group.visible = r.kind === 'car';
+    if (this.bus) this.bus.group.visible = false;
+    this.ride = r;
+    if (r.kind === 'car') this.bus = null;
+    else {
+      const want = this.paintOf(r);
+      let m = this.buses.get(r.kind);
+      if (!m) {
+        m = busModel(r.kind, want, { wide: this.touchMode ? 1280 : 2048 });
+        this.scene.add(m.group);
+        this.buses.set(r.kind, m);
+      } else if (JSON.stringify(m.paint) !== JSON.stringify(want)) m.setPaint(want);
+      m.group.visible = true;
+      this.bus = m;
+    }
+    this.speed = 0; this.steer = 0; this.steerIn = 0;
+    // a bus is too long for the car bays and the shed: from inside the lot it starts again at the bus bay's entrance
+    if (this.bus && inLot(this.lot, this.x, this.z, 2)) {
+      [this.x, this.z] = lotToWorld(this.lot, BUS_BAY.u, LOT.v1 + 3.5);
+      this.yaw = yawFromLot(this.lot, 0);
+      this.cb.onToast?.('The bus is waiting at the entrance to the bus bay.');
+    }
+    this.applyDirt(this.dirt, this.shine);
+    this.syncCar(0);
+    this.snapCamera();
+    this.cb.onRide?.(r.id, this.bus?.kind ?? null);
+    this.emitWash();
+    this.emitPaint();
+  }
+
+  /** B: the next vehicle in the list. */
+  cycleRide() {
+    const i = RIDES.findIndex((r) => r.id === this.ride.id);
+    this.setRide(RIDES[(i + 1) % RIDES.length].id);
+  }
+
+  // ── the bus bay ─────────────────────────────────────────────────────────
+  private busBayState() {
+    if (!this.bus || !inLot(this.lot, this.x, this.z, 6)) return null;
+    return busBayFor(this.lot, this.x, this.z, this.yaw, this.speed, this.dims());
+  }
+
+  closePaint() { this.paintMenu = false; this.emitPaint(); }
+
+  /** Start a paint job on the bus in the bay: a scheme's paint, or the visitor's own (anything odd is cleaned up first). */
+  startPaint(next: Partial<BusPaint>) {
+    const bus = this.bus, b = this.busBayState();
+    if (!bus || !b?.ready || this.paintRun || this.run) return;
+    const paint = cleanPaint(next, bus.paint);
+    this.paintMenu = false;
+    const [tx, tz] = lotToWorld(this.lot, BUS_BAY.u, BUS_BAY.v);
+    this.snap = { t: 0, x: this.x, z: this.z, yaw: this.yaw, tx, tz, tyaw: yawFromLot(this.lot, 0) };
+    this.speed = 0;
+    this.paintJob = { next: paint, prev: { ...bus.paint }, dirt0: this.dirt };
+    this.paintRun = new PaintRun();
+    bus.startRepaint(paint);
+    this.busBay.reset();
+    this.emitPaint();
+  }
+
+  /** Stop a paint job: the bus goes back to the paint it had. */
+  cancelPaint(silent = false) {
+    const had = this.paintRun && this.paintJob && this.bus;
+    if (had) {
+      this.bus!.setPaint(this.paintJob!.prev);
+      this.bus!.setDirt(this.dirt, this.shine);
+      if (!silent) this.cb.onToast?.('Paint job stopped: the bus keeps its old paint.');
+    }
+    if (this.paintRun) this.snap = null;   // the roll into the bay belongs to the job
+    this.paintMenu = false;
+    this.paintRun = null;
+    this.paintJob = null;
+    this.bayJob = null;
+    this.busBay.reset();
+    this.emitPaint();
+  }
+
+  private paintUi(): PaintUi | null {
+    if (this.paintRun) {
+      const s = this.paintRun.state;
+      return { mode: 'run', label: s.phase.label, progress: s.progress };
+    }
+    if (this.paintMenu) return { mode: 'menu' };
+    if (this.time < this.paintDoneUntil) return { mode: 'done' };
+    const b = this.busBayState();
+    if (!b) return null;
+    return b.ready ? { mode: 'ready' } : { mode: 'near', hint: b.hint ?? '' };
+  }
+  private emitPaint() {
+    const p = this.paintUi();
+    const key = p ? `${p.mode}|${p.mode === 'run' ? `${p.label}|${Math.round(p.progress * 50)}` : p.mode === 'near' ? p.hint : ''}` : '';
+    if (key === this.lastPaintUi) return;
+    this.lastPaintUi = key;
+    this.cb.onPaint?.(p);
+  }
+
+  private stepPaint(dt: number) {
+    const run = this.paintRun, job = this.paintJob, bus = this.bus;
+    if (!run || !job || !bus) return;
+    this.stepSnap(dt);
+    const st = run.step(dt);
+    bus.repaintTo(st.flat, st.art);
+    const dirt = job.dirt0 * (1 - st.flat);
+    bus.setDirt(dirt, st.shine);
+    const d = BUS_DIMS[bus.kind];
+    this.bayJob = { step: st, colour: st.phase.id === 'art' ? job.next.accent : job.next.body, nose: BUS_BAY.v - d.halfL, length: d.length };
+    if (st.done) {
+      bus.finishRepaint();
+      this.paints.set(this.ride.id, job.next);
+      this.dirt = 0.02;
+      this.shine = 1;
+      bus.setDirt(this.dirt, this.shine);
+      this.paintJobs++;
+      this.paintDoneUntil = this.time + 3.4;
+      this.paintRun = null;
+      this.paintJob = null;
+      this.bayJob = null;
+      this.snap = null;
+      this.cb.onToast?.('🎨 New paint job: done! Drive out when you’re ready.');
+    }
+    this.emitPaint();
   }
 
   // ── the frame ───────────────────────────────────────────────────────────
@@ -362,8 +572,9 @@ export class SuvaEngine {
       this.loading = !this.world.isReady(this.x, this.z, 220);
     }
     if (this.pendingSnap && !this.loading) { this.pendingSnap = false; this.snapToRoad(); }
-    if (!this.loading && !this.run) this.drive(dt);
+    if (!this.loading && !this.run && !this.paintRun) this.drive(dt);
     else if (this.run) this.stepWash(dt);
+    else if (this.paintRun) this.stepPaint(dt);
     this.syncCar(dt);
     this.moveCamera(dt);
     this.world.tick(this.x, this.z, this.time);
@@ -371,6 +582,10 @@ export class SuvaEngine {
     const b = !this.run && !this.menu ? this.bay() : null;
     this.wash.setBayReady(!!b?.ready, this.time);
     if (!this.run) this.emitWash();
+    const pb = this.bus && !this.paintRun && !this.paintMenu ? this.busBayState() : null;
+    this.busBay.setReady(!!pb?.ready, this.time);
+    this.busBay.update(dt, this.paintRun ? this.bayJob : null);
+    if (!this.paintRun) this.emitPaint();
     if (this.time - this.hudAt > 0.12) { this.hudAt = this.time; this.sendHud(); }
   }
 
@@ -379,9 +594,11 @@ export class SuvaEngine {
     const throttle = clamp((k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + this.touch.throttle, -1, 1);
     const steerTarget = clamp((k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + this.touch.steer, -1, 1);
     const boost = k.has('ShiftLeft') || k.has('ShiftRight') || this.touch.boost;
-    const dims = boost ? { ...FAST, maxSpeed: FAST.maxSpeed * BOOST, accel: FAST.accel * 1.4 } : FAST;
-    this.speed = nextSpeed(this.speed, this.menu ? 0 : throttle, dims, dt);
-    if (this.menu || k.has('Space')) this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 16 * dt);
+    const dims = this.dims(boost);
+    const held = this.menu || this.paintMenu;
+    this.speed = nextSpeed(this.speed, held ? 0 : throttle, dims, dt);
+    this.braking = held || k.has('Space') || (throttle !== 0 && Math.sign(throttle) !== Math.sign(this.speed) && Math.abs(this.speed) > 0.5);
+    if (held || k.has('Space')) this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 16 * dt);
     this.steerIn += (steerTarget - this.steerIn) * Math.min(1, dt * 7);
     this.steer = steerFor(this.steerIn, this.speed, dims);
     const px = this.x, pz = this.z;
@@ -389,7 +606,7 @@ export class SuvaEngine {
     // buildings, the lot's walls and cars, and the sea are solid
     for (let pass = 0; pass < 2; pass++) {
       let ax = 0, az = 0, n = 0;
-      for (const [bx, bz] of bumpers(this.x, this.z, this.yaw, dims)) {
+      for (const [bx, bz] of (this.bus ? busBumpers : bumpers)(this.x, this.z, this.yaw, dims)) {
         const r = dims.halfW * 0.95;
         const p = this.world.collider.push(bx, bz, r);
         const q = lotPush(this.lot, bx, bz, r);
@@ -402,7 +619,7 @@ export class SuvaEngine {
       if (push > 0.02) this.speed *= 0.55;
     }
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
-    if (this.cantDriveThere(this.x + fx * 2.2, this.z + fz * 2.2) || this.cantDriveThere(this.x, this.z)) {
+    if (this.cantDriveThere(this.x + fx * dims.halfL * 0.95, this.z + fz * dims.halfL * 0.95) || this.cantDriveThere(this.x, this.z)) {
       this.x = px; this.z = pz; this.speed = -this.speed * 0.25;
     }
     const b = this.data.index.bounds;
@@ -422,13 +639,14 @@ export class SuvaEngine {
   }
 
   private syncCar(dt: number) {
-    const g = this.car.group;
-    g.position.set(this.x, 0.02, this.z);
-    g.rotation.y = this.yaw;
-    for (const w of this.car.wheels) w.rotation.x -= (this.speed * dt) / CAR.wheelR;
-    for (const s of this.car.steer) s.rotation.y = this.steer;
-    this.roll += (-this.steerIn * this.speed * 0.006 - this.roll) * Math.min(1, dt * 6);
-    this.car.body.rotation.z = this.roll;
+    const m = this.active(), d = this.dims();
+    m.group.position.set(this.x, 0.02, this.z);
+    m.group.rotation.y = this.yaw;
+    for (const w of m.wheels) w.rotation.x -= (this.speed * dt) / d.wheelR;
+    for (const s of m.steer) s.rotation.y = this.steer;
+    this.roll += (-this.steerIn * this.speed * (this.bus ? 0.004 : 0.006) - this.roll) * Math.min(1, dt * 6);
+    m.body.rotation.z = this.roll;
+    this.bus?.setBrake(this.braking);
   }
 
   private camPos = new THREE.Vector3();
@@ -436,17 +654,42 @@ export class SuvaEngine {
   private snapCamera() {
     this.moveCamera(0, true);
   }
+  /**
+   * While the paint menu is open or a bus is being painted: stand in the yard at the bus's front corner and look along its
+   * side, so the bus (and the gantry sweeping along it) is in view above the panel. Far enough back for the screen's shape.
+   */
+  private bayCamera(): [number, number, number, number, number, number] | null {
+    if (!this.bus || !(this.paintMenu || this.paintRun)) return null;
+    const d = BUS_DIMS[this.bus.kind];
+    const asp = this.camera.aspect;
+    const tanH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * Math.min(asp, 2);
+    const dist = Math.max(10, 4.5 + (d.length * 0.55) / tanH);
+    const dirU = -0.72, dirV = 0.69;                       // from the bus toward the camera, in the lot's frame: its front-left
+    const [px, pz] = lotToWorld(this.lot, BUS_BAY.u + dirU * dist, BUS_BAY.v + dirV * dist);
+    const [cx, cz] = lotToWorld(this.lot, BUS_BAY.u, BUS_BAY.v);
+    const y = 4.3 + (d.height - 3.1);
+    // a panel at the side (wide screens, menu open): look a little past the bus so it sits on the left; a sheet below (tall screens): look lower so it sits high
+    const side = this.paintMenu && asp > 1.25 && this.container.clientWidth >= 820;
+    const sheet = this.paintMenu && !side && asp < 1.25;
+    const f = [(cx - px) / dist, (cz - pz) / dist];
+    const sx = side ? dist * tanH * 0.38 : 0;
+    const pitch = sheet ? 0.4 : this.paintMenu ? 0.17 : 0.2;
+    return [px, y, pz, cx - f[1] * sx, y - dist * Math.tan(pitch), cz + f[0] * sx];
+  }
+
   private moveCamera(dt: number, jump = false) {
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     const sp = Math.abs(this.speed);
     let tx: number, ty: number, tz: number, lx: number, ly: number, lz: number;
-    if (this.view === 'high') {
+    const bay = this.view === 'chase' ? this.bayCamera() : null;
+    if (bay) [tx, ty, tz, lx, ly, lz] = bay;
+    else if (this.view === 'high') {
       tx = this.x - fx * 26; ty = 115; tz = this.z - fz * 26;
       lx = this.x + fx * 8; ly = 0; lz = this.z + fz * 8;
     } else {
-      const back = CAR.cam + 1.5 + Math.min(sp, 30) * 0.12;
-      tx = this.x - fx * back; ty = 3.4 + Math.min(sp, 30) * 0.05; tz = this.z - fz * back;
-      lx = this.x + fx * 7; ly = 1.3; lz = this.z + fz * 7;
+      const back = this.dims().cam + 1.5 + Math.min(sp, 30) * 0.12;
+      tx = this.x - fx * back; ty = (this.bus ? 4.8 : 3.4) + Math.min(sp, 30) * 0.05; tz = this.z - fz * back;
+      lx = this.x + fx * (this.bus ? 10 : 7); ly = this.bus ? 1.7 : 1.3; lz = this.z + fz * (this.bus ? 10 : 7);
     }
     const k = jump ? 1 : 1 - Math.exp(-dt * 5.5);
     const kl = jump ? 1 : 1 - Math.exp(-dt * 9);
@@ -465,7 +708,7 @@ export class SuvaEngine {
       const near = d.roadAt(this.x, this.z, 1, false);
       const surface = !near ? 'off' : near.road.c <= SERVICE ? 'road' : near.road.c === TRACK ? 'track' : 'off';
       this.dirt = dirtier(this.dirt, this.metres, inLot(this.lot, this.x, this.z, 0) ? 'road' : surface);
-      if (!this.run) this.tint.apply(this.dirt, this.shine);
+      if (!this.run && !this.paintRun) this.applyDirt(this.dirt, this.shine);
       this.metres = 0;
     }
     const [lat, lon] = toLatLon(d.index.origin, this.x, this.z);
@@ -486,7 +729,7 @@ export class SuvaEngine {
   }
 
   /** Tests and debugging: what the car is doing. */
-  debug() { return { x: this.x, z: this.z, yaw: this.yaw, speed: this.speed, dirt: this.dirt, washes: this.washes, loading: this.loading, tiles: this.world.tilesBuilt, lot: this.lot, run: !!this.run }; }
+  debug() { return { x: this.x, z: this.z, yaw: this.yaw, speed: this.speed, dirt: this.dirt, washes: this.washes, loading: this.loading, tiles: this.world.tilesBuilt, lot: this.lot, run: !!this.run, ride: this.ride.id, paint: this.bus?.paint.livery ?? null, painting: !!this.paintRun, paintJobs: this.paintJobs }; }
 
   private resize() {
     const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1;
@@ -504,6 +747,8 @@ export class SuvaEngine {
     this.ro.disconnect();
     this.world.dispose();
     this.wash.dispose();
+    this.busBay.dispose();
+    for (const b of this.buses.values()) b.dispose();
     this.tint.dispose();
     disposeLabels();
     this.renderer.dispose();

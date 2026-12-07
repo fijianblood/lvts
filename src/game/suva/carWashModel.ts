@@ -11,7 +11,7 @@ import { BAYS, BAY_V, CABIN, LOT, SHED, TENT, type Fx } from './carWash.ts';
 
 const C = (hex: string) => new THREE.Color(hex);
 
-function box(parent: THREE.Object3D, w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number): THREE.Mesh {
+export function box(parent: THREE.Object3D, w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number): THREE.Mesh {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y, z);
   m.castShadow = true;
@@ -19,10 +19,10 @@ function box(parent: THREE.Object3D, w: number, h: number, d: number, mat: THREE
   parent.add(m);
   return m;
 }
-const lambert = (color: string, extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
+export const lambert = (color: string, extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
 
 // ── textures ───────────────────────────────────────────────────────────────
-function noise(seed: number) {
+export function noise(seed: number) {
   let s = seed >>> 0 || 1;
   return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
 }
@@ -56,7 +56,7 @@ function apronTexture(): THREE.CanvasTexture {
 }
 
 /** Corrugated sheet metal: ridges across, tinted. */
-function corrugatedTexture(base: string, ridge: string): THREE.CanvasTexture {
+export function corrugatedTexture(base: string, ridge: string): THREE.CanvasTexture {
   return canvasTexture(128, 128, (g, w, h) => {
     g.fillStyle = base; g.fillRect(0, 0, w, h);
     for (let x = 0; x < w; x += 8) { g.fillStyle = ridge; g.fillRect(x, 0, 3, h); g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(x + 3, 0, 1, h); }
@@ -120,7 +120,7 @@ function dotTexture(): THREE.CanvasTexture {
   });
 }
 
-function plane(w: number, d: number, mat: THREE.Material, x: number, y: number, z: number): THREE.Mesh {
+export function plane(w: number, d: number, mat: THREE.Material, x: number, y: number, z: number): THREE.Mesh {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
   m.rotation.x = -Math.PI / 2;
   m.position.set(x, y, z);
@@ -128,7 +128,7 @@ function plane(w: number, d: number, mat: THREE.Material, x: number, y: number, 
   return m;
 }
 
-function repeating(tex: THREE.CanvasTexture, w: number, d: number, tile: number): THREE.CanvasTexture {
+export function repeating(tex: THREE.CanvasTexture, w: number, d: number, tile: number): THREE.CanvasTexture {
   tex.repeat.set(w / tile, d / tile);
   return tex;
 }
