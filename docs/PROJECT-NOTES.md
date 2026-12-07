@@ -83,7 +83,7 @@ Each page has its own Google title, description and link-preview image.
   coordinates, so it is joined at a chosen point rather than laid over the map
   (`src/game/suva/raiwaiLink.ts`, `JOIN`). Tested by unit tests and driven round trip in headless
   Chromium on a local copy (not on a phone). **Needs from the owner:** the **real number plates**
-  (the plates on the buses are placeholders: NB 101, CT 202, SB 303, SH 404, WB 505), **OK on
+  (the Nasese bus now has MV 248, the owner's choice; the other buses' plates are still placeholders: CT 202, SB 303, SH 404, WB 505), **OK on
   the join point**, and **a redeploy of the neighbourhood server** (`workers/neighbourhood`, the
   "Deploy neighbourhood server" action): the Nasese bus uses pose number 7 and the old deployed
   server drops it, so other players would see you standing, not driving. Cars parked on McFarlane

@@ -158,7 +158,7 @@ they are **not** merged into one 3D scene. They are joined like two pieces of on
   the owner sent; no photo or skin file is used or shipped. The names on them (Nasese
   Buses, Central Transport Co Ltd, Shore Buses, Sunbeam, Wainibokasi Bus) are real
   companies', and the photos and skin artwork are other people's work: **check that the
-  companies are happy to be shown.** **The number plates are placeholders (NB 101, CT 202, SB 303, SH 404, WB 505, LV 001), not real ones:** the photos don't show a plate clearly enough to read, so they have to come from the owner (change the last argument of each `P(...)` line in `LIVERIES` in `buses.ts`).
+  companies are happy to be shown.** **The number plates:** the Nasese bus is **MV 248**, the owner's choice ("any"), in the Fiji format of two letters, a space and three digits (like PC 236, HA 986, JK 888). **The other plates are placeholders (CT 202, SB 303, SH 404, WB 505, LV 001), not real ones:** the photos don't show a plate clearly enough to read, so they have to come from the owner (change the last argument of each `P(...)` line in `LIVERIES` in `buses.ts`).
 - **The "Vatuwaqa bus" is named from the owner's message;** the lettering drawn on it is
   "Central Transport Co Ltd", as seen in the photo, and the front board says VATUWAQA.
 - **Lining up takes a little driving.** Burerua Street bends past the yard's red tent, and

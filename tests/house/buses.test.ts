@@ -46,6 +46,14 @@ test('buses: the five schemes are complete, with real colours, and every ride na
   assert.ok(CUSTOM_ARTS.every((a) => (ARTS as readonly string[]).includes(a.id)));
 });
 
+test('buses: the plates are in the Fiji format (two letters, a space, three digits) and the Nasese bus is MV 248', () => {
+  for (const l of LIVERIES) assert.match(l.paint.plate, /^[A-Z]{2} \d{3}$/, `${l.name}: ${l.paint.plate}`);
+  assert.match(CUSTOM_DEFAULT.plate, /^[A-Z]{2} \d{3}$/);
+  assert.equal(LIVERIES.find((l) => l.id === 'nasese')!.paint.plate, 'MV 248');
+  // a visitor can still type MV 248 into their own paint and it is kept as typed
+  assert.equal(cleanPaint({ plate: 'mv 248' }).plate, 'MV 248');
+});
+
 test('buses: cleaning the paint a visitor types keeps only colours and plain capital letters', () => {
   const p = cleanPaint({ body: '#FF00AA', accent: 'red', trim: '#12345', roof: 123 as unknown as string, name: "  my <b>fast</b>   bus!! & co.  ", dest: 'a very long destination name here', plate: 'ab-12 ☃ x', art: 'swoosh' });
   assert.equal(p.body, '#ff00aa', 'colours are lower-cased');
