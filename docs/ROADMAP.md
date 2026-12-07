@@ -33,8 +33,9 @@ Last updated: 7 December 2026.
 - **Noqublox: Nasese bus in Raiwai, wider bus bay, Raiwai joined to Suva** (merged, PR #59): the green
   bus in the hand-built Raiwai is drivable (pose number 7: needs the current `workers/neighbourhood`
   deployed), the bus bay and its entrance fit any bus up to 15 m, and gates join the hand-built
-  McFarlane Road to the real one in Drive Suva. Still needed from the owner: real number plates for
-  the other buses (MV 248 on the Nasese bus is the owner's choice; the rest are placeholders).
+  McFarlane Road to the real one in Drive Suva. Plates are invented in the Fiji format (MV 248 on
+  the Nasese bus is the owner's choice, the rest were picked on the owner's say-so); swap in real
+  ones any time in `LIVERIES` (`src/game/suva/buses.ts`).
 - **Old addresses still work:** `/little-chef/` opens its tab on Kids; the
   removed `/whiteboard/` and `/seo-tools/` open Free Tools (`aliasOf` in
   `src/data/routes.ts`).

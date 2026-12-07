@@ -85,18 +85,18 @@ const P = (livery: string, art: Art, body: string, accent: string, trim: string,
 /**
  * The schemes of the buses the owner showed: the green Nasese bus, the yellow and red Vatuwaqa bus (Central Transport),
  * the blue Sunbeam coach, the blue and red Shore Buses and the yellow and black Wainibokasi bus. Colours and lettering are
- * redrawn by hand from the photos. The company names are the real ones (the owner said to use them). Plates are in the Fiji
- * format the owner gave (two letters, a space, three digits: PC 236, HA 986, JK 888). The Nasese bus's MV 248 is the owner's
- * choice ("any"), not a plate read off a photo. THE OTHER PLATES ARE PLACEHOLDERS (CT 202, SB 303, SH 404, WB 505, LV 001): the photos
- * don't show a plate clearly enough to read, so they are made up. To use a real plate, change the last argument of that bus's
- * P(...) line below (letters and digits, up to 8): nothing else needs touching.
+ * redrawn by hand from the photos. The company names are the real ones, and the owner says the companies agreed to their
+ * names, logos and colours being shown. The plates are INVENTED, in the Fiji format the owner gave (two letters, a space, three
+ * digits: PC 236, HA 986, JK 888): MV 248 on the Nasese bus is the owner's choice ("any"), and the owner told me to pick the rest
+ * (FG 417, KR 530, BW 762, RD 195, and LV 001 for a visitor's own bus). None is read off a photo, so one could match a real
+ * vehicle by chance. To use a real plate, change the last argument of that bus's P(...) line below (letters and digits, up to 8).
  */
 export const LIVERIES: Livery[] = [
   { id: 'nasese', name: 'Nasese Buses', blurb: 'Green, with the pale diamond panels.', paint: P('nasese', 'nasese', '#2ba84a', '#e6f4ee', '#0f6b2a', '#eef0ec', 'NASESE BUSES', 'RAIWAI', 'MV 248') },
-  { id: 'vatuwaqa', name: 'Vatuwaqa bus', blurb: 'Yellow with the red stripe, Central Transport.', paint: P('vatuwaqa', 'vatuwaqa', '#f6b50e', '#d3262b', '#d3262b', '#f4f4f1', 'CENTRAL TRANSPORT CO LTD', 'VATUWAQA', 'CT 202') },
-  { id: 'sunbeam', name: 'Sunbeam', blurb: 'The blue express coach with the sunburst.', paint: P('sunbeam', 'sunbeam', '#1b4aa8', '#f2b705', '#e0245e', '#f4f6f8', 'SUNBEAM', 'EXPRESS', 'SB 303') },
-  { id: 'shore', name: 'Shore Buses', blurb: 'Blue with the red-orange swoosh.', paint: P('shore', 'shore', '#1f5fbf', '#e8412c', '#f58a1f', '#f1f2f2', 'SHORE BUSES', 'SUVA', 'SH 404') },
-  { id: 'wainibokasi', name: 'Wainibokasi Bus', blurb: 'Yellow with the black window band.', paint: P('wainibokasi', 'wainibokasi', '#f5e01a', '#d61f26', '#17191c', '#f4f4f1', 'WAINIBOKASI BUS', 'SUVA', 'WB 505') },
+  { id: 'vatuwaqa', name: 'Vatuwaqa bus', blurb: 'Yellow with the red stripe, Central Transport.', paint: P('vatuwaqa', 'vatuwaqa', '#f6b50e', '#d3262b', '#d3262b', '#f4f4f1', 'CENTRAL TRANSPORT CO LTD', 'VATUWAQA', 'FG 417') },
+  { id: 'sunbeam', name: 'Sunbeam', blurb: 'The blue express coach with the sunburst.', paint: P('sunbeam', 'sunbeam', '#1b4aa8', '#f2b705', '#e0245e', '#f4f6f8', 'SUNBEAM', 'EXPRESS', 'KR 530') },
+  { id: 'shore', name: 'Shore Buses', blurb: 'Blue with the red-orange swoosh.', paint: P('shore', 'shore', '#1f5fbf', '#e8412c', '#f58a1f', '#f1f2f2', 'SHORE BUSES', 'SUVA', 'BW 762') },
+  { id: 'wainibokasi', name: 'Wainibokasi Bus', blurb: 'Yellow with the black window band.', paint: P('wainibokasi', 'wainibokasi', '#f5e01a', '#d61f26', '#17191c', '#f4f4f1', 'WAINIBOKASI BUS', 'SUVA', 'RD 195') },
 ];
 export const liveryById = (id: string): Livery | undefined => LIVERIES.find((l) => l.id === id);
 
