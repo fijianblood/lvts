@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -8,6 +8,23 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { encodePrizeCodes } from './src/game/house/prizeCodec.ts'
 import { SHOP_PROMOS, PROMO_CODE } from './src/game/house/promos.ts'
 import { LISTED_ROUTES, ROUTES, canonicalFor, ogImageFor, pathFor, type PageRoute } from './src/data/routes.ts'
+
+/**
+ * The standalone pages in public/ (the Little Chef, Noqu Vuli and MediTrack games shown in frames, the
+ * database-index poster...), as paths like "kids/app.html". Cloudflare answers "/kids/app.html" with a redirect
+ * to "/kids/app", an address with no file extension, so the service worker needs to be told about these too
+ * (see navigateFallbackDenylist below), or it hands back the site's own home page in place of the page.
+ */
+function standalonePages(dir = 'public', from = dir): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const full = join(dir, e.name)
+    if (e.isDirectory()) return standalonePages(full, from)
+    return e.name.endsWith('.html') ? [full.slice(from.length + 1).split('\\').join('/')] : []
+  })
+}
+
+/** Matches exactly this address, with or without a trailing slash or a query. */
+const addressPattern = (path: string) => new RegExp(`^${path.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}/?(?:\\?.*)?$`)
 
 // Every page has a real address (/lvts/services/), and GitHub Pages only serves
 // files that exist, so after the build this writes one HTML file per page
@@ -152,7 +169,8 @@ export default defineConfig(({ mode }) => {
           // SPA shell for actual app routes. Without this, clicking a
           // target="_blank" link straight to e.g. /lvts/rammap.png gets
           // intercepted as a navigation and incorrectly redirected to index.html.
-          navigateFallbackDenylist: [/\.[a-zA-Z0-9]{2,5}$/],
+          // The same goes for the standalone pages, at the address Cloudflare redirects them to (no ".html").
+          navigateFallbackDenylist: [/\.[a-zA-Z0-9]{2,5}$/, ...standalonePages().map((f) => addressPattern(base + f.replace(/\.html$/, '')))],
           runtimeCaching: [
             {
               // Any other hashed JS/CSS chunk (dynamic imports like jspdf,
