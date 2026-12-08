@@ -90,7 +90,7 @@ Each page has its own Google title, description and link-preview image.
   when a change under that folder is merged to main (or run it by hand). An old server drops pose 7,
   so other players would see you standing instead of driving. Cars parked on McFarlane Road and
   the van were moved to make room for the bus.
-- **Fixed on branch `claude/vigilant-darwin-965hgx`, waiting for the owner's OK to merge:** on the
+- **Fixed and merged at the owner's request:** on the
   Cloudflare address (`lvts.lomavatatechfiji.workers.dev`) the Noqu Vuli, Little Chef and MediTrack
   games showed the LvTS home page instead of the game, for visitors who had been before. Cause:
   Cloudflare redirects `/kids/app.html` to `/kids/app` (no ".html"), and the service worker answers
@@ -98,7 +98,7 @@ Each page has its own Google title, description and link-preview image.
   worker to leave every page in `public/` that ends in `.html` alone (built from the folder, so a new
   game page is covered without remembering this). GitHub Pages never redirected, so it was not hit.
   Tested in headless Chromium against Cloudflare's own asset server run locally (the old config
-  fails the check, the new one passes); not tested on a phone. After it goes live, a visitor may need
+  fails the check, the new one passes); not tested on a phone. After it went live, a visitor may need
   to reload once or twice for the service worker to update.
 - **Waiting for the owner's OK to merge** the branch `claude/zealous-einstein-livwpm`:
   PS5 Services page + video + 3D map (scroll fix included), smaller menu logo, Loma accounts
