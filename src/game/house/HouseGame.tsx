@@ -17,7 +17,8 @@ import { useSharedWorld, SHARED, SHARED_CSS, CHAT_MAX, BUILDS_CHANGED, type Join
 import { loadMyBuilds, storeMyBuilds, type Build } from './buildZone.ts';
 import { WorldPill, ChatFeed, ChatPanel } from './SharedWorld.tsx';
 import { ROOM_FINDER_URL } from './sunsetDrive.ts';
-import { raiwaiVehicleFor, rideForVehicle, type Side } from '../suva/raiwaiLink.ts';
+import { raiwaiVehicleFor, type Side } from '../suva/raiwaiLink.ts';
+import { SuvaData } from '../suva/data.ts';
 
 // Drive around Suva (OpenStreetMap, the Monsta Autocare car wash): only loaded when someone asks for it
 const SuvaDrive = lazy(() => import('../suva/SuvaDrive.tsx'));
@@ -257,7 +258,9 @@ export default function HouseGame() {
   const [mine, setMineState] = useState<Mine | null>(() => loadMine());
   const [sharing, setSharing] = useState<{ s: Sharing; msg?: string }>(() => ({ s: loadMine()?.status ?? 'local' }));
   const [creating, setCreating] = useState(false);
-  /** Driving round Suva (a separate 3D view over this one), and where it starts. */
+  /** The street you are on, once you are out in the real Suva (it is all one world: you walk or drive out of Raiwai's west end). */
+  const [street, setStreet] = useState<{ street: string | null; suburb: string | null } | null>(null);
+  /** The separate Drive Suva screen (the car wash, the bus bay, the map and search), and where it starts. */
   const [suva, setSuva] = useState<{ spot?: string; ride?: string; arrive?: { side: Side; speed: number } } | null>(null);
   const [saving, setSaving] = useState(false);
   const [mode, setMode] = useState<'hunt' | 'explore'>('hunt');
@@ -461,8 +464,8 @@ export default function HouseGame() {
           onChoreDone: (d) => showToast(`+${d.stars} ⭐ ${d.chore.name}: done!${d.bonus ? `\n+${d.bonus} ⭐ bonus: every chore done!` : ''}\n${thanks(engineRef.current?.character, thankCount.current++)}`, 'star'),
           onUnlock: (p) => showToast(`🔓 ${p.emoji} ${p.name} unlocked!\n${p.reward}. Find it ${p.where}.`, 'gold'),
           onHint: (t) => showToast(t, 'info'),
-          // out of one of the road's gates: on to the real McFarlane Road in Drive Suva, in the same kind of vehicle, still going
-          onSuvaGate: ({ side, vehicle, speed }) => setSuva({ ride: rideForVehicle(vehicle), arrive: { side, speed } }),
+          // out in the real Suva (past the west end of the hand-built map): the street you are on
+          onStreet: (st) => setStreet(st),
         },
         { touch, baseUrl: BASE },
       );
@@ -473,6 +476,8 @@ export default function HouseGame() {
     engine.setMuted(muted);
     engine.setCharacter(readChar());
     engineRef.current = engine;
+    // the real Suva (OpenStreetMap) all round Raiwai: loaded in the background, the world carries on without it until it arrives
+    void SuvaData.open(`${BASE}osm/suva/`).then((d) => { if (engineRef.current === engine) engine.attachSuva(d); }).catch(() => { /* Raiwai still works without it */ });
     // the neighbours: everyone's approved characters, on the street across the road
     void fetchNeighbours().then((list) => { if (engineRef.current === engine) engine.setNeighbours(list); });
     if (import.meta.env.DEV) (window as unknown as { __house?: unknown }).__house = engine.debug();
@@ -735,6 +740,7 @@ export default function HouseGame() {
           <span className="hh-pill hh-timer" title="Time" style={mode === 'explore' ? { display: 'none' } : undefined}><span aria-hidden>⏱</span> <span ref={timerRef}>00:00.0</span></span>
           {mode === 'hunt' ? <span className="hh-pill" title="Tech parts found"><span aria-hidden>🔧</span> {count}/{total}</span> : <span className="hh-pill hh-explore-pill" title="Exploring the neighbourhood">🏘️ Exploring</span>}
           <span className="hh-pill" title="Areas explored, inside and out"><span aria-hidden>🧭</span> {rooms[0]}/{rooms[1]}</span>
+          {mode === 'explore' && street && <span className="hh-pill hh-street" title="The street you are on, and the suburb (OpenStreetMap)" aria-live="polite">📍 <b>{street.street ?? 'No named road here'}</b>{street.suburb ? ` · ${street.suburb}` : ''}</span>}
           {mode === 'explore' && <span className="hh-pill" title="Riddle posts solved (the purple ? posts along McFarlane Road)">❓ {riddles[0]}/{riddles[1]}</span>}
           {mode === 'explore' && hop.time !== null && <span className="hh-pill hh-stars" title={`Hop & Climb${hop.best !== null ? ` · best ${hop.best.toFixed(1)} s` : ''}`}>🧗 {hop.time.toFixed(1)} s</span>}
           {perk && <span className={`hh-pill hh-perk hh-perk-${perk.tone}`} title={perk.title} aria-live="polite">{perk.text}</span>}
@@ -1184,6 +1190,8 @@ body.hh-playing .dock, body.hh-playing .lvts-chat-bubble { opacity: 0 !important
 .hh-hud { position: absolute; inset: 0; pointer-events: none; transition: opacity .3s; }
 .hh-hud-dim { opacity: 0.35; }
 .hh-pills { position: absolute; top: 12px; left: 12px; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 210px); }
+.hh-street { background: rgba(13,107,58,0.9); }
+.hh-street b { font-weight: 800; }
 .hh-pill { background: rgba(15,23,42,0.78); color: #f8fafc; padding: 6px 11px; border-radius: 999px; font-size: 0.82rem; font-weight: 600; box-shadow: 0 4px 14px rgba(15,23,42,0.18); white-space: nowrap; }
 .hh-timer { font-family: 'JetBrains Mono', monospace; }
 .hh-gold { background: linear-gradient(135deg,#f59e0b,#fbbf24); color: #422006; }

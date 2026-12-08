@@ -207,6 +207,17 @@ const SLOPE_TO = 22.5;    // …and reaches the road here
 /** z values where the ground changes slope (meshes put a vertex row on each). */
 export const GROUND_BREAKS = [SLOPE_FROM, SLOPE_TO];
 
+/**
+ * The edge of the hand-built map when exploring: the hills behind the town to the north, open country east and
+ * west, and the shore to the south (raiwai.ts and the engine draw the sea from there). Everything inside it is
+ * open. Outside it is the real Suva (OpenStreetMap, suva/raiwaiPlace.ts), reached by the way out at the west end.
+ */
+export const WORLD_EDGE = { x0: -150, x1: 300, z0: -130, z1: 264 };
+/** The way out of the hand-built map along the real McFarlane Road: a gap in the west edge round the real road (z 23 and over is flat at the road's level, so no step), wide enough for a bus either side of the road's bend. */
+export const WEST_EXIT = { z0: 23, z1: 40 };
+/** Is this spot beyond the edge of the hand-built map (in the real Suva)? */
+export const beyondEdge = (x: number, z: number): boolean => x < WORLD_EDGE.x0 || x > WORLD_EDGE.x1 || z < WORLD_EDGE.z0 || z > WORLD_EDGE.z1;
+
 /** Ground height outdoors. It depends only on z: the site falls toward the road. */
 export function groundY(z: number): number {
   if (z <= SLOPE_FROM) return BACK_Y;
@@ -244,6 +255,7 @@ export const RAMPS: Ramp[] = [
 
 /** Floor height anywhere: stairs, then raised floors, then the ground. */
 export function heightAt(x: number, z: number): number {
+  if (beyondEdge(x, z)) return ROAD_Y;   // the real Suva is flat (OpenStreetMap has no heights), at the road's level
   for (const r of RAMPS) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return r.axis === 'x' ? r.y0 + (r.y1 - r.y0) * (x - r.x0) / (r.x1 - r.x0) : r.y0 + (r.y1 - r.y0) * (z - r.z0) / (r.z1 - r.z0);
   for (const p of PLATFORMS) if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1) return p.y;
   return groundY(z);
@@ -284,17 +296,11 @@ export const TEMPLE_GATE = { z: TEMPLE.z + TEMPLE.d / 2 - 0.3, half: 1.75 };
   PLATFORMS.push({ x0: MASJID.x - M.sideX + 0.15, x1: MASJID.x + M.sideX - 0.15, z0: MASJID.z + st.z1, z1: MASJID.z + M.backZ - 0.15, y: ROAD_Y + M.lift });
 }
 // ── Free roam (exploring) ────────────────────────────────────────────────────
-/**
- * The edge of the map when exploring: the hills behind the town to the north,
- * open country east and west, and the shore to the south (raiwai.ts and the
- * engine draw the sea from there). Everything inside it is open.
- */
-export const WORLD_EDGE = { x0: -150, x1: 300, z0: -130, z1: 264 };
-/** The edge of the map as walls you can't jump. */
+/** The edge of the map as walls you can't jump, with the way out to the real Suva (WEST_EXIT) left open. */
 function edgeOfMap(): Barrier[] {
   const { x0, x1, z0, z1 } = WORLD_EDGE;
   const e = (a: XZ, b: XZ): Barrier => ({ a, b, kind: 'invisible', h: 3, t: 0.2, mode: 'explore' });
-  return [e([x0, z0], [x1, z0]), e([x0, z1], [x1, z1]), e([x0, z0], [x0, z1]), e([x1, z0], [x1, z1])];
+  return [e([x0, z0], [x1, z0]), e([x0, z1], [x1, z1]), e([x0, z0], [x0, WEST_EXIT.z0]), e([x0, WEST_EXIT.z1], [x0, z1]), e([x1, z0], [x1, z1])];
 }
 
 /** The Raiwai Lookout (towers.ts): walked up by stairs round its outside, to look down from its roof. */

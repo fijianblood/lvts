@@ -129,14 +129,13 @@ test('raiwaiLink: in by a gate you start on the road, in your lane, clear of eve
   }
 });
 
-test('raiwaiLink: the gate signs stand at the road ends, past the gates, facing the traffic', () => {
+test('raiwaiLink: the SUVA CITY sign stands at the west end of the road, past the gate, facing the traffic that leaves by it', () => {
+  // the way out to the real Suva is at the west end only (raiwaiPlace.ts); the east end is the university
   const signs = SIGNS.filter((s) => s.title === 'SUVA CITY');
-  assert.equal(signs.length, 2);
-  const west = signs.find((s) => s.x < 0)!, east = signs.find((s) => s.x > 100)!;
-  assert.ok(west.x < GATE_X.west && west.x > RAIWAI_ROAD.x0 - 1, 'the west sign is beyond the west gate: you are handed over before you reach it');
-  assert.ok(east.x > GATE_X.east && east.x < RAIWAI_ROAD.x1 + 8, 'the east sign is beyond the east gate');
+  assert.equal(signs.length, 1);
+  const west = signs[0];
+  assert.ok(west.x < GATE_X.west && west.x > RAIWAI_ROAD.x0 - 1, 'the sign is at the west end of the road');
   assert.equal(west.face, 'e', 'it faces east: the traffic heading west sees its front');
-  assert.equal(east.face, 'w', 'it faces west: the traffic heading east sees its front');
 });
 
 test('raiwaiLink: the brick car and the bus come out as the same kind of vehicle in the other world', () => {

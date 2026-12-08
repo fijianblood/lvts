@@ -95,10 +95,12 @@ interface Live {
 const FAMILY_ID = /^[a-z][a-z-]{1,23}$/;
 const round = (v: number, d = 100) => Math.round(v * d) / d;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+/** How far from the middle of Raiwai a position can be (m): the map of Suva reaches about 12 km from it, in the hand-built map's own metres. */
+export const WORLD_REACH = 15000;
 
 /**
- * A position from a message, kept inside Raiwai (the whole free-roam map, with
- * room to spare; up to the lookout's roof) and rounded; null if it isn't one.
+ * A position from a message, kept inside the world (Raiwai and the real Suva all round it, which is about 13 km across: the
+ * whole free-roam map, the streets beyond its west end, and up to the lookout's roof) and rounded; null if it isn't one.
  * A fifth number is how they're posed: kept when it's one of the poses (1 to
  * POSES), dropped otherwise (standing).
  */
@@ -106,7 +108,7 @@ export function cleanPos(raw: unknown): Pos | null {
   if (!Array.isArray(raw) || (raw.length !== 4 && raw.length !== 5) || !raw.every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
   const [x, y, z, r, pose] = raw as number[];
   const yaw = Math.atan2(Math.sin(r), Math.cos(r));
-  const at: [number, number, number, number] = [round(clamp(x, -160, 320)), round(clamp(y, -30, 60)), round(clamp(z, -140, 280)), round(yaw, 1000)];
+  const at: [number, number, number, number] = [round(clamp(x, -WORLD_REACH, WORLD_REACH)), round(clamp(y, -30, 60)), round(clamp(z, -WORLD_REACH, WORLD_REACH)), round(yaw, 1000)];
   return Number.isInteger(pose) && pose >= 1 && pose <= POSES ? [...at, pose] : at;
 }
 

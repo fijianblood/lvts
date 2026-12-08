@@ -36,6 +36,14 @@ Last updated: 7 December 2026.
   McFarlane Road to the real one in Drive Suva. Plates are invented in the Fiji format (MV 248 on
   the Nasese bus is the owner's choice, the rest were picked on the owner's say-so); swap in real
   ones any time in `LIVERIES` (`src/game/suva/buses.ts`).
+- **Noqublox: Suva inside Raiwai** (on the branch `claude/vigilant-darwin-965hgx`, not merged): in Explore
+  mode the real Suva (OpenStreetMap tiles) is streamed into the hand-built Raiwai scene, so you walk or
+  drive out of the west end of McFarlane Road and carry on down the real one, with the same character and
+  controls (`src/game/suva/raiwaiPlace.ts`, `engine.ts`). Real buildings are solid; the HUD names the street;
+  the corner map and the big map show Suva out there. The hand-built Raiwai is put onto the real road (a
+  chosen placement, not a survey). The shared-world server clamp is widened (`WORLD_REACH`), so
+  `workers/neighbourhood` must be redeployed. Still on the separate Drive Suva screen: the car wash, the bus
+  bay, map search and places to stay; moving them into the one world and retiring that screen is next.
 - **Old addresses still work:** `/little-chef/` opens its tab on Kids; the
   removed `/whiteboard/` and `/seo-tools/` open Free Tools (`aliasOf` in
   `src/data/routes.ts`).

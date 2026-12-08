@@ -9,11 +9,12 @@ paint job.
 
 Open it from the Noqublox page: **🚗 Drive around Suva**, **🧽 Monsta Autocare car
 wash** to start at the car wash, or **🚌 Drive the Nasese bus** to start in the green
-bus at the bus bay. It is a separate screen from the hand-built Raiwai world (loaded
-only when opened, its own JavaScript chunk), but the two are joined: drive into the
-green **RAIWAI** gate on McFarlane Road and you carry on in the hand-built Raiwai, and
-drive out of either end of its McFarlane Road and you are back on the real one (see
-"Raiwai and Suva are joined" below).
+bus at the bus bay. That is the separate Drive Suva screen (loaded only when opened, its
+own JavaScript chunk). **Suva is also part of the Raiwai world itself:** in **🏘️ Explore
+the neighbourhood**, walk or drive out of the west end of McFarlane Road and you carry on
+down the real one, into the real Suva, with the same character and controls and no loading
+screen (see "Raiwai and Suva are one world" below). The car wash, the bus bay, the big
+map's search and the places-to-stay list are still only on the separate screen for now.
 
 ## For visitors
 
@@ -86,7 +87,8 @@ overlaps the lot is left out of the 3D world.
 | `busLivery.ts` | Draws a paint (the two sides, the front, the back) on canvases, in metres on the bus, so a coach and a local bus both come out right. |
 | `busModel.ts` | The 3D bus (brick style: studded roof, rounded blocks, wheels that roll and steer, brake lights), dirt, and the paint sweep from nose to tail. |
 | `busBayModel.ts` | The bus bay's canopy, painted lane and sign, and the rail-mounted paint gantry with its spray. |
-| `raiwaiLink.ts` | How this map and the hand-built Raiwai join, pure: where the join is on the real McFarlane Road, which gate you come out of, where you start on either side. |
+| `raiwaiPlace.ts` | Where the hand-built Raiwai sits on the real map, pure: the turn and shift (`ANCHOR`, `ANGLE_DEG`), converting between the two, the hand-built map's edge as a ring, and the real road drawn out of the west end. Used by the Noqublox engine. |
+| `raiwaiLink.ts` | The older hand-over between the separate Drive Suva screen and Raiwai, pure: where the join is on the real McFarlane Road, which gate you come out of, where you start on either side. |
 | `raiwaiGateModel.ts` | The green RAIWAI gate over McFarlane Road at the join. |
 | `BusPanels.tsx` | The vehicle picker and the paint panel (with a preview). |
 | `spots.ts` | The hand-picked places and the photo/video list. **The file to edit for new content.** |
@@ -97,38 +99,50 @@ overlaps the lot is left out of the 3D world.
 The map files are in `public/osm/suva/`, made by `tools/osm/` (see its README for
 the licence, how to refresh them, and how Viti Levu would be added).
 The tests are `tests/house/suva.test.ts`, `tests/house/buses.test.ts`,
-`tests/house/raiwaiLink.test.ts` and `tests/tools/osm.test.ts`.
+`tests/house/raiwaiPlace.test.ts`, `tests/house/raiwaiLink.test.ts` and `tests/tools/osm.test.ts`.
 
-## Raiwai and Suva are joined
+## Raiwai and Suva are one world
 
 **Is Raiwai inside Suva?** Yes: OpenStreetMap lists Raiwai as a suburb of Suva and
 puts McFarlane Road in it ("McFarlane Road, Raiwai, Suva").
 
-**How the two worlds are joined.** The hand-built Raiwai (the Noqublox neighbourhood)
-was modelled from drone photos, not surveyed: it has no latitude and longitude, its
-McFarlane Road is 278 m long and runs east to west, and OpenStreetMap's is about 730 m
-long and runs north-west to south-east. So the two can't be laid over each other, and
-they are **not** merged into one 3D scene. They are joined like two pieces of one road:
+**One scene.** In Explore mode the Noqublox engine (`../house/engine.ts`) streams this
+map's OpenStreetMap tiles (`world.ts`, the same code as Drive Suva) into the hand-built
+Raiwai scene. You walk, drive the blue car or the Nasese bus with the same keys and the
+same character as in Raiwai. Real buildings are solid (you slide along them and cars stop
+at them), the HUD names the street and suburb you're on, and the corner map (and the big
+one, **M**) turns into the OpenStreetMap map of Suva while you're out there.
 
-- In Drive Suva a green **RAIWAI** gate (and a green beam and name tag you can see from
-  far off) stands over the real McFarlane Road at `JOIN` in `raiwaiLink.ts`. Drive
-  through it, in either direction, and the page swaps to the hand-built Raiwai: a few
-  metres inside the matching end of its McFarlane Road, in your lane, still going at the
-  speed you had, in the same kind of vehicle (the blue brick car, or the Nasese bus
-  whichever bus you were in).
-- At either end of the hand-built McFarlane Road a "SUVA CITY" board marks the end. Drive
-  out past it and you are back on the real McFarlane Road, 28 m past the join, heading
-  the way you were (out of the west end heads north-west, towards the city; out of the
-  east end heads south-east, towards the Leys Road junction).
-- **`JOIN` is a choice, not a survey:** the part of the real McFarlane Road nearest
-  OpenStreetMap's Raiwai marker (about 115 m away), 40 m in from the road's south-east
-  end so you can drive through it both ways. Move it by changing `JOIN`; the tests check
-  that it is on the real road, along it, and that a car and a bus can drive through it
-  without touching a building.
-- Not carried across: a bus's paint (Raiwai's bus is always the Nasese bus, with its own
-  look), how dirty you are, and anything about which bus you picked. Raiwai has one bus
-  slot because the shared server has one pose number per vehicle, so every bus you take
-  into Raiwai comes out as the Nasese bus.
+**Where Raiwai sits.** The hand-built Raiwai was modelled from drone photos, not surveyed:
+it has no latitude and longitude, its McFarlane Road is 278 m long and straight, and
+OpenStreetMap's is about 730 m long and bends. So it is **put onto** the real map
+(`raiwaiPlace.ts`): a rigid placement, a turn and a shift with no stretching, that puts
+both ends of the hand-built road on the real McFarlane Road, 278 m apart along it.
+`ANCHOR` and `ANGLE_DEG` are the one place along the real road where that works and the
+real road past the west end stays closest to the hand-built road's line (within 3.3 m for
+90 m), so the way out is straight on. That is a choice, not a survey; the tests check that
+both ends are on the real road (within 1.5 m).
+
+- **Inside the hand-built map's edge** (`WORLD_EDGE` in `layout.ts`) nothing from
+  OpenStreetMap is drawn or solid: Raiwai is there instead (its buildings, its terrain,
+  the hills and the sea). OpenStreetMap buildings inside it are left out, its street
+  signs and name tags are hidden, and the real road past the west end is drawn (`ROAD_OUT`)
+  up to the edge.
+- **Beyond the edge** the real map is: flat ground at the road's level (OpenStreetMap has
+  no heights), its buildings, roads, parks and water, streamed in about a kilometre
+  round you. The hills and sea of the hand-built map are hidden once you are well out.
+- **The only way out is the west end.** The edge is walled everywhere else, as it was, but
+  the west wall has a gap (`WEST_EXIT` in `layout.ts`) where McFarlane Road leaves. East
+  is the real road's dead end at USP, so the east end is still a wall.
+- **Other players:** the shared-world server (`workers/neighbourhood`) used to clamp
+  positions to the Raiwai map; it now allows `WORLD_REACH` (15 km) so friends can follow
+  you out into Suva. It must be redeployed (its action runs on merge to main).
+- **Phones:** the real map streams a smaller area (700 m instead of 900 m).
+
+On the separate Drive Suva screen the green **RAIWAI gate** and the `raiwaiLink.ts` hand-over
+(drive into the gate and the page swaps to Raiwai) still work. The other direction no longer
+exists: leaving Raiwai by its west end now carries on in the one world, not on that screen.
+The screen goes when its car wash, bus bay, map search and places to stay are moved across.
 
 ## Be honest about what this is
 

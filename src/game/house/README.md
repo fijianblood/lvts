@@ -363,22 +363,29 @@ the far part of Raiwai is hidden in the hunt to keep it cheap. Raiwai adds about
 
 ## Drive around Suva
 
-Next to the hand-built Raiwai there is a second, separate screen: **🚗 Drive around
-Suva** on the game's start card. It drives a brick car around a 3D map of the whole
-of Suva made from OpenStreetMap (real street names on the HUD and on roadside signs,
-a map with search, the places to stay, photos of the Sardar Complex side street),
-**🧽 Monsta Autocare car wash** starts at a car wash you can drive into and run, and
-**🚌 Drive the Nasese bus** starts in the green bus at that car wash's bus bay, where a bus
-can be painted (the other buses are in the vehicle picker, or press B).
-It lives in `../suva/` (its own README), loads as its own chunk only when opened,
-and reuses the cars' handling from `vehicles.ts`. The car wash is not in the Raiwai
-world (Damodar City stands where its land would be), but **the two are joined**:
-McFarlane Road in Raiwai ends in a "SUVA CITY" board at each end, and driving out past
-one puts you on the real McFarlane Road in Drive Suva, still going; driving into the
-green RAIWAI gate there brings you back, in the blue car or the Nasese bus. Raiwai is a
-suburb of Suva, but this hand-built Raiwai was modelled from drone photos and has no
-real coordinates, so it is joined at a chosen point, not laid over the map
-(`../suva/raiwaiLink.ts`; `../suva/README.md` has the details).
+**Suva is part of this world.** In Explore mode, out of the west end of McFarlane Road
+(through the gap in the west wall, `WEST_EXIT` in `layout.ts`) the real Suva carries on:
+the same character, the same controls and the same cars and bus, no loading screen. The
+engine streams the OpenStreetMap tiles of Suva (`../suva/world.ts`) into the scene,
+placed so the hand-built McFarlane Road lies on the real one (`../suva/raiwaiPlace.ts`;
+`../suva/README.md` has the details and the honest limits). Inside the hand-built map's
+edge (`WORLD_EDGE`) only Raiwai is drawn; beyond it the real map is, flat, with solid
+buildings, a street-name pill in the HUD and the OpenStreetMap map in the corner. The
+hunt mode does not use it.
+
+Next to it there is still a second, separate screen: **🚗 Drive around Suva** on the game's
+start card. It drives a brick car around the same 3D map of Suva (real street names on the
+HUD and on roadside signs, a map with search, the places to stay, photos of the Sardar
+Complex side street), **🧽 Monsta Autocare car wash** starts at a car wash you can drive
+into and run, and **🚌 Drive the Nasese bus** starts in the green bus at that car wash's bus
+bay, where a bus can be painted (the other buses are in the vehicle picker, or press B).
+It lives in `../suva/` (its own README), loads as its own chunk only when opened, and
+reuses the cars' handling from `vehicles.ts`. The car wash, the bus bay, the map's search
+and the places to stay are not in the one world yet (Damodar City stands where the car
+wash's land would be), so that screen stays until they are moved. Driving into the green RAIWAI
+gate on the real road in that screen still hands you over to Raiwai (`../suva/raiwaiLink.ts`),
+but driving out of Raiwai no longer opens it: the "SUVA CITY" board at the west end of McFarlane
+Road now points down the real road, which you carry on along in this one world.
 
 **The Nasese bus** at the stop by the pool is a vehicle you drive (E to get in, like the
 cars): `DIMS.bus` in `vehicles.ts` uses the same body and size as Drive Suva's local bus

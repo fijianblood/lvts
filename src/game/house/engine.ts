@@ -13,7 +13,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
   C, ROOMS, WALLS, DOORS, WINDOWS, PROPS, COLLECTIBLES, GOLDEN_SPOTS, SPAWN, EXIT_ZONE, POSTER, PROMO_SPOTS, SEATS, SWINGS,
   BARRIERS, TREES, NEIGHBOURS, RAMPS, NPC_SPOTS, CAT_SPOT, BACK_Y, ROAD_Y, GROUND_BREAKS, PARKED, MCFARLANE,
-  WALL_H, CEIL_H, DOOR_TOP, HOUSE, WORLD_EDGE, roomAt, roomAtLevel, groundY, heightAt, floorAt,
+  WALL_H, CEIL_H, DOOR_TOP, HOUSE, WORLD_EDGE, WEST_EXIT, beyondEdge, roomAt, roomAtLevel, groundY, heightAt, floorAt,
   type GameMode, type WallRun, type Prim, type Door, type HingedDoor, type WindowSpec, type Room, type XYZ, type Barrier, type NpcSpot,
 } from './layout.ts';
 import { buildStaticWorld, buildCameraWorld, doorOBB, bodyOBB, moveAndSlide, circleHitsOBB, blocked, supportAt, airStep, jumpSpeed, JUMP, JUMP_ROAM, BOUNCE, SLIDE_SPEED, rebound, type OBB, type StaticWorld } from './collision.ts';
@@ -29,7 +29,11 @@ import { shopTall } from './shopInsides.ts';
 import { Sfx } from './audio.ts';
 import * as T from './textures.ts';
 import * as R from './raiwai.ts';
-import { gateReached, raiwaiArrival, type Side } from '../suva/raiwaiLink.ts';
+import { raiwaiArrival, type Side } from '../suva/raiwaiLink.ts';
+import { SuvaWorld } from '../suva/world.ts';
+import type { SuvaData } from '../suva/data.ts';
+import { drawMap } from '../suva/mapDraw.ts';
+import { frame, groupPlacement, toMap, toRaiwai, vecToRaiwai, worldRing, insideEdge, ROAD_OUT, ROAD_OUT_WIDTH, type Frame } from '../suva/raiwaiPlace.ts';
 import { skyAt, hourOf, isDiwali, type Sky } from './daynight.ts';
 import * as D from './diwali.ts';
 import { PLAN, SIGNS, RAIWAI_TREES, POLE_RUNS, FACE_ANGLE, footprint, houseSpec, rng, type PlanItem } from './raiwaiPlan.ts';
@@ -93,8 +97,8 @@ export interface EngineCallbacks extends ChoreCallbacks {
   onBuildPlot?: (plot: number) => void;
   /** You pressed E standing on a plot with a build (inside a house…): add something where you stand. */
   onBuildHere?: (plot: number, parent: Build, at: [number, number]) => void;
-  /** You drove out of one of the road's two gates (suva/raiwaiLink.ts): the vehicle is back where it was parked and the game is paused; open Drive Suva on the real McFarlane Road, going the way you were. */
-  onSuvaGate?: (info: { side: Side; vehicle: string; speed: number }) => void;
+  /** Out in the real Suva (past the edge of the hand-built map): the street you're on and the suburb, from OpenStreetMap; null again when you're back in Raiwai. */
+  onStreet?: (s: { street: string | null; suburb: string | null } | null) => void;
 }
 
 export interface EngineOptions { touch: boolean; baseUrl: string }
@@ -229,14 +233,20 @@ function groundStrip(x0: number, z0: number, x1: number, z1: number, lift: numbe
   return out;
 }
 
-/** The ground for the whole scene: a grid whose rows land on every slope break. */
+/**
+ * The ground of the hand-built map: a grid whose rows land on every slope break, out to the edge of the map (WORLD_EDGE);
+ * past that is the real Suva, drawn flat at the road's level. A skirt down to the road's level closes the edge, so seen from
+ * the real Suva it's a bank, not a slab with nothing under it.
+ */
 function terrain(): THREE.BufferGeometry {
-  // fine where you walk (Raiwai), coarser out toward the hills; it stops at the shore
-  const xs: number[] = [-900, -600, -400, -300, -220, -160], zs = new Set<number>([...GROUND_BREAKS, -900, -600, -400, -300, -220, -160, 180, 220, SHORE]);
+  // fine where you walk (Raiwai), coarser out toward the edge; it stops at the shore
+  const e = WORLD_EDGE;
+  const xs: number[] = [e.x0];
   for (let x = -120; x <= 240; x += 5) xs.push(x);
-  xs.push(300, 400, 600, 900);
+  xs.push(e.x1);
+  const zs = new Set<number>([...GROUND_BREAKS, e.z0, -100, -60, 150, 180, 220, SHORE]);
   for (let z = -120; z <= 150; z += 2.5) zs.add(z);
-  const zl = [...zs].sort((a, b) => a - b);
+  const zl = [...zs].filter((z) => z >= e.z0 && z <= SHORE).sort((a, b) => a - b);
   const pos: number[] = [], uv: number[] = [], index: number[] = [];
   for (const z of zl) for (const x of xs) { pos.push(x, groundY(z) - 0.02, z); uv.push(x / 4, -z / 4); }
   const w = xs.length;
@@ -244,6 +254,16 @@ function terrain(): THREE.BufferGeometry {
     const a = j * w + i, b = a + 1, c = a + w, d = c + 1;
     index.push(a, c, b, b, c, d);
   }
+  // the skirt: a wall of ground down to the road's level along each edge (two triangles for each step along it)
+  const wall = (ax: number, az: number, bx: number, bz: number) => {
+    const n = pos.length / 3;
+    const top = (z: number) => groundY(z) - 0.02;
+    pos.push(ax, top(az), az, bx, top(bz), bz, ax, ROAD_Y - 0.02, az, bx, ROAD_Y - 0.02, bz);
+    uv.push(0, 0, 1, 0, 0, 1, 1, 1);
+    index.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
+  };
+  for (let j = 0; j < zl.length - 1; j++) { wall(e.x0, zl[j], e.x0, zl[j + 1]); wall(e.x1, zl[j], e.x1, zl[j + 1]); }
+  for (let i = 0; i < w - 1; i++) wall(xs[i], e.z0, xs[i + 1], e.z0);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -531,6 +551,11 @@ export class HouseEngine {
   /** Raiwai near the house (also seen from the compound in the hunt), and the rest (only when exploring). */
   private raiwaiNear = new THREE.Group();
   private raiwaiFar = new THREE.Group();
+  /** The hills behind the town and the sea beyond it: drawn while you're in or near the hand-built map, not out in the real Suva. */
+  private scenery = new THREE.Group();
+  private sceneryShown = true;
+  /** The real Suva (OpenStreetMap) all round the hand-built map, once its data has loaded: one world, see suva/raiwaiPlace.ts. */
+  private suva?: { world: SuvaWorld; data: SuvaData; f: Frame; since: number; streetAt: number; street: string | null | undefined };
 
   // player
   private pos: [number, number] = [SPAWN.pos[0], SPAWN.pos[2]];
@@ -1161,7 +1186,7 @@ export class HouseEngine {
   }
 
   private buildCompound() {
-    this.scene.add(new THREE.Mesh(terrain(), new THREE.MeshStandardMaterial({ map: this.tex(T.grass()), roughness: 0.5 })));
+    this.scene.add(new THREE.Mesh(terrain(), new THREE.MeshStandardMaterial({ map: this.tex(T.grass()), roughness: 0.5, side: THREE.DoubleSide })));
     const out: Buckets = new Map();
     const deep = (z0: number, z1: number) => Math.min(groundY(z0), groundY(z1)) - 0.35;
 
@@ -1347,7 +1372,12 @@ export class HouseEngine {
     }
 
     if (this.diwali) this.decorateDiwali(near);
-    this.buildScenery(far);
+    this.buildRoadOut();
+    const scn: Buckets = new Map();
+    this.buildScenery(scn);
+    this.flush(scn, this.scenery);
+    this.scenery.visible = this.mode === 'explore';
+    this.scene.add(this.scenery);
     this.flush(near, this.raiwaiNear);
     this.flush(far, this.raiwaiFar);
     this.raiwaiFar.visible = this.mode === 'explore';
@@ -1412,7 +1442,7 @@ export class HouseEngine {
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(3200, 1400), paint('#2e6da4'));
     sea.rotation.x = -Math.PI / 2;
     sea.position.set(60, ROAD_Y - 0.3, SHORE - 6 + 700);
-    this.raiwaiFar.add(sea);
+    this.scenery.add(sea);
     push(far, '#d9eef2', boxGeo(-1500, ROAD_Y - 0.28, 352, 1600, ROAD_Y - 0.26, 358));
     // the beach: a strip of sand along the shore (exploring, you can walk down to it: the edge of the map is on the sand)
     push(far, '#e9d9aa', boxGeo(-900, ROAD_Y - 0.01, SHORE - 9, 900, ROAD_Y + 0.004, SHORE));
@@ -1820,6 +1850,8 @@ export class HouseEngine {
     // exploring opens up the view: the whole of Raiwai, the hills and the sea
     const explore = mode === 'explore';
     this.raiwaiFar.visible = explore;
+    this.scenery.visible = explore && this.sceneryShown;
+    if (this.suva) this.suva.world.root.visible = explore;
     const fog = this.scene.fog as THREE.Fog;
     fog.near = explore ? 70 : 34;
     fog.far = explore ? 700 : 110;
@@ -2316,12 +2348,10 @@ export class HouseEngine {
     this.placeCar(c, 0);
   }
 
-  /** Set once you have been sent out of a gate, so it doesn't fire again until you're back in a vehicle. */
-  private gateSent = false;
-
   /**
-   * You drove in from Drive Suva by one of the road's two gates (suva/raiwaiLink.ts): into the vehicle with this id (the brick car or the
-   * Nasese bus), a few metres inside the gate in your lane, still going at `speed` (m/s). Any other vehicle in the way goes back to where it parks.
+   * You drove in from the separate Drive Suva screen by its green RAIWAI gate (suva/raiwaiLink.ts): into the vehicle with this id (the
+   * brick car or the Nasese bus), a few metres inside the matching end of the hand-built McFarlane Road in your lane, still going at
+   * `speed` (m/s). Any other vehicle in the way goes back to where it parks.
    */
   arrive(vehicleId: string, side: Side, speed: number) {
     const i = this.cars.findIndex((c) => c.spec.id === vehicleId);
@@ -2362,7 +2392,9 @@ export class HouseEngine {
     others.push(...this.chores.obstacles());
     this.cars.forEach((o, j) => { if (j !== i) others.push(outline(o.x, o.z, o.yaw, DIMS[o.spec.kind])); });
     for (const [px, pz] of bumpers(x, z, yaw, d)) {
-      if (px < WORLD_EDGE.x0 + 3 || px > WORLD_EDGE.x1 - 3 || pz < WORLD_EDGE.z0 + 3 || pz > WORLD_EDGE.z1 - 3) return true;
+      // across the edge of the hand-built map only by the way out at the west end; the walls on the edge hold everywhere else
+      if (beyondEdge(px, pz) !== beyondEdge(c.x, c.z) && !(px < WORLD_EDGE.x0 + 8 && px > WORLD_EDGE.x0 - 8 && pz > WEST_EXIT.z0 + 0.5 && pz < WEST_EXIT.z1 - 0.5)) return true;
+      if (this.suvaPush(px, pz, d.halfW * 0.9)) return true;
       if (blocked([px, pz], d.halfW * 0.9, this.solid, others, c.y + 0.25)) return true;
       const room = roomAtLevel(px, pz, c.y);
       if (room && !room.outside) return true;
@@ -2393,23 +2425,12 @@ export class HouseEngine {
     this.started = true;
     // the camera swings round behind you as you drive
     if (Math.abs(c.speed) > 0.5) this.yaw += Math.atan2(Math.sin(c.yaw - this.yaw), Math.cos(c.yaw - this.yaw)) * (1 - Math.exp(-dt * 2.5));
-    // out of one of the road's gates: on to the real map of Suva
-    const gate = this.mode === 'explore' && this.cb.onSuvaGate && !this.gateSent ? gateReached(c.x, c.z, c.yaw, c.speed) : null;
-    if (gate) {
-      this.gateSent = true;
-      const info = { side: gate, vehicle: c.spec.id, speed: c.speed };
-      this.leaveCar();
-      this.parkCar(c);
-      this.pause('manual');
-      this.cb.onSuvaGate?.(info);
-    }
   }
 
   private enterCar(i: number) {
     if (this.seat) this.standUp();
     const c = this.cars[i];
     this.driving = i;
-    this.gateSent = false;
     c.speed = 0;
     c.steer = 0;
     this.air = false;
@@ -2434,7 +2455,7 @@ export class HouseEngine {
     this.driving = -1;     // the vehicle is in the way now, like any other
     for (const [x, z] of spots) {
       const y = floorAt(x, z, c.y);
-      if (Math.abs(y - c.y) > 0.6 || blocked([x, z], this.char.radius, this.solid, this.obstacles(), y)) continue;
+      if (Math.abs(y - c.y) > 0.6 || blocked([x, z], this.char.radius, this.solid, this.obstacles(), y) || this.suvaPush(x, z, this.char.radius)) continue;
       c.speed = 0;
       this.pos = [x, z];
       this.floorY = y;
@@ -3010,6 +3031,12 @@ export class HouseEngine {
       if (!seated && Math.hypot(this.vel[0], this.vel[1]) > 0.01) {
         // in the air or up on something you pass over whatever is below your feet; upstairs, over the walls below
         this.pos = moveAndSlide(this.pos, this.vel[0] * dt, this.vel[1] * dt, r, this.solid, this.obstacles(), this.floorY);
+        // out in the real Suva: its buildings are solid too
+        for (let k = 0; k < 3; k++) {
+          const push = this.suvaPush(this.pos[0], this.pos[1], r);
+          if (!push) break;
+          this.pos = [this.pos[0] + push[0], this.pos[1] + push[1]];
+        }
       }
       const sp = Math.hypot(this.vel[0], this.vel[1]);
       this.bob += sp * dt * 2.4;
@@ -3263,6 +3290,105 @@ export class HouseEngine {
     this.cb.onWin({ timeMs: Math.round(this.elapsed * 1000), items: this.collected, total: COLLECTIBLES.length, golden: this.golden, rooms: this.visited.size, totalRooms: this.areaTotal, stars: this.chores.snapshot().runStars });
   }
 
+  /** The real McFarlane Road past the hand-built road's west end (suva/raiwaiPlace.ts ROAD_OUT), laid over the grass up to the edge of the map, where the real map's own road carries on. */
+  private buildRoadOut() {
+    const pts = ROAD_OUT, half = ROAD_OUT_WIDTH / 2;
+    const pos: number[] = [], uv: number[] = [];
+    const L: [number, number][] = [], Rr: [number, number][] = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+      const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
+      const nx = -dz / l, nz = dx / l;
+      L.push([pts[i][0] + nx * half, pts[i][1] + nz * half]);
+      Rr.push([pts[i][0] - nx * half, pts[i][1] - nz * half]);
+    }
+    const put = (q: [number, number]) => { pos.push(q[0], groundY(q[1]) + 0.004, q[1]); uv.push(q[0] / 3, -q[1] / 3); };
+    for (let i = 0; i < pts.length - 1; i++) for (const q of [L[i], Rr[i], L[i + 1], Rr[i], Rr[i + 1], L[i + 1]]) put(q);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    // the same tarmac as the hand-built road, whichever way the triangles face
+    const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: this.tex(T.asphalt()), side: THREE.DoubleSide }));
+    mesh.receiveShadow = true;
+    this.raiwaiFar.add(mesh);
+  }
+
+  // ── the real Suva, all round ─────────────────────────────────────────────
+  /**
+   * Put the real Suva (OpenStreetMap, suva/world.ts) all round the hand-built map, once its data has loaded: the same scene, so
+   * you walk or drive out of Raiwai's west end and on down the real McFarlane Road, as the same person in the same vehicle.
+   * suva/raiwaiPlace.ts says how the two are laid on each other; nothing from OpenStreetMap is drawn or solid inside the
+   * hand-built map's edge.
+   */
+  attachSuva(data: SuvaData) {
+    if (this.suva || this.disposed) return;
+    const f = frame(data.index.origin);
+    const world = new SuvaWorld(data, this.opts.touch ? { loadR: 700, dropR: 1100 } : { loadR: 900, dropR: 1400 });
+    world.exclude.push(worldRing(f, 2));
+    world.mask = (x, z) => { const [rx, rz] = toRaiwai(f, x, z); return insideEdge(rx, rz, 2); };
+    const at = groupPlacement(f);
+    world.root.rotation.y = at.rotY;
+    world.root.position.set(at.x, ROAD_Y, at.z);
+    world.root.visible = this.mode === 'explore';
+    this.scene.add(world.root);
+    this.suva = { world, data, f, since: 9, streetAt: 0, street: undefined };
+    this.kick();
+  }
+
+  /** Push out of the real Suva's buildings: how far to move a circle at (x, z), in the hand-built world's metres, or null if it is clear. */
+  private suvaPush(x: number, z: number, r: number): [number, number] | null {
+    const s = this.suva;
+    if (!s || this.mode !== 'explore' || !beyondEdge(x, z)) return null;
+    const [mx, mz] = toMap(s.f, x, z);
+    const p = s.world.collider.push(mx, mz, r);
+    return p ? vecToRaiwai(s.f, p[0], p[1]) : null;
+  }
+
+  /** Out in the real Suva the corner map (and the big one) is the map of Suva, from the same OpenStreetMap files, centred on you. */
+  private drawSuvaMap() {
+    const s = this.suva;
+    const c = this.hud.minimap;
+    const g = c.getContext('2d');
+    if (!s || !g) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cssW = c.clientWidth || 180, cssH = c.clientHeight || 180;
+    if (c.width !== Math.round(cssW * dpr) || c.height !== Math.round(cssH * dpr)) { c.width = Math.round(cssW * dpr); c.height = Math.round(cssH * dpr); }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    const [mx, mz] = toMap(s.f, this.pos[0], this.pos[1]);
+    // which way you face on the map: the hand-built world's forward vector turned into map metres
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+    const yaw = Math.atan2(-(fx * s.f.c - fz * s.f.s), -(fx * s.f.s + fz * s.f.c));
+    const big = this.minimap.expanded;
+    drawMap(g, c.width, c.height, { cx: mx, cz: mz, mpp: (big ? 2.2 : 1.1) / dpr, rot: 0 }, s.data, null, { car: { x: mx, z: mz, yaw }, spots: [], stays: [], names: big, tiles: true, small: !big });
+  }
+
+  /** Every frame: load the streets round you, show their signs, and say which street you're on. */
+  private stepSuva(dt: number, now: number) {
+    const s = this.suva;
+    if (!s) return;
+    const explore = this.mode === 'explore';
+    // the hills and the sea belong to the hand-built map: leave them behind once you're well out in the real Suva
+    const near = insideEdge(this.pos[0], this.pos[1], this.sceneryShown ? 160 : 60);
+    if (near !== this.sceneryShown) this.sceneryShown = near;
+    this.scenery.visible = explore && this.sceneryShown;
+    if (!explore) return;
+    s.since += dt;
+    const [mx, mz] = toMap(s.f, this.pos[0], this.pos[1]);
+    if (s.since > 0.4) { s.since = 0; s.world.stream(mx, mz); }
+    s.world.tick(mx, mz, now / 1000);
+    if (now - s.streetAt > 350) {
+      s.streetAt = now;
+      let street: string | null = null, suburb: string | null = null;
+      if (beyondEdge(this.pos[0], this.pos[1])) {
+        street = s.data.roadAt(mx, mz, 22, true)?.road.n ?? null;
+        suburb = s.data.nearestPlace(mx, mz)?.n ?? null;
+      }
+      const key = beyondEdge(this.pos[0], this.pos[1]) ? `${street ?? ''}|${suburb ?? ''}` : null;
+      if (key !== s.street) { s.street = key; this.cb.onStreet?.(key === null ? null : { street, suburb }); }
+    }
+  }
+
   // ── frame loop ───────────────────────────────────────────────────────────
   private kick() {
     if (!this.raf && !this.disposed) this.raf = requestAnimationFrame(this.frame);
@@ -3275,6 +3401,7 @@ export class HouseEngine {
     this.last = now;
     const t0 = performance.now();
     this.step(dt);
+    this.stepSuva(dt, now);
     const t1 = performance.now();
 
     if (this.state === 'intro') {
@@ -3332,10 +3459,13 @@ export class HouseEngine {
       }
     }
     if (this.mapFrame++ % (this.minimap.expanded ? 2 : 3) === 0) {
+      if (this.mode === 'explore' && this.suva && beyondEdge(this.pos[0], this.pos[1])) this.drawSuvaMap();
+      else {
       const spotted = this.items.filter((it) => !it.golden && it.seen && !it.taken).map((it) => [it.pos[0], it.pos[2]] as [number, number]);
       const ipad = this.char.ipadAfter !== undefined && this.collected >= this.char.ipadAfter && !this.golden;
       const g = this.items.find((it) => it.golden);
       this.minimap.draw(this.pos[0], this.pos[1], this.yaw, spotted, ipad && g ? [g.pos[0], g.pos[2]] : null);
+      }
     }
     if (this.clock && Math.floor(now / 60000) !== Math.floor((now - dt * 1000) / 60000)) this.clock.redraw();
 
@@ -3440,10 +3570,12 @@ export class HouseEngine {
       games: () => ({ hop: { ...this.hop }, riddles: [...this.riddleDone], spinner: spinnerAngle(this.time) }),
       cars: () => ({ driving: this.driving, list: this.cars.map((c) => ({ id: c.spec.id, x: c.x, z: c.z, y: c.y, yaw: c.yaw, speed: c.speed })) }),
       mode: () => this.mode,
+      /** Drive in from the separate Drive Suva screen by a gate (what HouseGame does when it hands over). */
+      arrive: (id: string, side: Side, speed: number) => this.arrive(id, side, speed),
+      /** Where the real Suva is laid on Raiwai, and what is built (tests). */
+      suva: () => (this.suva ? { tiles: this.suva.world.tilesBuilt, solids: this.suva.world.collider.count, scenery: this.scenery.visible } : null),
       /** Would vehicle i bump into something (walls, people, other vehicles…) at this spot? */
       carHits: (i: number, x: number, z: number, yaw: number) => this.carHits(i, x, z, yaw),
-      /** Drive in from Drive Suva by a gate (what HouseGame does when the Suva view hands over). */
-      arrive: (id: string, side: Side, speed: number) => this.arrive(id, side, speed),
       raiwaiLayers: (near: boolean, far: boolean) => { this.raiwaiNear.visible = near; this.raiwaiFar.visible = far; },
       refreshShadows: () => this.refreshShadows(),
       ao: () => !!this.composer,
@@ -3471,6 +3603,7 @@ export class HouseEngine {
     if (document.pointerLockElement === this.renderer.domElement) document.exitPointerLock();
     this.io?.disconnect();
     this.ro?.disconnect();
+    this.suva?.world.dispose();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.geometry) m.geometry.dispose();
