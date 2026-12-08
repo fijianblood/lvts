@@ -18,11 +18,16 @@ export type Pos = number[];
 
 export interface LinkEvents {
   status(s: LinkStatus): void;
-  welcome(you: string, label: string, players: Pub[]): void;
+  /** `parked`: where the vehicles were left, as [vehicle, x, y, z, facing]. */
+  welcome(you: string, label: string, players: Pub[], parked: number[][]): void;
   join(p: Pub): void;
   leave(id: string): void;
   /** Everyone who moved: [id, x, y, z, facing] and, when they aren't standing, how they're posed. */
   moves(m: [string, ...number[]][]): void;
+  /** A passenger got in (d: the driver, s: the seat) or out (neither), or was put out when the driver did. */
+  ride(id: string, d?: string, s?: number): void;
+  /** Someone else was driving that vehicle first: you're out of it. */
+  busy(v: number): void;
   chat(id: string, text: string): void;
   /** Something to tell the player: a message that didn't go, a mute, a report received. */
   notice(text: string): void;
@@ -50,11 +55,14 @@ export class WorldLink {
   private who: JoinWho;
   private getPos: () => Pos;
   private on: LinkEvents;
+  private quiet: () => boolean;
 
-  constructor(who: JoinWho, getPos: () => Pos, on: LinkEvents) {
+  /** `quiet`: true while there's nothing to say about where you are (a passenger goes where the vehicle goes). */
+  constructor(who: JoinWho, getPos: () => Pos, on: LinkEvents, quiet: () => boolean = () => false) {
     this.who = who;
     this.getPos = getPos;
     this.on = on;
+    this.quiet = quiet;
   }
 
   get me(): string { return this.you; }
@@ -84,6 +92,15 @@ export class WorldLink {
   }
 
   report(id: string, why: ReportWhy) { this.send({ t: 'report', id, why }); }
+
+  /** Ask for seat `s` in the vehicle player `d` is driving; the world answers everyone with a 'ride'. */
+  ride(d: string, s: number): boolean { return this.send({ t: 'ride', d, s }); }
+
+  /** Get out of the vehicle you're riding in. */
+  alight(): boolean { return this.send({ t: 'ride' }); }
+
+  /** Say where you are now, not at the next tick (getting into or out of a vehicle). */
+  nudge() { this.tick(); }
 
   private send(m: unknown): boolean {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
@@ -135,7 +152,7 @@ export class WorldLink {
     switch (m.t) {
       case 'welcome':
         this.you = String(m.you);
-        this.on.welcome(this.you, String(m.label), (m.players as Pub[]) ?? []);
+        this.on.welcome(this.you, String(m.label), (m.players as Pub[]) ?? [], Array.isArray(m.parked) ? (m.parked as number[][]) : []);
         this.on.status('online');
         // where you are, a few times a second (only when it changed); a ping now and then keeps the line open
         this.timer = window.setInterval(() => this.tick(), SEND_MS);
@@ -144,6 +161,8 @@ export class WorldLink {
       case 'join': if (m.p && (m.p as Pub).id !== this.you) this.on.join(m.p as Pub); break;
       case 'leave': this.on.leave(String(m.id)); break;
       case 's': this.on.moves(((m.m as [string, ...number[]][]) ?? []).filter((x) => x[0] !== this.you)); break;
+      case 'ride': this.on.ride(String(m.id), typeof m.d === 'string' ? m.d : undefined, typeof m.s === 'number' ? m.s : undefined); break;
+      case 'busy': this.on.busy(Number(m.v)); break;
       case 'c': this.on.chat(String(m.id), String(m.text)); break;
       case 'no': this.on.notice(String(m.text)); break;
       case 'builds': this.on.builds?.(); break;
@@ -153,6 +172,7 @@ export class WorldLink {
   }
 
   private tick() {
+    if (this.quiet()) return;
     const p = this.getPos();
     const s = this.sent;
     if (s && Math.abs(p[0] - s[0]) < 0.02 && Math.abs(p[1] - s[1]) < 0.02 && Math.abs(p[2] - s[2]) < 0.02 && Math.abs(p[3] - s[3]) < 0.02 && (p[4] ?? 0) === (s[4] ?? 0)) return;

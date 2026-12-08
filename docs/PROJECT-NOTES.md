@@ -1,7 +1,7 @@
 # LvTS website: project notes (short handoff)
 
 Add this file to the Claude Project so new chats start with the context and don't need it
-re-explained. Last updated 15 November 2026.
+re-explained. Last updated 8 December 2026.
 
 ## The business and the site
 - LomaVata Tech Services (LvTS), Raiwai, Suva, Fiji. Phone 833 1088, WhatsApp +679 746 6941.
@@ -90,6 +90,38 @@ Each page has its own Google title, description and link-preview image.
   when a change under that folder is merged to main (or run it by hand). An old server drops pose 7,
   so other players would see you standing instead of driving. Cars parked on McFarlane Road and
   the van were moved to make room for the bus.
+- **Built, not merged yet (branch `claude/vigilant-darwin-965hgx`, waiting for the owner's OK):** **Suva is
+  inside Raiwai.** The owner asked for Suva to be part of the Raiwai world, walked or driven like Loma Castle,
+  not another page or control. In Explore mode the real Suva (OpenStreetMap) is now streamed into the
+  hand-built Raiwai scene: walk or drive out of the west end of McFarlane Road and you carry on down the
+  real road into Suva, same character, same controls, no loading screen. Real buildings are solid, the HUD
+  shows the street and suburb, and the corner map and the big map (M) show the OpenStreetMap map of Suva
+  out there. How it is placed: the hand-built Raiwai has no real coordinates, so it is put onto the real
+  McFarlane Road (a turn and a shift, no stretching, both ends of its road on the real road; a choice, not a
+  survey: `src/game/suva/raiwaiPlace.ts`). Inside the hand-built map nothing from OpenStreetMap is drawn;
+  beyond its edge the real map is, flat (OpenStreetMap has no hills). Only the west end of the road leads
+  out (the east end is the real road's dead end). The shared-world server's position clamp was widened
+  (`WORLD_REACH`, 15 km), so **`workers/neighbourhood` must be redeployed on merge** (its action runs on
+  merge to main). Tested by unit tests and in headless Chromium on a local copy (walking and driving out,
+  the street pill, the big map); not tested on a phone, with the live shared world, or for speed on real
+  graphics hardware. **Not moved yet:** the Monsta Autocare car wash, the bus bay and paint, map search,
+  places to stay and photos are still only on the separate "Drive around Suva" screen, and the buses other
+  than the Nasese bus aren't in the one world.
+- **Noqublox shared world: collisions, one driver per vehicle, passengers** (on the branch
+  `claude/vigilant-darwin-965hgx`, merged with "Suva inside Raiwai"): visitors can't walk through each
+  other or through the cars, pickup and bus another visitor is driving, and a driven vehicle is stopped by
+  a visitor standing in its way (`crowd.ts`, `collision.ts`, `engine.ts`). Only one visitor can drive a
+  vehicle (the server decides, `busy`); others can ride along (blue car 1 seat, red car 1, pickup 3, bus
+  11): E near a driven vehicle takes a seat, E gets out, and passengers are put out when the driver
+  leaves. **`workers/neighbourhood` must be redeployed** (new messages `ride`/`busy`, `parked` in the
+  welcome). (Not tried against an old server.) Tested by 21 new unit tests
+  (`tests/house/crowd.test.ts`, `rides.test.ts`) and in headless Chromium with 2 to 4 pages joined to a
+  local copy of the real server code (walkers both ways, a driven car stopped by a person and a person
+  stopped by it, boarding the car and the bus, riding along, being put out, a late joiner, two players
+  racing for one vehicle). **Not tested:** on a phone, with the live server or with real internet delay
+  (on a slow link a person can briefly overlap a car), the pickup's 3 seats in the browser, or many people
+  at once. Vehicles are only remembered in the server's memory. From outside the bus you can't see its
+  passengers (dark solid windows).
 - **Fixed and merged at the owner's request:** on the
   Cloudflare address (`lvts.lomavatatechfiji.workers.dev`) the Noqu Vuli, Little Chef and MediTrack
   games showed the LvTS home page instead of the game, for visitors who had been before. Cause:
@@ -109,8 +141,8 @@ Each page has its own Google title, description and link-preview image.
 
 ## Ideas not started
 - Drive Suva: all of Viti Levu (needs an OpenStreetMap extract made on a machine that can reach
-  Geofabrik; steps in `tools/osm/README.md`); put the car wash into the hand-built Raiwai world
-  (the two worlds are only joined by the gates for now).
+  Geofabrik; steps in `tools/osm/README.md`); move the car wash, bus bay, map search and places to stay
+  into the one Raiwai + Suva world and retire the separate Drive Suva screen.
 - Shrink `payment-methods.png` (217 KB, loads on every page).
 - Google Business Profile: right category, photos, real reviews. Re-submit the sitemap in
   Search Console after big changes.

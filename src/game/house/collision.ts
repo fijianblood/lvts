@@ -255,6 +255,28 @@ export function circleHitsOBB(p: XZ, r: number, b: OBB): boolean {
   return pushFromOBB(p, r, b) !== null;
 }
 
+/** How far a circle at `p` is into an OBB: the length of the shortest push out of it, 0 if it isn't in it. */
+export function depthInto(p: XZ, r: number, b: OBB): number {
+  const v = pushFromOBB(p, r, b);
+  return v ? Math.hypot(v[0], v[1]) : 0;
+}
+
+/**
+ * Would a vehicle, whose round bumpers are at `now` and would be at `to`, run into any of `bodies` (other players: walking, or driving)?
+ * Yes if it would go deeper into one than it already is: so it is stopped by anything it isn't touching, and can always back out of
+ * (or slide along) anything it already is (another player's vehicle can end up a little in yours on a slow connection; neither of you
+ * is then locked in place, and neither can drive on through).
+ */
+export function runsInto(now: XZ[], to: XZ[], r: number, bodies: OBB[]): boolean {
+  for (const b of bodies) {
+    let before = 0, after = 0;
+    for (const p of now) before = Math.max(before, depthInto(p, r, b));
+    for (const p of to) after = Math.max(after, depthInto(p, r, b));
+    if (after > before + 1e-4) return true;
+  }
+  return false;
+}
+
 /**
  * Is this solid under your feet or over your head, so you pass it? `feet` is
  * where your feet are; -Infinity means on the floor at `p`, and then only

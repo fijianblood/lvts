@@ -122,9 +122,8 @@ export const SIGNS: Sign[] = [
   { x: 125, z: 33.4, face: 'n', title: 'LOMAIVITI', sub: 'Training Ground', color: '#14532d' },
   // where McFarlane Road ends to the east: the way into the university
   { x: USP_SIGN.x, z: USP_SIGN.z, face: 'w', title: 'USP', sub: 'The University of the South Pacific', color: '#1aa0a8', logo: 'usp.png', bg: '#ffffff' },
-  // the two ends of the road are the two gates onto the real map of Suva (suva/raiwaiLink.ts): drive through and you are on McFarlane Road in Drive Suva
+  // where McFarlane Road leaves the hand-built map at its west end: keep going and the real Suva carries on (suva/raiwaiPlace.ts)
   { x: GATE_X.west - 3, z: LANE.west + 0.3, face: 'e', title: 'SUVA CITY', sub: 'keep driving', color: '#0f6b2a' },
-  { x: GATE_X.east + 3, z: LANE.east, face: 'w', title: 'SUVA CITY', sub: 'keep driving', color: '#0f6b2a' },
 ];
 
 /** Big-map labels for the roads. */

@@ -9,9 +9,13 @@
 //                                          4 to 7 driving the blue car, the red car, the LvTS pickup or the Nasese bus
 //   { t: 'c', text }                       say something
 //   { t: 'report', id, why }               report a player to LvTS
+//   { t: 'ride', d, s }                    get in as a passenger: seat s of the vehicle player d is driving
+//   { t: 'ride' }                          get out again
 // From the world:
-//   { t: 'welcome', you, label, max, players: [Pub] }    { t: 'join', p: Pub }    { t: 'leave', id }
+//   { t: 'welcome', you, label, max, players: [Pub], parked: [[vehicle, x, y, z, yaw], ...] }    { t: 'join', p: Pub }    { t: 'leave', id }
 //   { t: 's', m: [[id, x, y, z, yaw, pose?], ...] }      everyone who moved since last time
+//   { t: 'ride', id, d, s }  { t: 'ride', id }           someone got in as a passenger / got out (or was put out)
+//   { t: 'busy', v }                                     "someone else is driving that vehicle": you're out of it
 //   { t: 'c', id, text }    { t: 'no', why, text }    { t: 'muted', until }    { t: 'reported', id }
 // "ping" is answered with "pong" by the platform without waking the world.
 
@@ -48,13 +52,21 @@ export type ReportWhy = (typeof REPORT_WHY)[number];
 export type Pos = [number, number, number, number] | [number, number, number, number, number];
 /** The poses a player can be in besides standing: sitting on a seat, sitting on the ground, on a swing, and driving the blue car, the red car, the LvTS pickup or the Nasese bus (4 to 7). */
 export const POSES = 7;
-export interface Pub { id: string; n: string; f?: string; l?: VisitorLook; p: Pos }
+/** The pose of the first vehicle: poses 4 to POSES are the vehicles (the blue car, the red car, the pickup, the Nasese bus), vehicle 0 to 3. */
+export const DRIVE_FIRST = 4;
+/** The vehicle (0 to 3) a pose is driving, or -1 if it isn't one. */
+export const vehicleOf = (pose: number | undefined): number => (pose !== undefined && pose >= DRIVE_FIRST && pose <= POSES ? pose - DRIVE_FIRST : -1);
+/** Passenger seats in each vehicle, besides the driver's: the car, the red car, the pickup (front and two behind), the bus. A test checks these against the seats the game draws (vehicles.ts). */
+export const PASSENGER_SEATS: readonly number[] = [1, 1, 3, 11];
+/** How near (m, between the middles) a player must be to the vehicle they get into. */
+export const RIDE_REACH = 9;
+export interface Pub { id: string; n: string; f?: string; l?: VisitorLook; p: Pos; /** Riding as a passenger: the driver's id and the seat. */ r?: [string, number] }
 
 /** What's kept with each connection, so the world can be rebuilt after the Durable Object sleeps. */
 export interface Saved {
   visitor: string;
   joinedAt: number;
-  player?: { id: string; num: number; label: string; family?: string; look?: VisitorLook; p: Pos; mutedUntil: number };
+  player?: { id: string; num: number; label: string; family?: string; look?: VisitorLook; p: Pos; mutedUntil: number; ride?: { d: string; s: number } };
 }
 
 /** One connection, as the world sees it (a WebSocket in the Durable Object; a fake in tests). */
@@ -95,10 +107,12 @@ interface Live {
 const FAMILY_ID = /^[a-z][a-z-]{1,23}$/;
 const round = (v: number, d = 100) => Math.round(v * d) / d;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+/** How far from the middle of Raiwai a position can be (m): the map of Suva reaches about 12 km from it, in the hand-built map's own metres. */
+export const WORLD_REACH = 15000;
 
 /**
- * A position from a message, kept inside Raiwai (the whole free-roam map, with
- * room to spare; up to the lookout's roof) and rounded; null if it isn't one.
+ * A position from a message, kept inside the world (Raiwai and the real Suva all round it, which is about 13 km across: the
+ * whole free-roam map, the streets beyond its west end, and up to the lookout's roof) and rounded; null if it isn't one.
  * A fifth number is how they're posed: kept when it's one of the poses (1 to
  * POSES), dropped otherwise (standing).
  */
@@ -106,13 +120,13 @@ export function cleanPos(raw: unknown): Pos | null {
   if (!Array.isArray(raw) || (raw.length !== 4 && raw.length !== 5) || !raw.every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
   const [x, y, z, r, pose] = raw as number[];
   const yaw = Math.atan2(Math.sin(r), Math.cos(r));
-  const at: [number, number, number, number] = [round(clamp(x, -160, 320)), round(clamp(y, -30, 60)), round(clamp(z, -140, 280)), round(yaw, 1000)];
+  const at: [number, number, number, number] = [round(clamp(x, -WORLD_REACH, WORLD_REACH)), round(clamp(y, -30, 60)), round(clamp(z, -WORLD_REACH, WORLD_REACH)), round(yaw, 1000)];
   return Number.isInteger(pose) && pose >= 1 && pose <= POSES ? [...at, pose] : at;
 }
 
 const pub = (s: Saved): Pub => {
   const p = s.player!;
-  return { id: p.id, n: p.label, ...(p.family ? { f: p.family } : {}), ...(p.look ? { l: p.look } : {}), p: p.p };
+  return { id: p.id, n: p.label, ...(p.family ? { f: p.family } : {}), ...(p.look ? { l: p.look } : {}), p: p.p, ...(p.ride ? { r: [p.ride.d, p.ride.s] as [string, number] } : {}) };
 };
 
 export class World {
@@ -120,6 +134,8 @@ export class World {
   private moved = new Set<Conn>();
   private flushing = false;
   private reported = new Map<string, number>();
+  /** Where each vehicle was left by the last player to drive it (vehicle index → x, y, z, facing), so a new arrival sees it there. Kept in memory only: when the world sleeps the vehicles go home. */
+  private parked = new Map<number, [number, number, number, number]>();
   private hooks: Hooks;
 
   constructor(hooks: Hooks) { this.hooks = hooks; }
@@ -154,9 +170,12 @@ export class World {
   leave(conn: Conn) {
     const l = this.live.get(conn);
     if (!l) return;
+    const p = l.saved.player;
+    // driving when they went: the vehicle stays where it was, and their passengers are put out
+    if (p && vehicleOf(p.p[4]) >= 0) this.stoppedDriving(p, vehicleOf(p.p[4]));
     this.live.delete(conn);
     this.moved.delete(conn);
-    if (l.saved.player) this.broadcast({ t: 'leave', id: l.saved.player.id });
+    if (p) this.broadcast({ t: 'leave', id: p.id });
   }
 
   /** LvTS banned this visitor: out of the world now. */
@@ -183,14 +202,20 @@ export class World {
     if (!p) return;
     if (m.t === 'm') {
       if (now - l.lastMove < WORLD.minMoveMs) return;
+      if (p.ride) return;   // a passenger goes where the vehicle goes
       const pos = cleanPos(m.p);
       if (!pos) return;
+      const was = vehicleOf(p.p[4]), drives = vehicleOf(pos[4]);
+      // one driver to a vehicle: someone else has it, so this player is told they're out of it
+      if (drives >= 0 && drives !== was && this.driverOf(drives, p.id)) { l.conn.send(JSON.stringify({ t: 'busy', v: drives })); return; }
       l.lastMove = now;
+      if (was >= 0 && drives !== was) this.stoppedDriving(p, was);
       p.p = pos;
       this.moved.add(conn);
       this.scheduleFlush();
       return;
     }
+    if (m.t === 'ride') { this.ride(l, m.d, m.s); return; }
     if (m.t === 'c') { this.chat(l, m.text); return; }
     if (m.t === 'report') { this.report(l, m.id, m.why); return; }
   }
@@ -201,9 +226,10 @@ export class World {
     if (this.hooks.isBanned(l.saved.visitor)) { l.conn.close(CLOSE.banned, 'banned'); this.leave(l.conn); return; }
     this.sweep(now);   // make room: anyone gone quiet is dropped before deciding the world is full
     if (this.players.length >= WORLD.maxPlayers) { l.conn.send(JSON.stringify({ t: 'full', max: WORLD.maxPlayers })); l.conn.close(CLOSE.full, 'full'); this.leave(l.conn); return; }
-    const pos = cleanPos(m.p);
+    let pos = cleanPos(m.p);
     const who = (m.who ?? {}) as Record<string, unknown>;
     if (!pos) { l.conn.close(CLOSE.badJoin, 'bad join'); this.leave(l.conn); return; }
+    if (vehicleOf(pos[4]) >= 0 && this.driverOf(vehicleOf(pos[4]))) pos = [pos[0], pos[1], pos[2], pos[3]];   // someone else is driving that one: on foot
     let family: string | undefined, look: VisitorLook | undefined, name: string | null = null;
     if (who.kind === 'family' && typeof who.id === 'string' && FAMILY_ID.test(who.id)) family = who.id;
     else if (who.kind === 'mine') {
@@ -220,8 +246,50 @@ export class World {
     l.saved.player = { id, num, label, family, look, p: pos, mutedUntil: 0 };
     l.saved.joinedAt = now;
     l.conn.save(l.saved);
-    l.conn.send(JSON.stringify({ t: 'welcome', you: id, label, max: WORLD.maxPlayers, chat: CHAT, players: this.players.filter((x) => x.id !== id) }));
+    l.conn.send(JSON.stringify({ t: 'welcome', you: id, label, max: WORLD.maxPlayers, chat: CHAT, players: this.players.filter((x) => x.id !== id), parked: [...this.parked].map(([v, at]) => [v, ...at]) }));
     this.broadcast({ t: 'join', p: pub(l.saved) }, l.conn);
+  }
+
+  /** The player driving vehicle `v` now (not counting `except`), if anyone is. */
+  private driverOf(v: number, except?: string) {
+    for (const l of this.live.values()) { const p = l.saved.player; if (p && p.id !== except && vehicleOf(p.p[4]) === v) return p; }
+    return undefined;
+  }
+
+  private playerById(id: unknown) {
+    for (const l of this.live.values()) if (l.saved.player?.id === id) return l;
+    return undefined;
+  }
+
+  /** `p` has stopped driving vehicle `v` (got out, or went): it stays where they left it, and anyone riding in it is put out. */
+  private stoppedDriving(p: NonNullable<Saved['player']>, v: number) {
+    this.parked.set(v, [p.p[0], p.p[1], p.p[2], p.p[3]]);
+    for (const l of this.live.values()) {
+      const q = l.saved.player;
+      if (q?.ride?.d === p.id) { delete q.ride; l.conn.save(l.saved); this.broadcast({ t: 'ride', id: q.id }); }
+    }
+  }
+
+  /** Get in as a passenger (d: the driver, s: the seat), or out (no d). Said back to everyone, so each game can seat them. */
+  private ride(l: Live, d: unknown, s: unknown) {
+    const p = l.saved.player!;
+    const no = (text: string) => l.conn.send(JSON.stringify({ t: 'no', why: 'ride', text }));
+    if (d === undefined) {
+      if (p.ride) { delete p.ride; l.conn.save(l.saved); this.broadcast({ t: 'ride', id: p.id }); }
+      return;
+    }
+    if (p.ride) return;
+    const target = this.playerById(d)?.saved.player;
+    const v = target ? vehicleOf(target.p[4]) : -1;
+    if (!target || target.id === p.id || v < 0) { no('That vehicle has just gone.'); return; }
+    if (vehicleOf(p.p[4]) >= 0) { no("You're driving: get out first."); return; }
+    if (target.ride) { no('That vehicle has just gone.'); return; }
+    if (typeof s !== 'number' || !Number.isInteger(s) || s < 0 || s >= PASSENGER_SEATS[v]) { no("There's no seat there."); return; }
+    if (Math.hypot(target.p[0] - p.p[0], target.p[2] - p.p[2]) > RIDE_REACH || Math.abs(target.p[1] - p.p[1]) > 6) { no("You're too far away to get in."); return; }
+    for (const l2 of this.live.values()) if (l2.saved.player?.ride?.d === target.id && l2.saved.player.ride.s === s) { no("That seat's taken."); return; }
+    p.ride = { d: target.id, s };
+    l.conn.save(l.saved);
+    this.broadcast({ t: 'ride', id: p.id, d: target.id, s });
   }
 
   private freeNumber(): number {

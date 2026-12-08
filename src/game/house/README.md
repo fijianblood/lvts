@@ -274,7 +274,22 @@ on them. Baby Aisha babbles, coos and reaches for cuddles instead of talking.
   server side, the chat filter and the free-plan limits are in
   `workers/neighbourhood/` and its README. Other players' figures are baked into
   one mesh per moving part (`bakeMoving` in `figures.ts`: about 10 draw calls a
-  person), and only the nearest 16 within 90 m are drawn. Your moves carry how
+  person), and only the nearest 16 within 90 m are drawn. **People and vehicles are
+  solid to each other.** Another player is a small box and a vehicle someone else is
+  driving is its own outline (`crowd.ts`, `collision.ts`): you can't walk through
+  either, and a car or bus you drive is stopped by a person standing in the road. What
+  you see of another player is a little behind where they really are (moves go out five
+  times a second, then across the internet), so their box is stretched ahead of them
+  by the distance they cover in 0.4 s (at most 6 m); a move is only blocked if it goes
+  *deeper into* a body, so you are never trapped inside one. On a slow connection a
+  person can still briefly overlap a car before the game catches up. **Riding
+  together:** walk up to a vehicle someone else is driving and press **E** (the prompt
+  says "Ride along in …'s …") to take the nearest free seat (blue car 1 passenger seat,
+  red car 1, pickup 3, bus 11, `RIDE_SEATS` in `rides.ts`); you go where it goes, and
+  E gets you out beside it. If the driver gets out or leaves, everyone riding is put out
+  too. Only one player can drive a vehicle: the one who gets in first. The bus has dark,
+  solid windows, so from outside you can't see who is inside (the open cars show
+  their passengers). Reset (R) puts the vehicles back for you only. Your moves carry how
   you're posed when you aren't standing (1 sitting on a seat, 2 on the ground or
   going down the slide, 3 on a swing, 4 to 7 driving the blue car, the red car, the
   pickup or the Nasese bus), so friends see you sit, swing and drive; the
@@ -363,22 +378,29 @@ the far part of Raiwai is hidden in the hunt to keep it cheap. Raiwai adds about
 
 ## Drive around Suva
 
-Next to the hand-built Raiwai there is a second, separate screen: **🚗 Drive around
-Suva** on the game's start card. It drives a brick car around a 3D map of the whole
-of Suva made from OpenStreetMap (real street names on the HUD and on roadside signs,
-a map with search, the places to stay, photos of the Sardar Complex side street),
-**🧽 Monsta Autocare car wash** starts at a car wash you can drive into and run, and
-**🚌 Drive the Nasese bus** starts in the green bus at that car wash's bus bay, where a bus
-can be painted (the other buses are in the vehicle picker, or press B).
-It lives in `../suva/` (its own README), loads as its own chunk only when opened,
-and reuses the cars' handling from `vehicles.ts`. The car wash is not in the Raiwai
-world (Damodar City stands where its land would be), but **the two are joined**:
-McFarlane Road in Raiwai ends in a "SUVA CITY" board at each end, and driving out past
-one puts you on the real McFarlane Road in Drive Suva, still going; driving into the
-green RAIWAI gate there brings you back, in the blue car or the Nasese bus. Raiwai is a
-suburb of Suva, but this hand-built Raiwai was modelled from drone photos and has no
-real coordinates, so it is joined at a chosen point, not laid over the map
-(`../suva/raiwaiLink.ts`; `../suva/README.md` has the details).
+**Suva is part of this world.** In Explore mode, out of the west end of McFarlane Road
+(through the gap in the west wall, `WEST_EXIT` in `layout.ts`) the real Suva carries on:
+the same character, the same controls and the same cars and bus, no loading screen. The
+engine streams the OpenStreetMap tiles of Suva (`../suva/world.ts`) into the scene,
+placed so the hand-built McFarlane Road lies on the real one (`../suva/raiwaiPlace.ts`;
+`../suva/README.md` has the details and the honest limits). Inside the hand-built map's
+edge (`WORLD_EDGE`) only Raiwai is drawn; beyond it the real map is, flat, with solid
+buildings, a street-name pill in the HUD and the OpenStreetMap map in the corner. The
+hunt mode does not use it.
+
+Next to it there is still a second, separate screen: **🚗 Drive around Suva** on the game's
+start card. It drives a brick car around the same 3D map of Suva (real street names on the
+HUD and on roadside signs, a map with search, the places to stay, photos of the Sardar
+Complex side street), **🧽 Monsta Autocare car wash** starts at a car wash you can drive
+into and run, and **🚌 Drive the Nasese bus** starts in the green bus at that car wash's bus
+bay, where a bus can be painted (the other buses are in the vehicle picker, or press B).
+It lives in `../suva/` (its own README), loads as its own chunk only when opened, and
+reuses the cars' handling from `vehicles.ts`. The car wash, the bus bay, the map's search
+and the places to stay are not in the one world yet (Damodar City stands where the car
+wash's land would be), so that screen stays until they are moved. Driving into the green RAIWAI
+gate on the real road in that screen still hands you over to Raiwai (`../suva/raiwaiLink.ts`),
+but driving out of Raiwai no longer opens it: the "SUVA CITY" board at the west end of McFarlane
+Road now points down the real road, which you carry on along in this one world.
 
 **The Nasese bus** at the stop by the pool is a vehicle you drive (E to get in, like the
 cars): `DIMS.bus` in `vehicles.ts` uses the same body and size as Drive Suva's local bus
@@ -540,6 +562,7 @@ there too, add the same three values as build variables in its settings.
 | `promos.ts` | LvTS's hidden reward cards in Digicel and Vodafone: the wording, the wallets, and the 8-digit codes from the secrets. |
 | `shopInsides.ts` | The row of shops across the road, opened up: each front's walls, windows and glass doors, and what's inside by kind. Also `lvtsPlaque()`, the small LvTS logo-and-number plaque. |
 | `uspCampus.ts` | The USP campus you can walk around: its blocks, paths, trees and sign. |
+| `crowd.ts`, `rides.ts` | Shared-world bodies and seats, as plain maths: other players and driven vehicles as boxes to bump into (stretched ahead for the lag), and where each passenger sits and gets out (`tests/house/crowd.test.ts`). |
 | `online.ts`, `SharedWorld.tsx` | The shared world on the game's side: the connection to the server, and the 🌐 pill, chat lines, chat box and report button. |
 | `portrait.tsx` | The little portraits on the picker, the HUD and the admin page. |
 | `../../../workers/neighbourhood/` | The Neighbourhood server (Cloudflare Worker); its own README has the setup steps. |

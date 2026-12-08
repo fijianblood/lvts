@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanChat, CHAT } from '../../workers/neighbourhood/src/chat.ts';
-import { World, WORLD, CLOSE, cleanPos, type Conn, type Hooks, type Saved, type ReportIn } from '../../workers/neighbourhood/src/world.ts';
+import { World, WORLD, CLOSE, WORLD_REACH, cleanPos, type Conn, type Hooks, type Saved, type ReportIn } from '../../workers/neighbourhood/src/world.ts';
 import { handle, memoryStore, approvedName, isBanned, type Ctx } from '../../workers/neighbourhood/src/registry.ts';
 
 // ── chat ─────────────────────────────────────────────────────────────────────
@@ -125,7 +125,10 @@ test('world: moves go out together, kept inside Raiwai, and not too often', asyn
   flush();
   const s = last(b, 's')!;
   assert.deepEqual(s.m, [[ida, 5.12, -3.6, 21, Math.round(Math.atan2(Math.sin(7), Math.cos(7)) * 1000) / 1000]]);
-  assert.deepEqual(cleanPos([9999, -99, 0, 0]), [320, -30, 0, 0]);
+  assert.deepEqual(cleanPos([99999, -99, -99999, 0]), [WORLD_REACH, -30, -WORLD_REACH, 0]);
+  // out in the real Suva, all round Raiwai (about 13 km across): the way out of the west end, and across the city
+  assert.deepEqual(cleanPos([-352.7, -3.6, 41.8, 0]), [-352.7, -3.6, 41.8, 0]);
+  assert.deepEqual(cleanPos([-6000, -3.6, 9000, 0]), [-6000, -3.6, 9000, 0]);
   // the whole free-roam map fits: the edge of the map, and the lookout's roof
   assert.deepEqual(cleanPos([-150, 16.4, 264, 0]), [-150, 16.4, 264, 0]);
   assert.deepEqual(cleanPos([300, -3.6, -130, 0]), [300, -3.6, -130, 0]);

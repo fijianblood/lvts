@@ -172,13 +172,20 @@ export class SuvaWorld {
   private disposed = false;
   /** Areas where the real buildings are left out (the car wash lot stands where they'd be). Set before the tiles load. */
   readonly exclude: Ring[] = [];
+  /** Spots where nothing standing is put: no street sign, post, beacon or name tag (the hand-built Raiwai is there instead). Map metres. Set before the tiles load. */
+  mask?: (x: number, z: number) => boolean;
   /** Called when a tile is built or let go (the map and the HUD redraw). */
   onTiles?: () => void;
 
   readonly data: SuvaData;
+  /** Tiles this close to you are loaded, and ones this far are let go (m). */
+  private loadR: number;
+  private dropR: number;
 
-  constructor(data: SuvaData) {
+  constructor(data: SuvaData, opts: { loadR?: number; dropR?: number } = {}) {
     this.data = data;
+    this.loadR = opts.loadR ?? LOAD_R;
+    this.dropR = opts.dropR ?? DROP_R;
     this.buildStatic();
     for (let i = 0; i < 12; i++) {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false }));
@@ -204,7 +211,11 @@ export class SuvaWorld {
     const pos: number[] = [], col: number[] = [];
     const c = color(LAND);
     for (const ring of base.land) if (ring.length >= 6) flatPolygon(ring, 0, c, pos, col);
-    const land = new THREE.Mesh(geometry(pos, { col }), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    // like the sea and the roads: drawn first and never tested against depth, so whatever stands in front (the car, the
+    // buildings, and Raiwai's own ground when this world is the surroundings of the hand-built Raiwai) simply covers it
+    const landMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    landMat.depthTest = false; landMat.depthWrite = false;
+    const land = new THREE.Mesh(geometry(pos, { col }), landMat);
     land.renderOrder = -9;
     land.frustumCulled = false;
     this.root.add(land);
@@ -241,7 +252,7 @@ export class SuvaWorld {
   // ── tiles in and out ─────────────────────────────────────────────────────
   /** Load the tiles near (x, z), let go of the far ones. Call it every so often as the car moves. */
   stream(x: number, z: number) {
-    const want = new Set(this.data.tilesNear(x, z, LOAD_R).map(([i, j]) => `${i}_${j}`));
+    const want = new Set(this.data.tilesNear(x, z, this.loadR).map(([i, j]) => `${i}_${j}`));
     for (const key of want) {
       if (this.built.has(key) || this.loading.has(key)) continue;
       const [i, j] = key.split('_').map(Number);
@@ -255,7 +266,7 @@ export class SuvaWorld {
       const [i, j] = key.split('_').map(Number);
       const [cx, cz] = this.data.tileCorner(i, j), t = this.data.index.tile;
       const dx = Math.max(cx - x, 0, x - (cx + t)), dz = Math.max(cz - z, 0, z - (cz + t));
-      if (Math.hypot(dx, dz) > DROP_R) this.drop(key, obj);
+      if (Math.hypot(dx, dz) > this.dropR) this.drop(key, obj);
     }
   }
 
@@ -312,6 +323,7 @@ export class SuvaWorld {
       if (len < (r.c >= 5 ? 40 : 60)) continue;
       seen.add(r.id);
       const sp = signSpot(r, len);
+      if (this.mask?.(sp.x, sp.z)) continue;
       const { mat, aspect } = this.signMat(r.n);
       const sprite = new THREE.Sprite(mat);
       sprite.scale.set(aspect * 1.25, 1.25, 1);
@@ -331,7 +343,7 @@ export class SuvaWorld {
     // places to stay: a blue beam and a name tag you can see from far away
     const beacons: Beacon[] = [];
     for (const p of tile.pois) {
-      if (p.k !== 'stay') continue;
+      if (p.k !== 'stay' || this.mask?.(p.x, p.z)) continue;
       beacons.push(this.beacon(group, p.x, p.z, p.n, POI_EMOJI.stay, 'stay', `${p.s ? `${'★'.repeat(p.s)} ` : ''}${stayLabel(p.t)}`, '#3b82f6'));
     }
 
@@ -374,7 +386,7 @@ export class SuvaWorld {
     }
     if (time - this.lastLabels < 0.5) return;
     this.lastLabels = time;
-    const near = this.data.poisNear(x, z, LABEL_R, undefined, this.labelPool.length + 6).filter((p) => p.k !== 'stay').slice(0, this.labelPool.length);
+    const near = this.data.poisNear(x, z, LABEL_R, undefined, this.labelPool.length + 6).filter((p) => p.k !== 'stay' && !this.mask?.(p.x, p.z)).slice(0, this.labelPool.length);
     this.labelPool.forEach((s, i) => {
       const p = near[i];
       if (!p) { s.visible = false; return; }

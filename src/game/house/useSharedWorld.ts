@@ -61,7 +61,7 @@ export function useSharedWorld(engine: HouseEngine | null, who: JoinWho | null) 
     const addFigure = (p: Pub) => {
       const f = figureOf(p);
       if (!f) return null;
-      engine.remoteAdd(p.id, f.look, p.n, f.sub, p.p, f.crawl);
+      engine.remoteAdd(p.id, f.look, p.n, f.sub, p.p, f.crawl, p.r);
       const wp = { id: p.id, label: p.n, sub: f.sub };
       names.set(p.id, wp);
       return wp;
@@ -73,8 +73,9 @@ export function useSharedWorld(engine: HouseEngine | null, who: JoinWho | null) 
         if (s !== last && STATUS_LINE[s]) add({ kind: 'sys', text: STATUS_LINE[s]! });
         last = s;
       },
-      welcome: (_you, label, list) => {
+      welcome: (_you, label, list, parked) => {
         clear();
+        engine.vehiclesParked(parked);
         list.forEach(addFigure);
         sync();
         setMe(label);
@@ -98,12 +99,16 @@ export function useSharedWorld(engine: HouseEngine | null, who: JoinWho | null) 
         engine.remoteSay(id, text);
         add({ kind: 'them', who: names.get(id)?.label ?? 'Someone', text });
       },
+      ride: (id, d, s) => { if (id === link.me) engine.rideConfirmed(d, s); else engine.remoteRide(id, d, s); },
+      busy: (v) => engine.vehicleBusy(v),
       notice: (text) => add({ kind: 'sys', text }),
       builds: () => window.dispatchEvent(new Event(BUILDS_CHANGED)),
-    });
+    }, () => engine.netQuiet());
     linkRef.current = link;
+    engine.setNet({ ride: (d, s) => { if (!link.ride(d, s)) add({ kind: 'sys', text: "You're not connected to the shared world right now." }); }, alight: () => { link.alight(); }, nudge: () => link.nudge(), me: () => link.me });
     link.start();
     return () => {
+      engine.setNet(undefined);
       link.stop();
       linkRef.current = null;
       engine.remoteClear();
