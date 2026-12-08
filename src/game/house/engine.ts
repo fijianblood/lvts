@@ -16,7 +16,7 @@ import {
   WALL_H, CEIL_H, DOOR_TOP, HOUSE, WORLD_EDGE, WEST_EXIT, beyondEdge, roomAt, roomAtLevel, groundY, heightAt, floorAt,
   type GameMode, type WallRun, type Prim, type Door, type HingedDoor, type WindowSpec, type Room, type XYZ, type Barrier, type NpcSpot,
 } from './layout.ts';
-import { buildStaticWorld, buildCameraWorld, doorOBB, bodyOBB, moveAndSlide, circleHitsOBB, blocked, supportAt, airStep, jumpSpeed, JUMP, JUMP_ROAM, BOUNCE, SLIDE_SPEED, rebound, type OBB, type StaticWorld } from './collision.ts';
+import { buildStaticWorld, buildCameraWorld, doorOBB, bodyOBB, moveAndSlide, circleHitsOBB, blocked, resolve, runsInto, supportAt, airStep, jumpSpeed, JUMP, JUMP_ROAM, BOUNCE, SLIDE_SPEED, rebound, type OBB, type StaticWorld } from './collision.ts';
 import { CHARACTERS, characterById, firstName, type Character, type CharacterId, type Look } from './characters.ts';
 import { buildFigure, animate, applyPose, bakeStatic, bakeMoving, cat, type Rig } from './figures.ts';
 import type { Say } from './talk.ts';
@@ -38,7 +38,9 @@ import { skyAt, hourOf, isDiwali, type Sky } from './daynight.ts';
 import * as D from './diwali.ts';
 import { PLAN, SIGNS, RAIWAI_TREES, POLE_RUNS, FACE_ANGLE, footprint, houseSpec, rng, type PlanItem } from './raiwaiPlan.ts';
 import { tagBricks, setPlasticCoat } from './bricks.ts';
-import { VEHICLES, DIMS, vehicleModel, nextSpeed, steerFor, drive, bumpers, outline, poseForVehicle, vehicleForPose, type VehicleModel, type VehicleSpec } from './vehicles.ts';
+import { VEHICLES, DIMS, vehicleModel, nextSpeed, steerFor, drive, bumpers, outline, poseForVehicle, vehicleForPose, type VehicleModel, type VehicleSpec, type VehicleKind } from './vehicles.ts';
+import { RIDE_SEATS, inVehicle, pickSeat, alightSpot } from './rides.ts';
+import { vehicleBody, walkerBody } from './crowd.ts';
 import { PLOTS, ZONE, ZONE_Y, PLATE, PLOT_SIZE, CELL, GRID, brickBox, brickColor, buildObstacles, type Build } from './buildZone.ts';
 import { sunsetWeight, sunsetHour, ARCH_X, RINGS, RING_R, NEON, KIOSK } from './sunsetDrive.ts';
 import { COLUMNS, columnTop, columnRect, START, SPINNER, spinnerAngle, spinnerHits, ARCH, inPool, POOL, GROUND, RIDDLES, RIDDLE_POSTS, POST_BRICKS, type Column } from './hopClimb.ts';
@@ -112,6 +114,8 @@ const PROMO_REACH = 1.5;
  * or on a swing.
  */
 export const Pose = { stand: 0, seat: 1, floor: 2, swing: 3 } as const;
+/** Only for the engine's own bookkeeping (never sent): riding along as a passenger. */
+const RIDING = 100;
 // 4 and up: driving one of the vehicles (vehicles.ts, poseForVehicle)
 /** Sitting on a swing: the height of the seat below the hips (as on a bench), and how far you can swing (radians). */
 const SWING_SEAT = 0.45;
@@ -368,10 +372,21 @@ interface Remote {
   swingT: number;
   phase: number;
   speed: number;
+  /** How fast they're going (m/s, as drawn), for stopping a little early for someone coming at speed. */
+  vx: number;
+  vz: number;
   height: number;
   bubbleUntil: number;
-  /** The vehicle they're driving, when they are. */
+  /** The vehicle they're driving, when they are (and what kind it is). */
   car?: VehicleModel;
+  carKind?: VehicleKind;
+  /** Their name, for "Ride along in Zane's blue car". */
+  name: string;
+  /** The last place they drove a vehicle to (x, y, z, facing): where it stays when they get out or go. */
+  lastDrive?: [number, number, number, number];
+  /** Riding as a passenger: the driver's id and the seat; and what their figure is fixed to now. */
+  ride?: { d: string; s: number };
+  host?: THREE.Object3D;
 }
 
 /** A flat picture that always faces the camera, `w` metres wide, drawn on a canvas. */
@@ -467,12 +482,12 @@ interface Item {
   golden: boolean; taken: boolean; seen: boolean; phase: number; base: number;
 }
 interface Burst { mesh: THREE.InstancedMesh; vel: THREE.Vector3[]; t: number }
-type FocusKind = 'door' | 'window' | 'poster' | 'npc' | 'cat' | 'shop' | 'promo' | 'seat' | 'vehicle' | 'riddle' | 'kiosk' | 'plot' | 'buildhere' | ChoreFocus;
+type FocusKind = 'door' | 'window' | 'poster' | 'npc' | 'cat' | 'shop' | 'promo' | 'seat' | 'vehicle' | 'ride' | 'riddle' | 'kiosk' | 'plot' | 'buildhere' | ChoreFocus;
 
 const HOP_BEST = 'noqublox-hop-best';
 
 /** A drivable vehicle (vehicles.ts): where it is now, and its model. */
-interface Car { spec: VehicleSpec; model: VehicleModel; x: number; z: number; y: number; yaw: number; speed: number; steer: number }
+interface Car { spec: VehicleSpec; model: VehicleModel; x: number; z: number; y: number; yaw: number; speed: number; steer: number; /** Another player is driving it (the one you see is theirs): not drawn, not solid, not for the taking. */ hidden?: boolean }
 
 export class HouseEngine {
   state: GameState = 'intro';
@@ -526,6 +541,15 @@ export class HouseEngine {
   private kitty?: THREE.Group;
   /** Other players in the shared world (explore mode): eased towards where they last said they were. */
   private remotes = new Map<string, Remote>();
+  /** The shared world's connection, set by the game while you're in it: asks to put you in or out of a passenger seat. */
+  private net?: { ride(d: string, s: number): void; alight(): void; nudge(): void; me(): string };
+  setNet(net: { ride(d: string, s: number): void; alight(): void; nudge(): void; me(): string } | undefined) { this.net = net; }
+  /** Riding along in another player's vehicle: whose (their id), which seat, what kind it is, and where it was last (x, y, z, facing: for getting out). */
+  private riding: { d: string; s: number; kind: VehicleKind; at: [number, number, number, number]; name: string } | null = null;
+  /** Where other players last left the vehicles (vehicle → x, y, z, facing): put back after a reset. */
+  private sharedParked = new Map<number, [number, number, number, number]>();
+  /** The players whose vehicles the prompt offers a ride in, in order (the focus names one by its place in this list). */
+  private rideTargets: string[] = [];
   /** Sitting: on the ground (Z), on a bench or a swing (E: SEATS), facing `yaw`; null when standing. */
   private seat: { kind: 'floor' | 'bench' | 'swing'; i: number; yaw: number } | null = null;
   /** Going down the slide (you sit on it till the bottom). */
@@ -1687,6 +1711,7 @@ export class HouseEngine {
   /** How you're posed now (Pose). */
   private poseNow(): number {
     if (this.driving >= 0) return poseForVehicle(this.driving);
+    if (this.riding) return RIDING;
     if (this.seat?.kind === 'swing') return Pose.swing;
     if (this.seat?.kind === 'bench') return Pose.seat;
     if (this.seat?.kind === 'floor' || this.sliding) return Pose.floor;
@@ -1700,6 +1725,7 @@ export class HouseEngine {
     this.posed = p;
     if (!this.player) return;
     if (this.driving >= 0) applyPose(this.player, 'sit', DIMS[this.cars[this.driving].spec.kind].sit);
+    else if (this.riding) applyPose(this.player, 'sit', DIMS[this.riding.kind].sit);
     else if (p === Pose.seat) applyPose(this.player, 'sit', SEATS[this.seat!.i].seat);
     else if (p === Pose.swing) applyPose(this.player, 'sit', SWING_SEAT);
     else if (p === Pose.floor) applyPose(this.player, 'floor');
@@ -1712,6 +1738,7 @@ export class HouseEngine {
     if (p === Pose.stand) return this.char.eye;
     const hip = this.player?.hip ?? this.char.eye * 0.55;
     if (this.driving >= 0) { const d = DIMS[this.cars[this.driving].spec.kind]; return this.char.eye - hip + d.sit + d.seat[1]; }
+    if (this.riding) return this.char.eye - hip + DIMS[this.riding.kind].sit + RIDE_SEATS[this.riding.kind][this.riding.s][1];
     const seat = p === Pose.floor ? 0.1 : p === Pose.seat ? SEATS[this.seat!.i].seat : SWING_SEAT;
     return this.char.eye - hip + seat;
   }
@@ -1721,7 +1748,7 @@ export class HouseEngine {
 
   /** Sit down where you are (Z, or 🪑 on a phone), or get up again. */
   toggleSit() {
-    if (this.state !== 'playing') return;
+    if (this.state !== 'playing' || this.riding) return;
     if (this.seat) { this.standUp(); return; }
     if (this.air || this.sliding || this.char.crawl) return;
     this.seat = { kind: 'floor', i: -1, yaw: this.yaw };
@@ -1897,9 +1924,13 @@ export class HouseEngine {
   /** Where you are, for the shared world: [x, feet height, z, facing]. */
   netPos(): number[] {
     if (this.driving >= 0) { const c = this.cars[this.driving]; return [c.x, c.y, c.z, c.yaw, poseForVehicle(this.driving)]; }
+    if (this.riding) return [...this.riding.at];   // the world keeps a passenger where the vehicle is
     const p = this.poseNow();
     return [this.pos[0], this.floorY, this.pos[1], this.seat ? this.seat.yaw : this.yaw, ...(p ? [p] : [])];
   }
+
+  /** A passenger has nothing to tell the shared world about where they are: the world keeps them with the vehicle. */
+  netQuiet(): boolean { return !!this.riding; }
 
   /** A chat box or panel is open (keys go to it, and freeing the mouse doesn't pause the game). */
   setUiOpen(on: boolean) {
@@ -1908,7 +1939,7 @@ export class HouseEngine {
   }
 
   /** Someone else joined (or was already there): their figure, with their name over their head. */
-  remoteAdd(id: string, look: Look, name: string, sub: string | undefined, p: number[], crawl = false) {
+  remoteAdd(id: string, look: Look, name: string, sub: string | undefined, p: number[], crawl = false, ride?: [string, number]) {
     this.remoteRemove(id);
     const rig = buildFigure(look, crawl ? 'crawl' : 'stand');
     bakeMoving(rig);
@@ -1919,21 +1950,26 @@ export class HouseEngine {
     tag.position.set(0, (crawl ? 0.55 : look.height) + 0.32, 0);
     rig.root.add(tag);
     this.scene.add(rig.root);
-    this.remotes.set(id, { rig, tag, target: [...p], crawl, pose: Pose.stand, swingT: Math.random() * 3, phase: 0, speed: 0, height: crawl ? 0.55 : look.height, bubbleUntil: 0 });
+    this.remotes.set(id, { rig, tag, target: [...p], crawl, pose: Pose.stand, swingT: Math.random() * 3, phase: 0, speed: 0, vx: 0, vz: 0, height: crawl ? 0.55 : look.height, bubbleUntil: 0, name, ride: ride ? { d: ride[0], s: ride[1] } : undefined, lastDrive: vehicleForPose(p[4] ?? 0) >= 0 ? [p[0], p[1], p[2], p[3]] : undefined });
     this.kick();
   }
 
   remoteMove(id: string, p: number[]) {
     const r = this.remotes.get(id);
-    if (r) r.target = p;
+    if (!r) return;
+    r.target = p;
+    if (vehicleForPose(p[4] ?? 0) >= 0) r.lastDrive = [p[0], p[1], p[2], p[3]];
   }
 
   remoteRemove(id: string) {
     const r = this.remotes.get(id);
     if (!r) return;
     if (r.swing !== undefined && this.swingRigs[r.swing]?.rider === id) this.swingRigs[r.swing].rider = null;
+    // driving when they went: the vehicle stays where they left it
+    const v = vehicleForPose(r.pose);
+    if (v >= 0) this.carFree(v, r.lastDrive);
     this.remoteCar(r, -1);
-    this.scene.remove(r.rig.root);
+    r.rig.root.removeFromParent();
     r.rig.root.traverse((o) => {
       const m = o as THREE.Mesh;
       if ((o as THREE.Sprite).isSprite) { const mat = (o as THREE.Sprite).material; mat.map?.dispose(); mat.dispose(); }
@@ -1960,12 +1996,29 @@ export class HouseEngine {
     const k = 1 - Math.exp(-dt * 9);
     for (const [id, r] of this.remotes) {
       const root = r.rig.root;
+      // a passenger is part of the vehicle they're in: no walking, no easing
+      if (r.ride) {
+        this.stepRider(r);
+        if (r.bubble && now > r.bubbleUntil) { root.remove(r.bubble); r.bubble.material.map?.dispose(); r.bubble.material.dispose(); r.bubble = undefined; }
+        continue;
+      }
+      if (r.host) this.detachRider(r);
       const [tx, ty, tz, tr] = r.target;
       // how they're posed: sitting on a seat or a swing, on the ground, or standing
       const pose = r.target[4] ?? Pose.stand;
       if (pose !== r.pose) {
+        const was = vehicleForPose(r.pose), now2 = vehicleForPose(pose);
         r.pose = pose;
-        this.remoteCar(r, vehicleForPose(pose));
+        this.remoteCar(r, now2);
+        // one vehicle, one copy: while they drive it yours stays out of the way, and where they get out is where it stays
+        if (was >= 0 && was !== now2) this.carFree(was, r.lastDrive);
+        if (now2 >= 0) this.carBusy(now2);
+        // getting into or out of a vehicle is a jump, not a glide: gliding would drag a bus-sized body through whoever is standing between
+        if (was !== now2 && (was >= 0 || now2 >= 0)) {
+          root.position.set(tx, ty, tz);
+          root.rotation.y = tr;
+          r.vx = 0; r.vz = 0; r.speed = 0;
+        }
         if (r.car) { r.pose = pose; }
         else applyPose(r.rig, pose === Pose.floor ? 'floor' : pose === Pose.seat || pose === Pose.swing ? 'sit' : r.crawl ? 'crawl' : 'stand', pose === Pose.seat ? 0.46 : SWING_SEAT);
         if (r.swing !== undefined && this.swingRigs[r.swing]?.rider === id) this.swingRigs[r.swing].rider = null;
@@ -1993,6 +2046,9 @@ export class HouseEngine {
       const turn = Math.atan2(Math.sin(tr - root.rotation.y), Math.cos(tr - root.rotation.y));
       root.rotation.y += turn * k;
       const moved = far > 12 ? 0 : Math.hypot(dx * k, dz * k);
+      const ease = Math.min(1, dt * 6);
+      r.vx += ((far > 12 ? 0 : (dx * k) / Math.max(dt, 1e-3)) - r.vx) * ease;
+      r.vz += ((far > 12 ? 0 : (dz * k) / Math.max(dt, 1e-3)) - r.vz) * ease;
       r.speed += (moved / Math.max(dt, 1e-3) - r.speed) * Math.min(1, dt * 8);
       r.phase += moved * 3.4;
       if (!r.car) animate(r.rig, r.phase, Math.min(1, r.speed / 2.4));
@@ -2001,7 +2057,7 @@ export class HouseEngine {
     // the nearest 16 within 90 m are drawn (figures aren't cheap on a phone)
     if ((this.remoteSort -= dt) <= 0) {
       this.remoteSort = 0.5;
-      const list = [...this.remotes.values()].map((r) => ({ r, d: Math.hypot(r.rig.root.position.x - this.pos[0], r.rig.root.position.z - this.pos[1]) })).sort((a, b) => a.d - b.d);
+      const list = [...this.remotes.values()].filter((r) => !r.ride).map((r) => ({ r, d: Math.hypot(r.rig.root.position.x - this.pos[0], r.rig.root.position.z - this.pos[1]) })).sort((a, b) => a.d - b.d);
       list.forEach(({ r, d }, i) => { r.rig.root.visible = i < 16 && d < 90; });
     }
   }
@@ -2390,7 +2446,9 @@ export class HouseEngine {
     const others: OBB[] = this.doorPanels();
     for (const n of this.npcs) if (n.obb && n.rig.root.visible) others.push(n.obb);
     others.push(...this.chores.obstacles());
-    this.cars.forEach((o, j) => { if (j !== i) others.push(outline(o.x, o.z, o.yaw, DIMS[o.spec.kind])); });
+    this.cars.forEach((o, j) => { if (j !== i && !o.hidden) others.push(outline(o.x, o.z, o.yaw, DIMS[o.spec.kind])); });
+    // other players (on foot or driving) stop you, a little early when they're coming at speed; you can always back out of one you're already in
+    if (this.remotes.size && runsInto(bumpers(c.x, c.z, c.yaw, d), bumpers(x, z, yaw, d), d.halfW * 0.9, this.remoteBodies(true))) return true;
     for (const [px, pz] of bumpers(x, z, yaw, d)) {
       // across the edge of the hand-built map only by the way out at the west end; the walls on the edge hold everywhere else
       if (beyondEdge(px, pz) !== beyondEdge(c.x, c.z) && !(px < WORLD_EDGE.x0 + 8 && px > WORLD_EDGE.x0 - 8 && pz > WEST_EXIT.z0 + 0.5 && pz < WEST_EXIT.z1 - 0.5)) return true;
@@ -2442,6 +2500,7 @@ export class HouseEngine {
     this.pitch = -0.12;
     this.applyMyPose();
     this.sfx.door(true);
+    this.net?.nudge();     // so the world can settle it at once if someone else got in first
   }
 
   /** Out on the driver's side, or the other side, the front or the back: wherever there's room. */
@@ -2463,6 +2522,7 @@ export class HouseEngine {
       this.applyMyPose();
       if (!this.thirdBeforeDrive && this.third) this.toggleView();
       this.sfx.door(false);
+      this.net?.nudge();
       return true;
     }
     this.driving = i;
@@ -2472,6 +2532,7 @@ export class HouseEngine {
 
   /** Out of any vehicle at once (a reset or a change of mode). */
   private leaveCar() {
+    if (this.riding) this.endRide(true);
     if (this.driving < 0) return;
     this.driving = -1;
     this.applyMyPose();
@@ -2485,14 +2546,186 @@ export class HouseEngine {
       if (r.car.dispose) r.car.dispose();     // the bus has paint textures of its own to give back
       else r.car.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
       r.car = undefined;
+      r.carKind = undefined;
     }
     if (vi < 0) return;
     const spec = VEHICLES[vi], d = DIMS[spec.kind];
     r.car = vehicleModel(spec);
+    r.carKind = spec.kind;
     r.car.group.rotation.set(0, 0, 0);     // the root already faces their way
     r.rig.root.add(r.car.group);
     applyPose(r.rig, 'sit', d.sit);
     r.rig.body.position.set(d.seat[0], d.seat[1] + d.sit, d.seat[2]);
+  }
+
+  // ── one vehicle, one copy; other players as solid things; riding along ─────
+  /** Another player is driving vehicle `v`: yours is theirs now, so it's put away (it comes back where they leave it). */
+  private carBusy(v: number) {
+    const c = this.cars[v];
+    if (!c) return;
+    c.hidden = true;
+    c.model.group.visible = false;
+  }
+
+  /** Vehicle `v` is free again, where its driver left it (x, y, z, facing), if we know. */
+  private carFree(v: number, at?: [number, number, number, number]) {
+    const c = this.cars[v];
+    if (!c) return;
+    c.hidden = false;
+    c.model.group.visible = true;
+    if (at && this.driving !== v) {
+      this.sharedParked.set(v, at);
+      c.x = at[0]; c.y = at[1]; c.z = at[2]; c.yaw = at[3]; c.speed = 0; c.steer = 0;
+      this.placeCar(c, 0);
+    }
+  }
+
+  /** Where the world says the vehicles were left (on joining): put them there. */
+  vehiclesParked(list: number[][]) {
+    for (const [v, x, y, z, yaw] of list) {
+      if (!this.cars[v] || this.driving === v || ![x, y, z, yaw].every(Number.isFinite)) continue;
+      this.sharedParked.set(v, [x, y, z, yaw]);
+      if (!this.cars[v].hidden) this.carFree(v, [x, y, z, yaw]);
+    }
+  }
+
+  /** The world says someone else got there first: you're out of vehicle `v`. */
+  vehicleBusy(v: number) {
+    if (this.driving !== v) return;
+    this.cars[v].speed = 0;
+    if (!this.exitCar()) this.leaveCar();
+    this.cb.onHint?.('🚗 Someone else is already driving that one.');
+  }
+
+  /** Other players, as things that are in the way: the ones walking about or sitting, and the vehicles being driven (with their passengers inside). */
+  private remoteBodies(ahead = false): OBB[] {
+    const out: OBB[] = [];
+    for (const r of this.remotes.values()) {
+      if (r.ride || !r.rig.root.visible) continue;
+      const root = r.rig.root;
+      if (r.car && r.carKind) out.push(vehicleBody(r.carKind, root.position.x, root.position.z, root.rotation.y, r.vx, r.vz, ahead));
+      else if (r.pose === Pose.stand || r.pose === Pose.seat) out.push(walkerBody(root.position.x, root.position.z, r.vx, r.vz, ahead));
+    }
+    return out;
+  }
+
+  /** A passenger in someone's vehicle: their figure fixed to it, in their seat (whether it's another player's or yours). */
+  private stepRider(r: Remote) {
+    const ride = r.ride!;
+    let parent: THREE.Object3D | null = null, kind: VehicleKind | null = null;
+    if (ride.d === this.net?.me()) {
+      if (this.driving >= 0) { const c = this.cars[this.driving]; parent = c.model.group; kind = c.spec.kind; }
+    } else {
+      const h = this.remotes.get(ride.d);
+      if (h?.car && h.carKind) { parent = h.rig.root; kind = h.carKind; }
+    }
+    const root = r.rig.root;
+    if (!parent || !kind) { root.visible = false; return; }   // their vehicle isn't here (yet)
+    root.visible = true;
+    if (root.parent === parent) return;
+    if (r.swing !== undefined && this.swingRigs[r.swing]?.rider) this.swingRigs[r.swing].rider = null;
+    r.swing = undefined;
+    parent.add(root);
+    root.position.set(0, 0, 0);
+    root.rotation.set(0, 0, 0);
+    const seat = RIDE_SEATS[kind][ride.s] ?? RIDE_SEATS[kind][0], d = DIMS[kind];
+    applyPose(r.rig, 'sit', d.sit);
+    r.rig.body.position.set(seat[0], seat[1] + d.sit, seat[2]);
+    r.host = parent;
+    r.pose = -1;
+  }
+
+  /** A passenger got out: back in the world, where the vehicle is, standing. */
+  private detachRider(r: Remote) {
+    const root = r.rig.root, parent = r.host;
+    r.host = undefined;
+    r.pose = -1;     // their pose is worked out again from their next move
+    if (!parent) return;
+    const at = new THREE.Vector3(), q = new THREE.Quaternion();
+    parent.getWorldPosition(at);
+    parent.getWorldQuaternion(q);
+    const yaw = new THREE.Euler().setFromQuaternion(q, 'YXZ').y;
+    this.scene.add(root);
+    root.position.copy(at);
+    root.rotation.set(0, yaw, 0);
+    r.target = [at.x, at.y, at.z, yaw];
+    applyPose(r.rig, r.crawl ? 'crawl' : 'stand');
+  }
+
+  /** The world says who is riding where: a passenger gets in (d, s) or out (neither). Not you: see rideConfirmed. */
+  remoteRide(id: string, d?: string, s?: number) {
+    const r = this.remotes.get(id);
+    if (r) r.ride = d !== undefined && s !== undefined ? { d, s } : undefined;
+  }
+
+  /** The world says you're in seat `s` of player `d`'s vehicle (or, with neither, that you're out: you got out, or the driver did). */
+  rideConfirmed(d?: string, s?: number) {
+    if (d === undefined || s === undefined) { if (this.riding) this.endRide(false); return; }
+    const host = this.remotes.get(d);
+    if (!host?.car || !host.carKind) { this.net?.alight(); return; }   // it has gone since: out again
+    if (this.riding || this.driving >= 0) return;
+    if (this.seat) this.standUp();
+    this.endTalk();
+    const root = host.rig.root;
+    this.riding = { d, s, kind: host.carKind, at: [root.position.x, root.position.y, root.position.z, root.rotation.y], name: host.name };
+    this.air = false; this.vy = 0; this.vel = [0, 0];
+    this.thirdBeforeDrive = this.third;
+    if (!this.third) this.toggleView();
+    this.yaw = root.rotation.y;
+    this.pitch = -0.1;
+    this.applyMyPose();
+    this.sfx.door(true);
+  }
+
+  /** Ask for a seat in the vehicle another player is driving. */
+  private boardRemote(id: string) {
+    const r = this.remotes.get(id);
+    if (!r?.car || !r.carKind || !this.net) return;
+    const taken = new Set<number>();
+    for (const o of this.remotes.values()) if (o.ride?.d === id) taken.add(o.ride.s);
+    const root = r.rig.root;
+    const s = pickSeat(r.carKind, taken, { x: root.position.x, z: root.position.z, yaw: root.rotation.y }, this.pos);
+    if (s < 0) { this.cb.onHint?.(`🚗 ${r.name}'s ${VEHICLES[vehicleForPose(r.pose)]?.name ?? 'vehicle'} is full.`); return; }
+    this.net.ride(id, s);
+  }
+
+  /** Get out of the vehicle you're riding in, beside your seat if there's room (the world is told too). */
+  alight() { if (this.riding) this.endRide(true); }
+
+  private endRide(tell: boolean) {
+    const rd = this.riding;
+    if (!rd) return;
+    this.riding = null;
+    if (tell) this.net?.alight();
+    const [x, y, z, yaw] = rd.at;
+    const r = this.char.radius;
+    const spot = alightSpot(rd.kind, rd.s, { x, z, yaw }, (sx, sz) => {
+      const fy = floorAt(sx, sz, y);
+      return Math.abs(fy - y) <= 0.6 && !blocked([sx, sz], r, this.solid, this.obstacles(), fy) && !this.suvaPush(sx, sz, r);
+    });
+    const [px, pz] = spot ?? [x, z];
+    this.pos = [px, pz];
+    this.floorY = spot ? floorAt(px, pz, y) : y;
+    this.vel = [0, 0];
+    this.applyMyPose();
+    if (!this.thirdBeforeDrive && this.third) this.toggleView();
+    this.sfx.door(false);
+    this.net?.nudge();
+  }
+
+  /** Every frame as a passenger: you're wherever the vehicle is (as it's drawn), in your seat. */
+  private stepRide() {
+    const rd = this.riding!;
+    const host = this.remotes.get(rd.d);
+    if (!host?.car) { this.endRide(true); return; }
+    const root = host.rig.root;
+    rd.at = [root.position.x, root.position.y, root.position.z, root.rotation.y];
+    this.pos = inVehicle(rd.at[0], rd.at[2], rd.at[3], RIDE_SEATS[rd.kind][rd.s]);
+    this.floorY = rd.at[1];
+    this.vel = [0, 0];
+    this.air = false;
+    this.vy = 0;
+    this.started = true;
   }
 
   toggleView(): boolean {
@@ -2515,7 +2748,8 @@ export class HouseEngine {
     const list = this.doorPanels();
     for (const n of this.npcs) if (n.obb && n.rig.root.visible) list.push(n.obb);
     list.push(...this.chores.obstacles());
-    this.cars.forEach((c, i) => { if (i !== this.driving) list.push(outline(c.x, c.z, c.yaw, DIMS[c.spec.kind])); });
+    this.cars.forEach((c, i) => { if (i !== this.driving && !c.hidden) list.push(outline(c.x, c.z, c.yaw, DIMS[c.spec.kind])); });
+    if (this.remotes.size) list.push(...this.remoteBodies());
     // builds in the Build Zone, only when you're near it
     const [x, z] = this.pos;
     if (this.mode === 'explore' && x > ZONE.x0 - 3 && x < ZONE.x1 + 3 && z > ZONE.z0 - 3 && z < ZONE.z1 + 3) for (const b of this.plotBuilds) if (b) list.push(...b.obbs);
@@ -2551,6 +2785,7 @@ export class HouseEngine {
     this.endTalk();
     this.leaveCar();
     this.parkCars();
+    for (const [v, at] of this.sharedParked) if (!this.cars[v]?.hidden) this.carFree(v, at);
     this.resetGames();
     this.chores.reset(!!this.char.crawl);
     this.lookedOut = false;
@@ -2653,7 +2888,7 @@ export class HouseEngine {
 
   /** Jump (Space, or the jump button). Not in the air already, and not the baby (she crawls). Exploring, you jump higher: over fences and walls. */
   jump() {
-    if (this.state !== 'playing' || this.driving >= 0) return;
+    if (this.state !== 'playing' || this.driving >= 0 || this.riding) return;
     if (this.seat) { this.standUp(); return; }
     if (this.air || this.char.crawl) return;
     this.air = true;
@@ -2683,10 +2918,12 @@ export class HouseEngine {
   interact() {
     if (this.state !== 'playing' || !this.focus) return;
     const f = this.focus;
+    if (this.riding) { this.alight(); return; }
     if (f.kind === 'vehicle') {
       if (this.driving >= 0) this.exitCar(); else this.enterCar(f.index);
       return;
     }
+    if (f.kind === 'ride') { const id = this.rideTargets[f.index]; if (id) this.boardRemote(id); return; }
     if (f.kind === 'kiosk') { this.cb.onKiosk?.(); this.sfx.pickup(); return; }
     if (f.kind === 'plot') { this.cb.onBuildPlot?.(f.index); this.sfx.pickup(); return; }
     if (f.kind === 'buildhere') {
@@ -3003,6 +3240,7 @@ export class HouseEngine {
       const side = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + this.touchMove[0];
       const run = this.running || k.has('ShiftLeft') || k.has('ShiftRight');
       if (this.driving >= 0) this.stepDrive(dt, fwd, side);
+      else if (this.riding) this.stepRide();
       else {
       const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
       fx = -sin * fwd + cos * side;
@@ -3037,6 +3275,10 @@ export class HouseEngine {
           if (!push) break;
           this.pos = [this.pos[0] + push[0], this.pos[1] + push[1]];
         }
+      } else if (this.remotes.size) {
+        // standing still, someone (or something being driven) can still walk into you: out of the way, gently
+        const into = resolve(this.pos, r, { rects: [], circles: [] }, this.remoteBodies(), 2, this.floorY);
+        if (into[0] !== this.pos[0] || into[1] !== this.pos[1]) this.pos = into;
       }
       const sp = Math.hypot(this.vel[0], this.vel[1]);
       this.bob += sp * dt * 2.4;
@@ -3050,7 +3292,7 @@ export class HouseEngine {
       }
 
       this.checkPickups();
-      if (this.mode === 'explore' && this.driving < 0) this.stepGames(dt);
+      if (this.mode === 'explore' && this.driving < 0 && !this.riding) this.stepGames(dt);
       if (this.mode === 'explore') this.stepSunset();
       this.chores.update(dt, this.pos);
       if (room?.id === 'treehouse' && !this.lookedOut) {
@@ -3074,7 +3316,7 @@ export class HouseEngine {
     // the floor under you (or what you're standing on): ease toward it so stairs and slopes feel smooth;
     // in the air, gravity until you land; walk off the edge of something and you drop
     // (on a swing, the swing holds you up)
-    if (this.driving < 0) {
+    if (this.driving < 0 && !this.riding) {
     const ground = floorAt(this.pos[0], this.pos[1], this.floorY);
     const lifted = this.air || this.floorY > ground + LIFTED;
     const floor = lifted ? Math.max(ground, supportAt(this.pos, r, this.solid, this.floorY)) : ground;
@@ -3193,6 +3435,12 @@ export class HouseEngine {
       this.setPrompt(`${c.spec.kind === 'bus' ? '🚌' : '🚗'} ${Math.round(Math.abs(c.speed) * 3.6)} km/h${slow ? ` · ${key} to get out` : ''}`);
       return;
     }
+    if (this.riding) {
+      // a passenger: the only thing to do is get out
+      this.focus = { kind: 'ride', index: -1 };
+      this.setPrompt(`${this.riding.kind === 'bus' ? '🚌' : '🚗'} Riding with ${this.riding.name} · ${key} to get out`);
+      return;
+    }
     if (this.seat) {
       // sitting: the only thing to do is get up (or swing)
       this.focus = this.seat.kind === 'floor' ? null : { kind: 'seat', index: this.seat.i };
@@ -3245,7 +3493,15 @@ export class HouseEngine {
       PROMO_SPOTS.forEach((p, i) => { if (here === p.room) consider('promo', i, p.x, p.z, PROMO_REACH, 0.5); });
     }
     // the brick cars and the pickup (not for a crawling baby, and not in the Golden Chip hunt)
-    if (this.mode === 'explore' && !this.char.crawl) this.cars.forEach((c, i) => consider('vehicle', i, c.x, c.z, DIMS[c.spec.kind].halfL + 1.3, 0.4));
+    if (this.mode === 'explore' && !this.char.crawl) this.cars.forEach((c, i) => { if (!c.hidden) consider('vehicle', i, c.x, c.z, DIMS[c.spec.kind].halfL + 1.3, 0.4); });
+    // a vehicle another player is driving: ride along
+    this.rideTargets = [];
+    if (this.mode === 'explore' && !this.char.crawl && this.net) {
+      for (const [id, r] of this.remotes) {
+        if (!r.car || !r.carKind || r.ride || !r.rig.root.visible) continue;
+        consider('ride', this.rideTargets.push(id) - 1, r.rig.root.position.x, r.rig.root.position.z, DIMS[r.carKind].halfL + 1.3, 0.4);
+      }
+    }
     if (this.mode === 'explore') consider('kiosk', 0, KIOSK.x, KIOSK.z, 2.4, 0.4);
     if (this.mode === 'explore' && this.driving < 0) PLOTS.forEach((p, i) => consider('plot', i, p.sign.x, p.sign.z, 2.4, 0.4));
     // standing on a plot with a build (inside a house…): add something right here
@@ -3262,6 +3518,15 @@ export class HouseEngine {
     if (b?.kind === 'npc') text = this.talkingTo === b.index ? `${key} · Say goodbye` : `${key} · Talk to ${firstName(this.npcs[b.index].char)}`;
     if (b?.kind === 'cat') text = `${key} · Pet the cat`;
     if (b?.kind === 'vehicle') text = `${key} · Drive the ${this.cars[b.index].spec.name}`;
+    if (b?.kind === 'ride') {
+      const id = this.rideTargets[b.index], r = id ? this.remotes.get(id) : undefined;
+      if (r?.carKind) {
+        let used = 0;
+        for (const o of this.remotes.values()) if (o.ride?.d === id) used++;
+        const free = RIDE_SEATS[r.carKind].length - used;
+        text = `${key} · ${free > 0 ? 'Ride along in' : 'No free seat in'} ${r.name}'s ${VEHICLES[vehicleForPose(r.pose)]?.name ?? 'vehicle'}`;
+      }
+    }
     if (b?.kind === 'riddle') text = `${key} · Read the riddle`;
     if (b?.kind === 'kiosk') text = `${key} · USP Room Finder (3D campus map)`;
     if (b?.kind === 'plot') text = `${key} · Build on plot ${b.index + 1}`;
@@ -3400,6 +3665,8 @@ export class HouseEngine {
     const dt = this.last ? Math.min(0.05, (now - this.last) / 1000) : 1 / 60;
     this.last = now;
     const t0 = performance.now();
+    // other players first: a passenger is wherever the vehicle they ride is drawn this frame, and what you bump into is where it's drawn
+    if (this.remotes.size) this.stepRemotes(dt, now);
     this.step(dt);
     this.stepSuva(dt, now);
     const t1 = performance.now();
@@ -3421,6 +3688,11 @@ export class HouseEngine {
       c.model.group.updateMatrixWorld(true);
       this.player.root.position.set(...DIMS[c.spec.kind].seat).applyMatrix4(c.model.group.matrixWorld);
       this.player.root.rotation.y = c.yaw;
+    } else if (this.player && this.riding) {
+      // in your seat in someone else's vehicle
+      const rd = this.riding, seat = RIDE_SEATS[rd.kind][rd.s];
+      this.player.root.position.set(this.pos[0], this.floorY + seat[1], this.pos[1]);
+      this.player.root.rotation.y = rd.at[3];
     } else if (this.player) {
       this.player.root.position.set(this.pos[0], this.floorY, this.pos[1]);
       this.player.root.rotation.y = this.seat ? this.seat.yaw : this.yaw;
@@ -3443,7 +3715,6 @@ export class HouseEngine {
       n.rig.head.userData.turn = next;
       n.rig.head.quaternion.copy(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), next)).multiply(n.baseQuat);
     }
-    if (this.remotes.size) this.stepRemotes(dt, now);
 
     if (this.state === 'playing' || this.state === 'intro') {
       this.revealClock -= dt;
@@ -3488,7 +3759,7 @@ export class HouseEngine {
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     const fx = -Math.sin(this.yaw) * cp, fy = sp, fz = -Math.cos(this.yaw) * cp;
     const tx = this.pos[0], ty = headY + 0.1, tz = this.pos[1];
-    const full = this.driving >= 0 ? DIMS[this.cars[this.driving].spec.kind].cam : this.char.thirdDist;
+    const full = this.driving >= 0 ? DIMS[this.cars[this.driving].spec.kind].cam : this.riding ? DIMS[this.riding.kind].cam : this.char.thirdDist;
     const panels = this.doorPanels();
     let best = 0.25;
     for (let d = 0.25; d <= full + 1e-6; d += 0.08) {
@@ -3554,7 +3825,7 @@ export class HouseEngine {
       finish: (stepId: string) => this.chores.debugFinish(stepId),
       chores: () => this.chores.snapshot(),
       neighbours: (list: VisitorCharacter[]) => this.setNeighbours(list),
-      remotes: () => [...this.remotes.entries()].map(([id, r]) => ({ id, pos: [r.rig.root.position.x, r.rig.root.position.y, r.rig.root.position.z], visible: r.rig.root.visible, bubble: !!r.bubble, pose: r.pose, swing: r.swing, target: r.target, car: !!r.car })),
+      remotes: () => [...this.remotes.entries()].map(([id, r]) => ({ id, pos: [r.rig.root.position.x, r.rig.root.position.y, r.rig.root.position.z], visible: r.rig.root.visible, bubble: !!r.bubble, pose: r.pose, swing: r.swing, target: r.target, car: !!r.car, ride: r.ride, attached: !!r.host })),
       /** A pretend friend in the shared world (tests): one of the family, at p ([x, y, z, facing, pose?]). */
       friend: (id: string, who: string, p: number[]) => { const c = characterById(who); if (this.remotes.has(id)) this.remoteMove(id, p); else this.remoteAdd(id, c.look, c.name.split(' ')[0], 'friend', p, !!c.crawl); },
       /** Your position as friends get it: [x, y, z, facing, pose?]. */
@@ -3568,7 +3839,10 @@ export class HouseEngine {
       sunsetRun: () => ({ ...this.run }),
       plots: () => this.plotBuilds.map((b) => (b ? { id: b.build.id, name: b.build.name, mine: b.mine, bricks: b.build.bricks.length } : null)),
       games: () => ({ hop: { ...this.hop }, riddles: [...this.riddleDone], spinner: spinnerAngle(this.time) }),
-      cars: () => ({ driving: this.driving, list: this.cars.map((c) => ({ id: c.spec.id, x: c.x, z: c.z, y: c.y, yaw: c.yaw, speed: c.speed })) }),
+      riding: () => (this.riding ? { ...this.riding } : null),
+      board: (id: string) => this.boardRemote(id),
+      bodies: () => this.remoteBodies().length,
+      cars: () => ({ driving: this.driving, hidden: this.cars.map((c) => !!c.hidden), list: this.cars.map((c) => ({ id: c.spec.id, x: c.x, z: c.z, y: c.y, yaw: c.yaw, speed: c.speed })) }),
       mode: () => this.mode,
       /** Drive in from the separate Drive Suva screen by a gate (what HouseGame does when it hands over). */
       arrive: (id: string, side: Side, speed: number) => this.arrive(id, side, speed),

@@ -23,6 +23,22 @@ It runs on Cloudflare's free Workers plan.
 - Explore mode only: the hunt (and its prize) stays a game you play on your own.
 - Up to 40 players at once; anyone after that explores on their own and the
   game tries again a minute later. Positions go out about 6 times a second.
+- **Vehicles are shared.** Each of the four vehicles (blue car, red car, pickup,
+  Nasese bus) has **one driver at a time**: if two players get in at once, the
+  first move the server hears wins and the other is told ("Someone else is already
+  driving that one", `busy`) and put out. Other players can **ride along**: a
+  passenger asks for a seat (`ride`: the driver's id and a seat number), the server
+  checks the seat exists (blue car 1 passenger seat, red car 1, pickup 3, bus 11),
+  isn't taken, and the player is within 9 m of the vehicle and not driving
+  themselves, then tells everyone. A passenger's position is the vehicle's, so
+  their moves are ignored while they ride. When the driver gets out, goes away or
+  is disconnected the passengers are put out (a `ride` message with no driver).
+  Where a vehicle was left is kept in memory (`parked`, sent in the welcome) so a
+  late joiner sees it where it is; it is **not saved**: when the Durable Object
+  sleeps, the vehicles go back to their starting places. The messages are listed at
+  the top of `src/world.ts`; the rules are tested in `tests/house/rides.test.ts`.
+  The collisions (people and driven vehicles are solid to each other) are done by
+  each player's own game from where it draws the others, not by this server.
 - Names: a character LvTS has approved shows its own name (checked with its
   secret key). Everyone else is "Visitor 12", and someone playing as a family
   member shows "as Josese" under it, so nobody can pass themselves off as LvTS

@@ -44,6 +44,11 @@ Last updated: 7 December 2026.
   chosen placement, not a survey). The shared-world server clamp is widened (`WORLD_REACH`), so
   `workers/neighbourhood` must be redeployed. Still on the separate Drive Suva screen: the car wash, the bus
   bay, map search and places to stay; moving them into the one world and retiring that screen is next.
+- **Noqublox shared world: collisions and riding together** (on the same branch, not merged yet): visitors
+  collide with each other and with the vehicles others drive, one driver per vehicle, and others can ride
+  along as passengers (blue car 1, red car 1, pickup 3, bus 11). Needs `workers/neighbourhood`
+  redeployed. Not done: seeing passengers through the bus's windows, saving where vehicles were left
+  (they are only in the server's memory), and a test on a phone / the live server.
 - **Old addresses still work:** `/little-chef/` opens its tab on Kids; the
   removed `/whiteboard/` and `/seo-tools/` open Free Tools (`aliasOf` in
   `src/data/routes.ts`).

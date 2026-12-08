@@ -274,7 +274,22 @@ on them. Baby Aisha babbles, coos and reaches for cuddles instead of talking.
   server side, the chat filter and the free-plan limits are in
   `workers/neighbourhood/` and its README. Other players' figures are baked into
   one mesh per moving part (`bakeMoving` in `figures.ts`: about 10 draw calls a
-  person), and only the nearest 16 within 90 m are drawn. Your moves carry how
+  person), and only the nearest 16 within 90 m are drawn. **People and vehicles are
+  solid to each other.** Another player is a small box and a vehicle someone else is
+  driving is its own outline (`crowd.ts`, `collision.ts`): you can't walk through
+  either, and a car or bus you drive is stopped by a person standing in the road. What
+  you see of another player is a little behind where they really are (moves go out five
+  times a second, then across the internet), so their box is stretched ahead of them
+  by the distance they cover in 0.4 s (at most 6 m); a move is only blocked if it goes
+  *deeper into* a body, so you are never trapped inside one. On a slow connection a
+  person can still briefly overlap a car before the game catches up. **Riding
+  together:** walk up to a vehicle someone else is driving and press **E** (the prompt
+  says "Ride along in …'s …") to take the nearest free seat (blue car 1 passenger seat,
+  red car 1, pickup 3, bus 11, `RIDE_SEATS` in `rides.ts`); you go where it goes, and
+  E gets you out beside it. If the driver gets out or leaves, everyone riding is put out
+  too. Only one player can drive a vehicle: the one who gets in first. The bus has dark,
+  solid windows, so from outside you can't see who is inside (the open cars show
+  their passengers). Reset (R) puts the vehicles back for you only. Your moves carry how
   you're posed when you aren't standing (1 sitting on a seat, 2 on the ground or
   going down the slide, 3 on a swing, 4 to 7 driving the blue car, the red car, the
   pickup or the Nasese bus), so friends see you sit, swing and drive; the
@@ -547,6 +562,7 @@ there too, add the same three values as build variables in its settings.
 | `promos.ts` | LvTS's hidden reward cards in Digicel and Vodafone: the wording, the wallets, and the 8-digit codes from the secrets. |
 | `shopInsides.ts` | The row of shops across the road, opened up: each front's walls, windows and glass doors, and what's inside by kind. Also `lvtsPlaque()`, the small LvTS logo-and-number plaque. |
 | `uspCampus.ts` | The USP campus you can walk around: its blocks, paths, trees and sign. |
+| `crowd.ts`, `rides.ts` | Shared-world bodies and seats, as plain maths: other players and driven vehicles as boxes to bump into (stretched ahead for the lag), and where each passenger sits and gets out (`tests/house/crowd.test.ts`). |
 | `online.ts`, `SharedWorld.tsx` | The shared world on the game's side: the connection to the server, and the 🌐 pill, chat lines, chat box and report button. |
 | `portrait.tsx` | The little portraits on the picker, the HUD and the admin page. |
 | `../../../workers/neighbourhood/` | The Neighbourhood server (Cloudflare Worker); its own README has the setup steps. |

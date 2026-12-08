@@ -48,8 +48,8 @@ export const SPOTS: Spot[] = [
     blurb: 'The shopping complex at the Grantham Road and Burerua Street corner. OpenStreetMap does not have it by name yet, so this pin is placed by hand (checked against Google Maps).',
   },
   {
-    id: 'garden-city', name: 'Garden City', emoji: '🛍️', lat: -18.140612, lon: 178.449933,
-    blurb: 'The shopping centre at the Carpenter Street corner. The pin is the point OpenStreetMap calls "In front of Garden City".',
+    id: 'damodar-city', name: 'Damodar City', emoji: '🛍️', lat: -18.145691, lon: 178.447667,
+    blurb: 'The shopping centre in Raiwai. The pin is the middle of the car park that OpenStreetMap calls "Damodar Car Park", beside the building it calls "Damodar City".',
   },
 ];
 export const spotById = (id: string) => SPOTS.find((s) => s.id === id);
@@ -61,7 +61,7 @@ export const MEDIA: MediaItem[] = [
   { id: 'sardar-corner', kind: 'photo', file: 'sardar-corner.jpg', spot: 'sardar-complex', title: 'Sardar Complex and the car wash behind it', caption: 'Sardar Complex on the corner, with Monsta Autocare’s shed and tent just behind it.' },
   { id: 'main-road-junction', kind: 'photo', file: 'main-road-junction.jpg', spot: 'sardar-complex', title: 'The junction', caption: 'Looking up the main road at the junction beside Sardar Complex.' },
   { id: 'side-street-north', kind: 'photo', file: 'side-street-north.jpg', spot: 'monsta-autocare', title: 'The side street, towards the sea', caption: 'Looking up the side street from behind Sardar Complex, with the mangroves on the left and the sea beyond.' },
-  { id: 'shopping-centre', kind: 'photo', file: 'shopping-centre.jpg', spot: 'garden-city', title: 'The shopping centre car park', caption: 'A shopping centre car park with its Christmas tree, from the air. The stadium floodlights are behind it.' },
+  { id: 'shopping-centre', kind: 'photo', file: 'shopping-centre.jpg', spot: 'damodar-city', title: 'Damodar City car park', caption: 'The car park with its Christmas tree, from the air, with the sea and tall light poles behind it.' },
 ];
 
 export const mediaFor = (spot: string) => MEDIA.filter((m) => m.spot === spot);

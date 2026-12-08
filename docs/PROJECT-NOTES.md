@@ -107,6 +107,21 @@ Each page has its own Google title, description and link-preview image.
   graphics hardware. **Not moved yet:** the Monsta Autocare car wash, the bus bay and paint, map search,
   places to stay and photos are still only on the separate "Drive around Suva" screen, and the buses other
   than the Nasese bus aren't in the one world.
+- **Noqublox shared world: collisions, one driver per vehicle, passengers** (on the branch
+  `claude/vigilant-darwin-965hgx`, merged with "Suva inside Raiwai"): visitors can't walk through each
+  other or through the cars, pickup and bus another visitor is driving, and a driven vehicle is stopped by
+  a visitor standing in its way (`crowd.ts`, `collision.ts`, `engine.ts`). Only one visitor can drive a
+  vehicle (the server decides, `busy`); others can ride along (blue car 1 seat, red car 1, pickup 3, bus
+  11): E near a driven vehicle takes a seat, E gets out, and passengers are put out when the driver
+  leaves. **`workers/neighbourhood` must be redeployed** (new messages `ride`/`busy`, `parked` in the
+  welcome). (Not tried against an old server.) Tested by 21 new unit tests
+  (`tests/house/crowd.test.ts`, `rides.test.ts`) and in headless Chromium with 2 to 4 pages joined to a
+  local copy of the real server code (walkers both ways, a driven car stopped by a person and a person
+  stopped by it, boarding the car and the bus, riding along, being put out, a late joiner, two players
+  racing for one vehicle). **Not tested:** on a phone, with the live server or with real internet delay
+  (on a slow link a person can briefly overlap a car), the pickup's 3 seats in the browser, or many people
+  at once. Vehicles are only remembered in the server's memory. From outside the bus you can't see its
+  passengers (dark solid windows).
 - **Fixed and merged at the owner's request:** on the
   Cloudflare address (`lvts.lomavatatechfiji.workers.dev`) the Noqu Vuli, Little Chef and MediTrack
   games showed the LvTS home page instead of the game, for visitors who had been before. Cause:

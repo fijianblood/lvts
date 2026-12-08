@@ -192,14 +192,31 @@ test('osm/suva: the hand-picked spots are on land, near the streets they are sai
   };
   const at = (id: string) => { const s = spotById(id)!; return toXZ(data.index.origin, s.lat, s.lon); };
   for (const s of SPOTS) { const [x, z] = at(s.id); assert.ok(data.isLand(x, z), `${s.name} is on land`); assert.equal(data.nearestPlace(x, z)?.n, 'Raiwai', `${s.name} is in Raiwai`); }
-  // Garden City is OpenStreetMap's own point, on Carpenter Street; the other two are placed by hand and say so
-  assert.ok(await dist(...at('garden-city'), 'Carpenter Street') < 5);
-  assert.equal(spotById('garden-city')!.approx, undefined);
+  // Damodar City is the middle of OpenStreetMap's own "Damodar Car Park" area, not a guess; the other two are placed by hand and say so
+  assert.equal(spotById('damodar-city')!.approx, undefined);
+  assert.equal(spotById('garden-city'), undefined, 'the car park photo is Damodar City, and nothing here says where Garden City is');
   assert.equal(spotById('monsta-autocare')!.approx, true);
   assert.equal(spotById('sardar-complex')!.approx, true);
   // Sardar's street is Burerua Street (the owner's correction): both pins are within a short walk of it
   assert.ok(await dist(...at('monsta-autocare'), 'Burerua Street') < 40, 'the car wash is just off Burerua Street');
   assert.ok(await dist(...at('sardar-complex'), 'Burerua Street') < 60, 'Sardar Complex is by Burerua Street');
+});
+
+test('osm/suva: the Damodar City pin is the middle of OpenStreetMap\'s Damodar Car Park, beside its Damodar City building', async () => {
+  const data = await openReal();
+  const s = spotById('damodar-city')!;
+  const [x, z] = toXZ(data.index.origin, s.lat, s.lon);
+  const [i, j] = data.tileIJ(x, z);
+  const t = (await data.tile(i, j))!;
+  const park = t.areas.find((a) => a.n === 'Damodar Car Park')!;
+  const mall = t.buildings.find((b) => b.n === 'Damodar City')!;
+  assert.ok(park && mall, 'both are in the OpenStreetMap files');
+  const [cx, cz] = ringCentroid(park.p);
+  assert.ok(Math.hypot(x - cx, z - cz) < 2, 'the pin is the car park\'s centre (to the 6th decimal of the coordinates)');
+  assert.ok(pointInRing(x, z, park.p), 'on the car park');
+  assert.ok(!pointInRing(x, z, mall.p), 'not inside the building');
+  assert.ok(Math.hypot(x - ringCentroid(mall.p)[0], z - ringCentroid(mall.p)[1]) < 60, 'the building is right beside it');
+  assert.deepEqual(mediaFor('damodar-city').map((m) => m.id), ['shopping-centre']);
 });
 
 test('osm/suva: the car wash lot sits beside the street, not on a road (checked on the real roads)', async () => {

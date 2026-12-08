@@ -151,8 +151,10 @@ The screen goes when its car wash, bus bay, map search and places to stay are mo
   screenshots**: the satellite picture was lined up with OpenStreetMap's roads and
   buildings using its 10 m scale bar (about 3 m out where it was checked), so the pins
   are still marked "about here". Sardar Complex is on Burerua Street at the Grantham
-  Road corner; Garden City is at the Carpenter Street corner, and its pin is
-  OpenStreetMap's own point. The car wash model is made from the drone photos, not
+  Road corner. The Damodar City pin is not placed by eye: it is the middle of
+  OpenStreetMap's own "Damodar Car Park" area (the photo there is of that car park).
+  There is no Garden City pin here: the OpenStreetMap files in `public/osm/suva/` have
+  no place by that name, so nothing here can say where it is. The car wash model is made from the drone photos, not
   surveyed; the bus bay and its canopy are **not in any photo**, they are a design for the
   yard's east side. Send an exact position (a Google Maps pin) and it can be moved.
   Burerua Girls Hostel is on Google Maps but not in OpenStreetMap, so it is not on the map.
