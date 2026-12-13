@@ -14,6 +14,7 @@ import { canvasTexture } from './textures.ts';
 import { rng, type HouseSpec } from './raiwaiPlan.ts';
 import { MASJID_YARD } from './layout.ts';
 import * as D from './diwali.ts';
+import { ARENA_DOORS, ARENA_DOOR, ARENA_AISLE, ARENA_STANDS } from './raiwaiPlan.ts';
 export type { HouseSpec } from './raiwaiPlan.ts';
 
 type G = THREE.Object3D;
@@ -51,6 +52,19 @@ function gable(g: G, half: number, rise: number, t: number, color: string, x: nu
   const geo = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false });
   geo.translate(0, 0, -t / 2);
   geo.rotateY(Math.PI / 2);                 // shape's x becomes z
+  const m = new THREE.Mesh(geo, paint(color));
+  m.position.set(x, y, z);
+  g.add(m);
+  return m;
+}
+
+/** A gable (as gable()) with a doorway `dw` wide and `dh` high through its middle, from its foot (y is the gable's foot). */
+function gableWithDoor(g: G, half: number, rise: number, t: number, color: string, x: number, y: number, z: number, dw: number, dh: number) {
+  const s = new THREE.Shape();
+  s.moveTo(-half, -y); s.lineTo(-dw / 2, -y); s.lineTo(-dw / 2, dh - y); s.lineTo(dw / 2, dh - y); s.lineTo(dw / 2, -y); s.lineTo(half, -y);
+  s.lineTo(half, 0); s.lineTo(0, rise); s.lineTo(-half, 0); s.closePath();
+  const geo = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false });
+  geo.translate(0, 0, -t / 2);
   const m = new THREE.Mesh(geo, paint(color));
   m.position.set(x, y, z);
   g.add(m);
@@ -228,9 +242,27 @@ export function aFrameChurch(): THREE.Group {
     const plane = box(g, 0.14, len + 0.6, L + 1.2, roof, s * run / 2, eave + rise / 2, 0);
     plane.rotation.z = s * (Math.PI / 2 - a);
   }
-  box(g, W - 1.2, eave, L, white, 0, eave / 2, 0);          // low walls under the eaves
+  // inside it's open (the kids, Dec 2026): low walls under the eaves, a wooden floor, pews either side of the aisle,
+  // the altar at the far end with a wooden cross, a lectern, and lights (layout: collision.ts churchSolids)
+  for (const sx of [-1, 1]) box(g, 0.25, eave, L, white, sx * (W / 2 - 0.6), eave / 2, 0);
+  box(g, W - 1.4, 0.06, L - 0.3, '#b8865b', 0, 0.03, 0);
+  box(g, 1.6, 0.065, L - 3.5, '#9b2c2c', 0, 0.035, -1.2);                           // the aisle's red carpet
+  for (let z = -10.4; z <= 7.8; z += 1.8) for (const sx of [-1, 1]) {
+    box(g, 5.2, 0.12, 0.5, '#7a4b2a', sx * 3.9, 0.48, z);                            // the seat
+    box(g, 5.2, 0.55, 0.08, '#6b4226', sx * 3.9, 0.82, z + 0.27);                    // its back
+    for (const ex of [-2.55, 2.55]) box(g, 0.08, 0.5, 0.5, '#6b4226', sx * 3.9 + ex, 0.25, z);
+  }
+  box(g, 9, 0.4, 3.2, '#d9cfb8', 0, 0.2, L / 2 - 2.0);                               // the altar step
+  box(g, 2.6, 0.95, 1.0, '#7a4b2a', 0, 0.4 + 0.475, L / 2 - 2.2);                   // the altar table
+  box(g, 2.7, 0.04, 1.1, '#f8f6ef', 0, 0.4 + 0.97, L / 2 - 2.2);                    // its white cloth
+  box(g, 0.22, 3.4, 0.18, '#6b4226', 0, 1.9 + 1.7, L / 2 - 0.35);                   // the cross on the back wall
+  box(g, 1.7, 0.22, 0.18, '#6b4226', 0, 4.4, L / 2 - 0.35);
+  box(g, 0.7, 1.1, 0.6, '#7a4b2a', 3.0, 0.4 + 0.55, L / 2 - 3.0);                   // the lectern
+  for (const z of [-8, -2, 4]) box(g, 1.2, 0.06, 1.2, '#fff6d6', 0, ridge - 3.2, z); // lights hanging under the ridge
   for (const z of [-L / 2, L / 2]) {
-    gable(g, run - 0.2, rise, 0.25, white, 0, eave, z).rotation.y = Math.PI / 2;   // across the front, not along the side
+    // the gable across each end; the front one has a doorway through to the entrance
+    if (z < 0) gableWithDoor(g, run - 0.2, rise, 0.25, white, 0, eave, z, 2.4, 3.0);
+    else gable(g, run - 0.2, rise, 0.25, white, 0, eave, z).rotation.y = Math.PI / 2;   // across the front, not along the side
     // tall triangular windows in the gable
     const s = new THREE.Shape();
     s.moveTo(-2.4, 0); s.lineTo(2.4, 0); s.lineTo(0, 7.5); s.closePath();
@@ -247,9 +279,13 @@ export function aFrameChurch(): THREE.Group {
     const plane = box(e, 0.12, elen + 0.4, el, roof, s * erun / 2, 0.6 + erise / 2, 0);
     plane.rotation.z = s * (Math.PI / 2 - ea);
   }
-  gable(e, erun - 0.1, erise, 0.2, white, 0, 0.6, -el / 2).rotation.y = Math.PI / 2;
-  box(e, ew - 0.6, 0.6, el, white, 0, 0.3, 0);
-  box(e, 1.8, 2.6, 0.1, '#6b3d24', 0, 1.3, -el / 2 - 0.12);
+  gableWithDoor(e, erun - 0.1, erise, 0.2, white, 0, 0.6, -el / 2, 1.8, 2.6);
+  for (const sx of [-1, 1]) box(e, 0.2, 0.6, el, white, sx * (ew / 2 - 0.3), 0.3, 0);
+  box(e, ew - 0.6, 0.05, el, '#b8865b', 0, 0.025, 0);
+  // the doorway's frame and its two doors standing open
+  for (const sx of [-0.95, 0.95]) box(e, 0.12, 2.6, 0.24, '#6b3d24', sx, 1.3, -el / 2);
+  box(e, 2.0, 0.14, 0.24, '#6b3d24', 0, 2.62, -el / 2);
+  for (const sx of [-1, 1]) box(e, 0.06, 2.4, 0.85, '#6b3d24', sx * 1.0, 1.2, -el / 2 + 0.5);
   for (const sx of [-1.5, 1.5]) windowAt(e, sx, 3.4, -el / 2 - 0.1, 0, 0.7, 1.4);
   return g;
 }
@@ -620,12 +656,36 @@ export function hinduTemple(lift: number, d = 13.8, diwali = false): THREE.Group
   }
   // the hall: cream walls, red and saffron bands, carved doors, a porch on red-and-yellow columns
   const H = 3.2, hz0 = 1.7, hz1 = 6.4;
-  box(g, 8, H, hz1 - hz0, CREAM, 0, top + H / 2, (hz0 + hz1) / 2);
-  box(g, 8.1, 0.25, hz1 - hz0 + 0.1, ORANGE, 0, top + 0.12, (hz0 + hz1) / 2);
-  box(g, 8.3, 0.3, hz1 - hz0 + 0.3, RED, 0, top + H - 0.15, (hz0 + hz1) / 2);
-  box(g, 8.5, 0.35, hz1 - hz0 + 0.5, YELLOW, 0, top + H + 0.17, (hz0 + hz1) / 2);
-  box(g, 1.5, 2.3, 0.08, '#7a4a28', 0, top + 1.15, hz0 - 0.04);
-  for (const sx of [-0.38, 0.38]) box(g, 0.6, 1.9, 0.02, '#a0662f', sx, top + 1.1, hz0 - 0.09);
+  // the hall is open now (the kids, Dec 2026): walls round it, its carved doors standing open, a shrine inside
+  // (layout.ts walls the hall, puts its floor at the base's top and the steps up to it)
+  const hw = 0.2, hd = hz1 - hz0, DOOR = 0.75;
+  box(g, 4 - DOOR, H, hw, CREAM, -(4 + DOOR) / 2, top + H / 2, hz0 + hw / 2);
+  box(g, 4 - DOOR, H, hw, CREAM, (4 + DOOR) / 2, top + H / 2, hz0 + hw / 2);
+  box(g, DOOR * 2, H - 2.3, hw, CREAM, 0, top + 2.3 + (H - 2.3) / 2, hz0 + hw / 2);
+  box(g, 8, H, hw, CREAM, 0, top + H / 2, hz1 - hw / 2);
+  for (const sx of [-4 + hw / 2, 4 - hw / 2]) box(g, hw, H, hd, CREAM, sx, top + H / 2, (hz0 + hz1) / 2);
+  box(g, 7.6, 0.08, hd - 0.4, '#f6efdc', 0, top + H - 0.04, (hz0 + hz1) / 2);         // the ceiling
+  box(g, 8.1, 0.25, hd + 0.1, ORANGE, 0, top + 0.12, (hz0 + hz1) / 2);
+  box(g, 8.3, 0.3, hd + 0.3, RED, 0, top + H - 0.15, (hz0 + hz1) / 2);
+  box(g, 8.5, 0.35, hd + 0.5, YELLOW, 0, top + H + 0.17, (hz0 + hz1) / 2);
+  // the door frame, and the two carved doors swung open against the wall inside
+  for (const sx of [-DOOR, DOOR]) box(g, 0.12, 2.3, 0.26, '#7a4a28', sx, top + 1.15, hz0 + 0.1);
+  box(g, DOOR * 2 + 0.12, 0.14, 0.26, '#7a4a28', 0, top + 2.32, hz0 + 0.1);
+  for (const sx of [-1, 1]) box(g, 0.06, 1.9, 0.7, '#a0662f', sx * (DOOR + 0.05), top + 1.05, hz0 + 0.6);
+  // inside: a cream floor with a red border, a red runner to the shrine, the shrine at the back on a stepped platform
+  // under a little gold-roofed canopy, oil lamps (diyas) and marigold garlands, a bell by the door
+  box(g, 7.5, 0.03, hd - 0.4, '#efe6cf', 0, top + 0.015, (hz0 + hz1) / 2);
+  box(g, 1.2, 0.035, hd - 1.6, RED, 0, top + 0.03, (hz0 + hz1) / 2 - 0.4);
+  for (let k = 0; k < 2; k++) box(g, 3.2 - k * 0.8, 0.22, 1.1 - k * 0.3, k ? RED : '#d9cfb8', 0, top + 0.11 + k * 0.22, hz1 - 0.75 - k * 0.1);
+  for (const sx of [-1.0, 1.0]) box(g, 0.14, 1.7, 0.14, GOLD, sx, top + 0.44 + 0.85, hz1 - 0.75);
+  box(g, 2.3, 0.14, 0.8, GOLD, 0, top + 2.2, hz1 - 0.75);
+  cyl(g, 0, 0.75, 0.6, ORANGE, 0, top + 2.57, hz1 - 0.75, 4);
+  box(g, 1.6, 1.2, 0.06, '#7a1f1a', 0, top + 1.1, hz1 - 0.25);                          // the shrine's red curtain behind
+  for (const sx of [-0.7, -0.25, 0.25, 0.7]) box(g, 0.1, 0.07, 0.1, ORANGE, sx, top + 0.5, hz1 - 0.95);   // diyas
+  for (const sx of [-1.0, 1.0]) for (let k = 0; k < 6; k++) box(g, 0.1, 0.1, 0.1, k % 2 ? YELLOW : ORANGE, sx, top + 0.6 + k * 0.22, hz1 - 0.62);
+  for (let k = 0; k < 9; k++) box(g, 0.1, 0.1, 0.1, k % 2 ? YELLOW : ORANGE, -1.0 + k * 0.25, top + 2.08 - Math.sin((k / 8) * Math.PI) * 0.25, hz1 - 0.62);
+  cyl(g, 0.01, 0.01, 0.5, '#555', 1.4, top + 2.9, hz0 + 0.9, 6);
+  cyl(g, 0.05, 0.12, 0.18, GOLD, 1.4, top + 2.6, hz0 + 0.9, 10);                       // the bell
   for (const sx of [-2.6, 2.6]) windowAt(g, sx, top + 1.6, hz0, 0, 0.9, 1.0);
   box(g, 8.3, 0.22, 1.3, CREAM, 0, top + H - 0.1, hz0 - 0.65);                           // the porch roof
   box(g, 8.4, 0.12, 1.35, RED, 0, top + H + 0.05, hz0 - 0.65);
@@ -673,10 +733,51 @@ export function hinduTemple(lift: number, d = 13.8, diwali = false): THREE.Group
   return g;
 }
 
+
 export function arena(): THREE.Group {
   const g = new THREE.Group();
-  cyl(g, 34, 34, 10, '#e9e7e1', 0, 5, 0, 32);
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(36, 32, 10, 0, Math.PI * 2, 0, Math.PI * 0.28), paint('#2fb3a6'));
+  const R = 34, H = 10, DOOR_H = 4.5, gap = ARENA_DOOR / 2 / R;
+  const white = paint('#e9e7e1').clone();
+  white.side = THREE.DoubleSide;
+  // the round wall in four pieces between the doorways, and the wall over each doorway (open since Dec 2026)
+  // (a cylinder's angle θ puts a point at x = sin θ, z = cos θ: a doorway at angle a (atan2(dz, dx)) is at θ = π/2 − a)
+  for (const a of ARENA_DOORS) {
+    const th = Math.PI / 2 - a;
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(R, R, H, 16, 1, true, th + gap, Math.PI / 2 - gap * 2), white);
+    seg.position.y = H / 2;
+    g.add(seg);
+    const over = new THREE.Mesh(new THREE.CylinderGeometry(R, R, H - DOOR_H, 4, 1, true, th - gap, gap * 2), white);
+    over.position.y = DOOR_H + (H - DOOR_H) / 2;
+    g.add(over);
+  }
+  // inside: a concrete floor, the court with its lines, the stands rising in eight tiers with an aisle to each doorway
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(R - 0.2, 48), paint('#b9b4aa'));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = 0.02;
+  g.add(floor);
+  box(g, 28, 0.04, 15, '#c98a4b', 0, 0.04, 0);
+  for (const [w, d, x, z] of [[28, 0.08, 0, -7.5], [28, 0.08, 0, 7.5], [0.08, 15, -14, 0], [0.08, 15, 14, 0], [0.08, 15, 0, 0]] as const) box(g, w, 0.05, d, '#f4f2ec', x, 0.065, z);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.7, 1.8, 32), paint('#f4f2ec'));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.07;
+  g.add(ring);
+  const profile: THREE.Vector2[] = [new THREE.Vector2(ARENA_STANDS - 0.3, 0)];
+  for (let k = 0; k < 8; k++) { const r = ARENA_STANDS - 0.3 + k * 1.6, y = 0.6 + k * 0.55; profile.push(new THREE.Vector2(r, y), new THREE.Vector2(r + 1.6, y)); }
+  profile.push(new THREE.Vector2(R - 0.4, 0.6 + 7 * 0.55), new THREE.Vector2(R - 0.4, 0));
+  const aisle = ARENA_AISLE / 2 / (ARENA_STANDS + 6);
+  const seats = paint('#13938a').clone();
+  seats.side = THREE.DoubleSide;
+  for (const a of ARENA_DOORS) {
+    const th = Math.PI / 2 - a;
+    // LatheGeometry's angle φ puts a point at x = sin φ, z = cos φ too
+    const stand = new THREE.Mesh(new THREE.LatheGeometry(profile, 24, th + aisle, Math.PI / 2 - aisle * 2), seats);
+    g.add(stand);
+  }
+  // lights round the top of the wall, inside
+  for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; box(g, 1.4, 0.3, 0.6, '#fff6d6', Math.sin(a) * (R - 1), H - 0.6, Math.cos(a) * (R - 1)); }
+  const domeMat = paint('#2fb3a6').clone();
+  domeMat.side = THREE.DoubleSide;     // seen from inside too
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(36, 32, 10, 0, Math.PI * 2, 0, Math.PI * 0.28), domeMat);
   dome.scale.set(1, 0.55, 1);
   dome.position.y = 10 - 36 * 0.55 * Math.cos(Math.PI * 0.28);
   g.add(dome);

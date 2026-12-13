@@ -28,6 +28,7 @@ export interface ShopDef {
 }
 
 export const SHOPS: ShopDef[] = [
+  { id: 'noqu-burger', name: 'Noqu Burger', kind: 'food', width: 8.6, wall: '#fff3d6', sign: '#e8590c', sub: 'Burgers · chips · drinks', blurb: "Raiwai's own burger shop. Grab a burger and chips after your chores." },
   { id: 'hot-bread-kitchen', name: 'The Hot Bread Kitchen', kind: 'food', width: 8.6, wall: '#f6e7c8', sign: '#d6261c', logo: 'hot-bread-kitchen.png', blurb: 'Fresh bread, buns and pies.' },
   { id: 'jacks', name: "Jack's of Fiji", kind: 'shop', width: 8.6, wall: '#eef4dc', sign: '#8dbf1e', logo: 'jacks-of-fiji.png', blurb: 'Clothing, souvenirs and gifts.' },
   { id: 'new-world', name: 'New World IGA', kind: 'supermarket', width: 12.6, wall: '#f4f2ec', sign: '#1f8a3b', logo: 'new-world-iga.png', blurb: 'Groceries and everyday shopping.' },
@@ -41,7 +42,7 @@ export const SHOPS: ShopDef[] = [
 ];
 
 /** The row starts here (x, m) and runs east; 0.8 m between buildings. */
-const ROW_X0 = -44;
+const ROW_X0 = -53.4;
 const GAP = 0.8;
 
 /** Each shop's frontage, in order along the road. */

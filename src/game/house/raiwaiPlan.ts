@@ -17,6 +17,7 @@ import { USP, USP_BUILDINGS, USP_NORTH, USP_TREES, USP_SIGN } from './uspCampus.
 import { DAMODAR_CITY, DAMODAR_PALMS } from './damodarCity.ts';
 import { LOOKOUT, LOOKOUT_PATH, climbBox } from './towers.ts';
 import { POOL } from './hopClimb.ts';
+import { ZONE } from './buildZone.ts';
 import { GATE_X, LANE } from '../suva/raiwaiLink.ts';
 
 export interface HouseSpec {
@@ -276,3 +277,15 @@ for (let i = RAIWAI_TREES.length - 1; i >= 0; i--) {
   const t = RAIWAI_TREES[i];
   if (t.x > POOL.x0 - 2.5 && t.x < POOL.x1 + 2.5 && t.z > POOL.z0 - 2.5 && t.z < POOL.z1 + 2.5) RAIWAI_TREES.splice(i, 1);
 }
+// and the Build Zone's plots stay open ground
+for (let i = RAIWAI_TREES.length - 1; i >= 0; i--) {
+  const t = RAIWAI_TREES[i];
+  if (t.x > ZONE.x0 - 2 && t.x < ZONE.x1 + 2 && t.z > ZONE.z0 - 2 && t.z < ZONE.z1 + 2) RAIWAI_TREES.splice(i, 1);
+}
+
+/** The arena's doorways (their middles, as angles atan2(dz, dx): east, south, west, north), how wide they and the aisles
+ * through the stands are, and the radius of the stands' front wall (raiwai.ts arena() draws it, collision.ts walls it). */
+export const ARENA_DOORS = [0, Math.PI / 2, Math.PI, -Math.PI / 2] as const;
+export const ARENA_DOOR = 6;
+export const ARENA_AISLE = 7;
+export const ARENA_STANDS = 21;

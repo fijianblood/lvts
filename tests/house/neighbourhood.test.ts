@@ -379,7 +379,7 @@ test('Damodar City: a reward card is hidden in Digicel and in Vodafone, inside, 
   assert.ok(by.vodafone.y - by.vodafone.ground > 1.9);
 });
 
-test('the Howell Road Hindu Temple: to the right out of the gate; into its grounds through its gate when open, not when shut, never onto its base', () => {
+test('the Howell Road Hindu Temple: to the right out of the gate; into its grounds through its gate when open, not when shut; up its steps and into its hall', () => {
   assert.ok(TEMPLE.x < -2.7, 'the temple should be to the right (west) of the gate');
   const grounds = (x: number, z: number) => inTemplePlot(x, z) && z < TEMPLE_GATE.z - 0.2;
   const open = raiwaiMap();
@@ -387,7 +387,11 @@ test('the Howell Road Hindu Temple: to the right out of the gate; into its groun
   assert.ok(open.near(TEMPLE.x, 22.0, 0.3), "can't walk up to the temple's gate");
   assert.ok(open.near(TEMPLE.x, TEMPLE.z + 3.2, 0.4), "can't walk into the temple's grounds with the gate open");
   assert.equal(shut.any(grounds), false, "walked into the temple's grounds with the gate shut");
-  assert.equal(open.any(templeBase), false, "walked onto the temple's base");
+  // since Dec 2026 you can climb its steps onto the base and go into the hall through its door, but not up the base's sides
+  assert.ok(open.near(TEMPLE.x, TEMPLE.z - 0.9, 0.4), "can't climb the temple's steps onto its base");
+  assert.ok(open.near(TEMPLE.x, TEMPLE.z - 4, 0.4), "can't go into the temple's hall");
+  assert.equal(shut.any(templeBase), false, "got onto the temple's base with its gate shut");
+  assert.equal(open.any((x, z) => z < TEMPLE.z - 1.8 && z > TEMPLE.z - 6.3 && Math.abs(x - TEMPLE.x) > 4.05 && Math.abs(x - TEMPLE.x) < 4.5), false, "walked through the hall's side walls");
   for (const c of PARKED) assert.ok(c.z > 25 || Math.abs(c.x - TEMPLE.x) > 4, `a car is parked across the temple's gate at x ${c.x}`);
 });
 
@@ -426,8 +430,8 @@ test('the USP campus: in from the end of McFarlane Road, round the plaza and all
 
 test('the LvTS plaque: once on each shop, centre, cinema and USP block, small, and never on a place of worship', () => {
   const plaques = PROPS.filter((p) => p.kind === 'box' && p.tex?.startsWith('lvts:')) as Extract<(typeof PROPS)[number], { kind: 'box' }>[];
-  // 6 shops on McFarlane Road (Sardaar Complex once), Damodar City's main block, wing and cinema, Garden City, 4 USP blocks
-  assert.equal(plaques.length, 14, `${plaques.length} plaques`);
+  // 7 shops on McFarlane Road (with Noqu Burger) (Sardaar Complex once), Damodar City's main block, wing and cinema, Garden City, 4 USP blocks
+  assert.equal(plaques.length, 15, `${plaques.length} plaques`);
   for (const p of plaques) {
     const [x0, y0, z0] = p.min, [x1, y1, z1] = p.max;
     const w = Math.max(x1 - x0, z1 - z0), h = y1 - y0;

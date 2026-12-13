@@ -28,7 +28,7 @@ test('Christmas: the tree stands in Damodar City\'s car park, clear of the shops
   for (const s of [-1, 1]) assert.ok(!blocked([TREE.x + s * (1.6 + 1.6), TREE.z], 1.05, st, [], heightAt(TREE.x, TREE.z)), `room to drive past on the ${s < 0 ? 'west' : 'east'}`);
 });
 
-test('the arena: round to bump into, so no invisible wall at the corners of its square', () => {
+test('the arena: round to bump into (no invisible wall at its square\'s corners), and in through its doorways', () => {
   const arena = PLAN.find((p) => p.kind === 'arena')!;
   const w = roamSolids();
   assert.ok(!w.rects.some((r) => r.x0 < arena.x && r.x1 > arena.x && r.z0 < arena.z && r.z1 > arena.z), 'no square footprint');
@@ -36,6 +36,14 @@ test('the arena: round to bump into, so no invisible wall at the corners of its 
   // the corner of the old square, 45° out from the middle, is open ground now
   const d = 34 / Math.SQRT2 + 3;
   assert.ok(!blocked([arena.x - d, arena.z - d], 0.3, w, []), 'walk past the corner');
+  // inside since Dec 2026: through the doorway on each side, along its aisle to the court; not through the wall or the stands
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, -1]]) {
+    for (let r = 36; r >= 0; r -= 1) assert.ok(!blocked([arena.x + dx * r, arena.z + dz * r], 0.3, w, []), `doorway and aisle at ${dx}, ${dz}, ${r} m out`);
+  }
+  const a = Math.PI / 4;
+  assert.ok(blocked([arena.x + Math.cos(a) * 34, arena.z + Math.sin(a) * 34], 0.3, w, []), 'through the wall');
+  assert.ok(blocked([arena.x + Math.cos(a) * 21, arena.z + Math.sin(a) * 21], 0.3, w, []), "into the stands' front");
+  assert.ok(blocked([arena.x + 27, arena.z + 3.5], 0.3, w, []), "off the aisle into the stands");
 });
 
 test('Malvin: almost bald (a tiny bit of short hair), no beard', () => {
