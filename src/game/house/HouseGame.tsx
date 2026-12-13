@@ -3,6 +3,7 @@ import { HouseEngine, type RunResult, type PerkPill, type TalkStart } from './en
 import { opening, questions, quiz, farewell, address, type Say, type Question, type Quiz } from './talk.ts';
 import { PLACES, TOOLS, ITEMS, availableChores } from './chores.ts';
 import type { ChoreSnapshot, Work } from './choreSystem.ts';
+import { STATIONS, savedStation } from './radio.ts';
 import { shopItems, wallet, buy, toggleWear, loadWardrobe, saveWardrobe, type Wardrobe } from './starShop.ts';
 import type { Character } from './characters.ts';
 import { Portrait } from './portrait.tsx';
@@ -284,6 +285,8 @@ export default function HouseGame() {
   const [mode, setMode] = useState<'hunt' | 'explore'>('hunt');
   const [shop, setShop] = useState<ShopSpot | null>(null);
   const [wardrobe, setWardrobe] = useState<Wardrobe>(() => loadWardrobe());
+  const [inCar, setInCar] = useState(false);
+  const [radioName, setRadioName] = useState<string | null>(() => STATIONS[savedStation()]?.name ?? null);
   const changeWardrobe = (w: Wardrobe | null) => { if (!w) return; saveWardrobe(w); setWardrobe(w); engineRef.current?.setWorn(w.worn); };
   // a star shop's panel has buttons: free the mouse while it's open, and give it back after
   const shopUi = useRef(false);
@@ -501,6 +504,8 @@ export default function HouseGame() {
           onHint: (t) => showToast(t, 'info'),
           // out in the real Suva (past the west end of the hand-built map): the street you are on
           onStreet: (st) => setStreet(st),
+          onInCar: (v) => setInCar(v),
+          onRadio: (name) => setRadioName(name),
         },
         { touch, baseUrl: BASE },
       );
@@ -805,6 +810,7 @@ export default function HouseGame() {
         <div className="hh-corner">
           {phase === 'playing' && <button type="button" className="hh-icon hh-quit" onClick={askQuit} aria-label="Quit the game" title="Quit the game">✕</button>}
           {phase === 'playing' && inWorld && world.status === 'online' && <button type="button" className={`hh-icon${chatOpen ? ' on' : ''}`} onClick={() => (chatOpen ? closeChat() : openChat())} aria-label={chatOpen ? 'Close the chat' : 'Chat with other players'} title="Chat (T)">💬</button>}
+          {phase === 'playing' && inCar && <button type="button" className="hh-icon" onClick={() => engineRef.current?.radioNext()} aria-label={`Car radio: ${radioName ?? 'off'}. Tap for the next station (R on a keyboard)`} title={`Radio: ${radioName ?? 'off'} (R)`}>📻</button>}
           {phase === 'playing' && mode === 'explore' && <button type="button" className="hh-icon" onClick={() => engineRef.current?.unstick()} aria-label="Get me out: stuck in a building? Go to the nearest clear spot (with your car)" title="Stuck? Get me out">🆘</button>}
           <button type="button" className={`hh-icon${showChores ? ' on' : ''}`} onClick={() => setShowChores((v) => !v)} aria-label="Chores and rewards" title="Chores and rewards (C)">📋</button>
           <button type="button" className="hh-icon" onClick={toggleView} aria-label={third ? 'First-person view' : 'Third-person view'} title="Switch view (V)">{third ? '👁' : '🎥'}</button>

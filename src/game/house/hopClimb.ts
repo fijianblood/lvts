@@ -18,7 +18,7 @@ export const POOL = { x0: 128, x1: 154, z0: -44, z1: -10 };
 export const GROUND = heightAt((POOL.x0 + POOL.x1) / 2, (POOL.z0 + POOL.z1) / 2);
 const BASE = Math.ceil(GROUND / BRICK) * BRICK;
 
-export type ColumnKind = 'start' | 'check' | 'finish';
+export type ColumnKind = 'start' | 'check' | 'finish' | 'gold';
 export interface Column { x: number; z: number; w: number; d: number; bricks: number; color: string; kind?: ColumnKind }
 
 /** Snap a part w studs wide so its edges fall on the stud grid (the studs then line up with its sides). */
@@ -38,7 +38,20 @@ export const COLUMNS: Column[] = [
   col(133.2, -29.6, 6, 6, 10, '#2fae4a', 'check'),
   col(133.2, -34, 2, 10, 10, '#8e44ad'),
   col(133.2, -38.4, 6, 6, 11, '#ffffff', 'finish'),
+  // the HARD course on from the finish (the kids, Dec 2026): blocks two studs wide, always up, no checkpoint, a gold trophy at the top
+  col(136.4, -38.4, 2, 2, 12, '#111827'),
+  col(138.8, -38.4, 2, 2, 13, '#dc2626'),
+  col(141.2, -38.4, 2, 2, 14, '#111827'),
+  col(143.6, -38.4, 2, 2, 15, '#dc2626'),
+  col(146.0, -38.4, 2, 2, 16, '#111827'),
+  col(148.4, -38.4, 2, 2, 17, '#dc2626'),
+  col(150.8, -38.4, 2, 2, 18, '#111827'),
+  col(150.8, -36.0, 2, 2, 19, '#dc2626'),
+  col(150.8, -33.6, 2, 2, 20, '#111827'),
+  col(150.8, -30.8, 4, 4, 21, '#d4a72c', 'gold'),
 ];
+/** Stars for reaching the gold trophy, once a visit. */
+export const HARD_STARS = 3;
 
 export const columnTop = (c: Column) => BASE + c.bricks * BRICK;
 export const columnRect = (c: Column) => ({ x0: c.x - (c.w * STUD) / 2, x1: c.x + (c.w * STUD) / 2, z0: c.z - (c.d * STUD) / 2, z1: c.z + (c.d * STUD) / 2 });

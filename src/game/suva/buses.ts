@@ -127,6 +127,13 @@ export function cleanPaint(input: Partial<BusPaint>, fallback: BusPaint = CUSTOM
 /** The paint a known scheme comes with (a copy), or the custom default. */
 export const paintFor = (id: string): BusPaint => ({ ...(liveryById(id)?.paint ?? CUSTOM_DEFAULT) });
 
+/** The last bus you painted at Monsta Autocare, kept on this device: Noqublox's Nasese bus wears it (house/vehicles.ts). */
+const DECORATED = 'noqublox-bus-paint';
+export function saveDecoratedBus(p: BusPaint) { try { localStorage.setItem(DECORATED, JSON.stringify(p)); } catch { /* private mode */ } }
+export function decoratedBus(): BusPaint | null {
+  try { const raw = localStorage.getItem(DECORATED); return raw ? cleanPaint(JSON.parse(raw) as Partial<BusPaint>, paintFor('nasese')) : null; } catch { return null; }
+}
+
 // ── what you can drive ──────────────────────────────────────────────────────
 export interface Ride {
   id: string;

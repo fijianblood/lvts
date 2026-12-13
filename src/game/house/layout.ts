@@ -13,6 +13,7 @@
 // floor and the driveway falls about 3 m to the road, where the front gate is
 // the way out.
 
+import { GENERATOR } from './fixit.ts';
 import { SHOP_ROW } from './shops.ts';
 import { GARDEN_CITY, gardenCity } from './gardenCity.ts';
 import { uspCampus } from './uspCampus.ts';
@@ -1035,6 +1036,12 @@ PROPS.push(
     cyl(0.42, 0, 7.95, 0.17, 0.5, '#4b5563', true, 12), cyl(0.42, 0.5, 7.95, 0.18, 0.03, '#374151'),
     box(1.95, 1.22, -1.5, 3.75, 1.3, -1.44, '#7b5a3c'),
     ...[2.2, 2.85, 3.5].map((x) => box(x - 0.015, 1.12, -1.48, x + 0.015, 1.22, -1.45, '#9aa0a6')),
+    // the generator by the back fence: pull its cord when the power goes off (fixit.ts)
+    box(GENERATOR.x - GENERATOR.w / 2, B, GENERATOR.z - GENERATOR.d / 2, GENERATOR.x + GENERATOR.w / 2, B + 0.1, GENERATOR.z + GENERATOR.d / 2, '#374151', true),
+    box(GENERATOR.x - GENERATOR.w / 2 + 0.06, B + 0.1, GENERATOR.z - GENERATOR.d / 2 + 0.05, GENERATOR.x + GENERATOR.w / 2 - 0.06, B + GENERATOR.h - 0.12, GENERATOR.z + GENERATOR.d / 2 - 0.05, '#f2b705', true),
+    box(GENERATOR.x - 0.3, B + 0.3, GENERATOR.z + GENERATOR.d / 2 - 0.05, GENERATOR.x + 0.3, B + 0.55, GENERATOR.z + GENERATOR.d / 2 - 0.03, '#1f2937'),
+    box(GENERATOR.x - GENERATOR.w / 2 + 0.02, B + GENERATOR.h - 0.12, GENERATOR.z - GENERATOR.d / 2 + 0.02, GENERATOR.x + GENERATOR.w / 2 - 0.02, B + GENERATOR.h, GENERATOR.z + GENERATOR.d / 2 - 0.02, '#1f2937', true),
+    cyl(GENERATOR.x + 0.32, B + GENERATOR.h, GENERATOR.z, 0.06, 0.14, '#9ca3af', false, 10),
     // washing line in the back yard
     cyl(6.7, B, -13.55, 0.04, 2.0, '#9aa0a6', true, 8), cyl(9.1, B, -13.55, 0.04, 2.0, '#9aa0a6', true, 8),
     box(6.7, B + 1.84, -13.56, 9.1, B + 1.85, -13.54, '#e5e7eb'),

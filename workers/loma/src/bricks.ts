@@ -13,7 +13,7 @@ interface Env { ANTHROPIC_API_KEY: string; LOMA_MODEL?: string }
 
 const BASICS = `You build models out of toy bricks for Noqublox, a friendly 3D game for children in Fiji made by LvTS. Players walk around as toy figures about 1.7 m tall (about 3.5 bricks).
 
-The build plot is ${GRID} × ${GRID} studs (each stud is 0.4 m, so the plot is 8 m square). Bricks are 0.48 m tall and stack in layers 0 to ${LAYERS - 1}; layer 0 sits on the plot.
+The build plot is ${GRID} × ${GRID} studs (each stud is 0.4 m, so the plot is ${(GRID * 0.4).toFixed(0)} m square). Bricks are 0.48 m tall and stack in layers 0 to ${LAYERS - 1}; layer 0 sits on the plot.
 Each brick is [x, y, z, w, d, c]:
 - x, z: the brick's corner stud, 0 to ${GRID - 1} (x goes left to right as players look at the plot; z goes from the back to the front, and players come from the front, past z = ${GRID - 1})
 - y: its layer, 0 to ${LAYERS - 1}
@@ -32,9 +32,9 @@ Only friendly builds for children. If the request is about weapons, fighting, vi
 const NEW_BUILD = `${BASICS}
 
 Make a new build of what the player asks for. Take care: this is shown to everyone, so make it detailed and good looking, something a child is proud of.
-- Use the plot well: about 5 to 7.5 m wide, centred. Use up to ${MAX_BRICKS} bricks; bigger bricks (up to ${MAX_SIZE} × ${MAX_SIZE}) for big flat parts, small ones for details.
+- Use the plot well: about 8 to 11 m wide, centred. Use up to ${MAX_BRICKS} bricks; bigger bricks (up to ${MAX_SIZE} × ${MAX_SIZE}) for big flat parts, small ones for details.
 - Anything people live or work in (a house, bure, shop, school, church, hall) must be big enough to walk inside and furnish:
-  - walls one stud thick around an empty inside at least 10 × 10 studs, and walls at least 6 layers high
+  - walls one stud thick around an empty inside at least 16 × 16 studs (room for two or three rooms with inside walls and doorways), and walls at least 7 layers high
   - a doorway in the front wall (the z = ${GRID - 1} side or the wall nearest it), 3 studs wide and 5 layers high, with nothing in front of it
   - the floor inside left empty (no bricks on layer 0 inside the walls) so players can walk in and add furniture
   - windows (gaps 2 studs wide, 2 layers high, starting at layer 2), and a roof that covers the walls and steps in layer by layer
