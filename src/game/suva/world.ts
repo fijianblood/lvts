@@ -102,6 +102,8 @@ export function defaultHeight(b: Pick<Building, 'id' | 'k' | 'h'>, area: number)
   }
 }
 
+const WIN_HOME = color('#2b3a48'), WIN_SHOP = color('#7fa6bf'), DOOR_C = color('#6b4226');
+
 function buildingColors(b: Building): { wall: THREE.Color; roof: THREE.Color } {
   const r1 = hash(b.id * 7 + 1), r2 = hash(b.id * 13 + 5);
   if (b.k === K('worship')) return { wall: color('#f7f4ee'), roof: color('#d9d4c8') };
@@ -131,6 +133,52 @@ function buildingsMesh(tile: LoadedTile, key: string, collider: Collider, exclud
       const A = [x1, 0, z1], B = [x2, 0, z2], C = [x2, h, z2], D = [x1, h, z1];
       const order = sign > 0 ? [A, C, B, A, D, C] : [A, B, C, A, C, D];
       for (const v of order) { pos.push(v[0], v[1], v[2]); nor.push(nx, 0, nz); col.push(wall.r, wall.g, wall.b); }
+    }
+    // houses (the kids, Dec 2026: "more looking like houses"): a hipped iron roof up to a peak, windows, a door
+    const homely = area < 400 && h < 6.5 && b.k !== K('industrial') && b.k !== K('apartments') && b.k !== K('commercial') && b.k !== K('civic') && b.k !== K('worship') && b.k !== K('shed');
+    const glass = b.k === K('commercial') || b.k === K('apartments') || b.k === K('civic') ? WIN_SHOP : WIN_HOME;
+    let longest = -1, longLen = 0;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, len = Math.hypot(ring[j * 2] - ring[i * 2], ring[j * 2 + 1] - ring[i * 2 + 1]);
+      if (len > longLen) { longLen = len; longest = i; }
+    }
+    if (b.k !== K('shed') && b.k !== K('industrial')) for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const x1 = ring[i * 2], z1 = ring[i * 2 + 1], ex = ring[j * 2] - x1, ez = ring[j * 2 + 1] - z1, len = Math.hypot(ex, ez);
+      if (len < 2.4) continue;
+      const ux = ex / len, uz = ez / len, nx = sign * uz, nz = -sign * ux, off = 0.04;
+      const quad = (t0: number, t1: number, y0: number, y1: number, c: THREE.Color) => {
+        const A = [x1 + ux * t0 + nx * off, y0, z1 + uz * t0 + nz * off], B = [x1 + ux * t1 + nx * off, y0, z1 + uz * t1 + nz * off];
+        const C = [B[0], y1, B[2]], D = [A[0], y1, A[2]];
+        for (const v of sign > 0 ? [A, C, B, A, D, C] : [A, B, C, A, C, D]) { pos.push(v[0], v[1], v[2]); nor.push(nx, 0, nz); col.push(c.r, c.g, c.b); }
+      };
+      const door = homely && i === longest ? len / 2 : -9;
+      if (door > 0) quad(door - 0.45, door + 0.45, 0.02, 2.05, DOOR_C);
+      const count = Math.floor((len - 0.8) / 2.6), floors = Math.max(1, Math.floor(h / 3));
+      for (let f = 0; f < floors; f++) for (let w = 0; w < count; w++) {
+        const t = 0.4 + (len - 0.8) * ((w + 0.5) / count);
+        if (Math.abs(t - door) < 1.1) continue;
+        const y0 = f * 3 + 0.95, y1 = Math.min(f * 3 + 2.0, h - 0.35);
+        if (y1 - y0 > 0.4) quad(t - 0.5, t + 0.5, y0, y1, glass);
+      }
+    }
+    if (homely && n <= 12) {
+      let cx = 0, cz = 0;
+      for (let i = 0; i < n; i++) { cx += ring[i * 2]; cz += ring[i * 2 + 1]; }
+      cx /= n; cz /= n;
+      const top = h + Math.min(2.4, Math.max(1.0, Math.sqrt(area) * 0.22));
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const P = [ring[i * 2], h, ring[i * 2 + 1]], Q = [ring[j * 2], h, ring[j * 2 + 1]], R = [cx, top, cz];
+        const tri = sign > 0 ? [P, R, Q] : [P, Q, R];
+        const e1 = [tri[1][0] - tri[0][0], tri[1][1] - tri[0][1], tri[1][2] - tri[0][2]], e2 = [tri[2][0] - tri[0][0], tri[2][1] - tri[0][1], tri[2][2] - tri[0][2]];
+        let nx = e1[1] * e2[2] - e1[2] * e2[1], ny = e1[2] * e2[0] - e1[0] * e2[2], nz = e1[0] * e2[1] - e1[1] * e2[0];
+        if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; tri.reverse(); }
+        const l = Math.hypot(nx, ny, nz) || 1;
+        for (const v of tri) { pos.push(v[0], v[1], v[2]); nor.push(nx / l, ny / l, nz / l); col.push(roof.r, roof.g, roof.b); }
+      }
+      collider.add(key, ring);
+      continue;
     }
     const tris = triangulate(ring);
     for (let k = 0; k < tris.length; k += 3) {

@@ -137,6 +137,17 @@ export class Animals {
     this.beasts.forEach((b) => this.place(b));
   }
 
+  /** Fish in the sea (swim.ts SEA), in a shoal off the middle of the beach. */
+  addSeaFish(sea: { x0: number; x1: number; z0: number; z1: number; y: number }, at: number) {
+    ['#f97316', '#facc15', '#38bdf8', '#f472b6', '#a3e635', '#fb7185', '#fde047', '#60a5fa'].forEach((c, i) => {
+      const f = fish(c);
+      f.scale.setScalar(1.6);
+      this.group.add(f);
+      this.seaFish.push({ g: f, cx: at + (i % 4) * 6, cz: sea.z0 + 5 + (i % 3) * 3, r: 1.5 + (i % 3), speed: 0.35 + i * 0.05, y: sea.y - 0.45, off: i });
+    });
+  }
+  private seaFish: { g: THREE.Group; cx: number; cz: number; r: number; speed: number; y: number; off: number }[] = [];
+
   private addBeast(g: THREE.Group, pen: Pen, rand: () => number, speed: number): Beast {
     const b: Beast = { g, w: walkerIn(pen, rand, speed), pen, phase: rand() * 6 };
     this.group.add(g);
@@ -156,6 +167,11 @@ export class Animals {
       walk(b.g, b.phase, moving ? 1 : 0);
       this.place(b);
     });
+    for (const f of this.seaFish) {
+      const a = t * f.speed + f.off;
+      f.g.position.set(f.cx + Math.cos(a) * f.r, f.y + Math.sin(a * 1.7) * 0.06, f.cz + Math.sin(a) * f.r * 0.6);
+      f.g.rotation.y = -a;
+    }
     const cx = (TANK.x0 + TANK.x1) / 2, cz = (TANK.z0 + TANK.z1) / 2;
     for (const f of this.fishes) {
       const a = t * f.speed + f.off;

@@ -13,7 +13,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
   C, ROOMS, WALLS, DOORS, WINDOWS, PROPS, COLLECTIBLES, GOLDEN_SPOTS, SPAWN, EXIT_ZONE, POSTER, PROMO_SPOTS, SEATS, SWINGS,
   BARRIERS, TREES, NEIGHBOURS, RAMPS, NPC_SPOTS, CAT_SPOT, BACK_Y, ROAD_Y, GROUND_BREAKS, PARKED, MCFARLANE,
-  WALL_H, CEIL_H, DOOR_TOP, HOUSE, WORLD_EDGE, WEST_EXIT, beyondEdge, roomAt, roomAtLevel, groundY, heightAt, floorAt,
+  WALL_H, CEIL_H, DOOR_TOP, HOUSE, WORLD_EDGE, CINEMA_SCREEN, WEST_EXIT, beyondEdge, roomAt, roomAtLevel, groundY, heightAt, floorAt,
   type GameMode, type WallRun, type Prim, type Door, type HingedDoor, type WindowSpec, type Room, type XYZ, type Barrier, type NpcSpot,
 } from './layout.ts';
 import { buildStaticWorld, buildCameraWorld, doorOBB, bodyOBB, moveAndSlide, circleHitsOBB, blocked, resolve, runsInto, supportAt, airStep, jumpSpeed, JUMP, JUMP_ROAM, BOUNCE, SLIDE_SPEED, rebound, type OBB, type StaticWorld } from './collision.ts';
@@ -32,6 +32,9 @@ import { Sfx } from './audio.ts';
 import { CarRadio } from './radio.ts';
 import { FixIt, GEN_USE, FIX_SECS, FIX_STARS } from './fixit.ts';
 import { Animals, PETS } from './zoo.ts';
+import { ALL_NEW_SHOPS } from './newShops.ts';
+import { drawFilm } from './film.ts';
+import { SISTER_HOUSE, sisterHouseModel, sisterHousePush } from './sisterHouse.ts';
 import * as T from './textures.ts';
 import * as R from './raiwai.ts';
 import { raiwaiArrival, type Side } from '../suva/raiwaiLink.ts';
@@ -47,7 +50,7 @@ import { VEHICLES, DIMS, vehicleModel, nextSpeed, steerFor, drive, bumpers, outl
 import { RIDE_SEATS, inVehicle, pickSeat, alightSpot } from './rides.ts';
 import { vehicleBody, walkerBody } from './crowd.ts';
 import { PLOTS, ZONE, ZONE_Y, PLATE, PLOT_SIZE, CELL, GRID, brickBox, brickColor, buildObstacles, type Build } from './buildZone.ts';
-import { waterAt, SINK, SWIM_SPEED } from './swim.ts';
+import { waterAt, sinkAt, inSea, SEA, BEACH, SWIM_SPEED } from './swim.ts';
 import { isFestive, TREE, TREE_H, TREE_R, ARCH as XMAS_ARCH, GATE_LIGHTS, PALMS as XMAS_PALMS } from './christmas.ts';
 import { sunsetWeight, sunsetHour, ARCH_X, RINGS, RING_R, NEON, KIOSK } from './sunsetDrive.ts';
 import { COLUMNS, columnTop, columnRect, START, SPINNER, spinnerAngle, spinnerHits, ARCH, inPool, POOL, GROUND, RIDDLES, RIDDLE_POSTS, POST_BRICKS, RIDDLE_WAIT, RIDDLE_RECENT, pickRiddle, shuffleAnswers, HARD_STARS, type Column } from './hopClimb.ts';
@@ -159,6 +162,7 @@ const NAMED_TEX: Record<string, () => THREE.Texture> = {
   gcsign: T.gardenCitySign, gcboard: T.gardenCityBoard, gcbanner: T.comingSoonBanner, gcbuild: T.constructionSign,
   ...Object.fromEntries(SHOP_PROMOS.map((p) => [`promo-${p.id}`, () => T.promoBoard(p)])),
   lomasign: T.lomaSign, lomacastle: T.lomaCastleBanner, lomaslide: T.lomaSlideSign,
+  ...Object.fromEntries(ALL_NEW_SHOPS.map((n) => [`ns-${n.id}`, () => T.shopNameSign(n.name, n.sub, n.bg, n.fg)])),
   gcsoon: () => T.shopComingSoon('Garden City'), gcup: () => T.floorSign('FIRST FLOOR', 'Up the stairs', 1), gcdown: () => T.floorSign('WAY OUT', 'Down the stairs', -1), dcsoon: () => T.shopComingSoon('Damodar City'), dcname: T.damodarCitySign,
 };
 const DEFAULT_SIGHT = 5.5;
@@ -613,6 +617,8 @@ export class HouseEngine {
   /** The zoo's animals and the pets (zoo.ts); the dog you're petting stays still a moment. */
   private animals: Animals | null = null;
   private petting = { dog: -1, until: 0 };
+  /** Screen 1's film (film.ts): redrawn a dozen times a second while you're near the cinema. */
+  private film: { ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; last: number } | null = null;
   private hardSaid = false;
   /** Fix-it jobs (fixit.ts): the broken-down car's smoke, the lamps that go off in a blackout, where you stood to start a fix. */
   private fixit = new FixIt();
@@ -759,6 +765,19 @@ export class HouseEngine {
     if (isFestive(new Date())) this.buildChristmas();
     // the zoo, and the dogs at home
     this.animals = new Animals();
+    this.animals.addSeaFish(SEA, 20);
+    // the film on Screen 1 at Damodar Cinemas
+    if (CINEMA_SCREEN) {
+      const cv = document.createElement('canvas');
+      cv.width = 512; cv.height = 256;
+      const tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(CINEMA_SCREEN.x1 - CINEMA_SCREEN.x0, CINEMA_SCREEN.y1 - CINEMA_SCREEN.y0), new THREE.MeshBasicMaterial({ map: tex }));
+      scr.position.set((CINEMA_SCREEN.x0 + CINEMA_SCREEN.x1) / 2, (CINEMA_SCREEN.y0 + CINEMA_SCREEN.y1) / 2, CINEMA_SCREEN.z);
+      scr.rotation.y = Math.PI;   // facing the seats
+      this.scene.add(scr);
+      this.film = { ctx: cv.getContext('2d')!, tex, last: -1 };
+    }
     this.scene.add(this.animals.group);
     this.buildZone();
     this.buildItems();
@@ -1525,6 +1544,15 @@ export class HouseEngine {
     push(far, '#d9eef2', boxGeo(-1500, ROAD_Y - 0.28, 352, 1600, ROAD_Y - 0.26, 358));
     // the beach: a strip of sand along the shore (exploring, you can walk down to it: the edge of the map is on the sand)
     push(far, '#e9d9aa', boxGeo(-900, ROAD_Y - 0.01, SHORE - 9, 900, ROAD_Y + 0.004, SHORE));
+    // Raiwai Beach: sand, then the lagoon you can swim in (swim.ts), out to a line of buoys at the reef
+    push(far, '#e9d9aa', boxGeo(SEA.x0 - 2, ROAD_Y + 0.004, BEACH.z0, SEA.x1 + 2, ROAD_Y + 0.03, SEA.z0 + 0.2));
+    push(far, '#d8c48f', boxGeo(SEA.x0, ROAD_Y + 0.006, SEA.z0, SEA.x1, ROAD_Y + 0.012, SEA.z1));
+    const lagoon = new THREE.Mesh(new THREE.PlaneGeometry(SEA.x1 - SEA.x0, SEA.z1 - SEA.z0), new THREE.MeshStandardMaterial({ color: '#2fa3c4', transparent: true, opacity: 0.78, roughness: 0.15, metalness: 0.05, depthWrite: false }));
+    lagoon.rotation.x = -Math.PI / 2;
+    lagoon.position.set((SEA.x0 + SEA.x1) / 2, SEA.y, (SEA.z0 + SEA.z1) / 2);
+    this.scenery.add(lagoon);
+    for (let x = SEA.x0 + 1; x < SEA.x1; x += 3) push(far, Math.round(x) % 2 ? '#ef4444' : '#f8fafc', boxGeo(x - 0.18, SEA.y - 0.05, SEA.z1 - 0.88, x + 0.18, SEA.y + 0.22, SEA.z1 - 0.52));
+    push(far, '#f5f5f4', boxGeo(SEA.x0, SEA.y + 0.08, SEA.z1 - 0.72, SEA.x1, SEA.y + 0.1, SEA.z1 - 0.68));
   }
 
   /**
@@ -2695,6 +2723,7 @@ export class HouseEngine {
       // across the edge of the hand-built map only by the way out at the west end; the walls on the edge hold everywhere else
       if (beyondEdge(px, pz) !== beyondEdge(c.x, c.z) && !(px < WORLD_EDGE.x0 + 8 && px > WORLD_EDGE.x0 - 8 && pz > WEST_EXIT.z0 + 0.5 && pz < WEST_EXIT.z1 - 0.5)) return true;
       if (this.suvaPush(px, pz, d.halfW * 0.9)) return true;
+      if (inSea(px, pz)) return true;   // no driving into the sea
       if (blocked([px, pz], d.halfW * 0.9, this.solid, others, c.y + 0.25)) return true;
       const room = roomAtLevel(px, pz, c.y);
       if (room && !room.outside) return true;
@@ -3579,6 +3608,11 @@ export class HouseEngine {
     if (inCar !== this.wasInCar) { this.wasInCar = inCar; this.radio.setInCar(inCar); this.cb.onInCar?.(inCar); }
     if (this.mode === 'explore') this.stepFixIt(dt);
     if (this.animals) { if (this.time > this.petting.until) this.petting.dog = -1; this.animals.update(dt, this.time, this.petting.dog); }
+    if (this.film && CINEMA_SCREEN && this.time - this.film.last > 1 / 12 && Math.hypot(this.pos[0] - (CINEMA_SCREEN.x0 + CINEMA_SCREEN.x1) / 2, this.pos[1] - CINEMA_SCREEN.z) < 30) {
+      this.film.last = this.time;
+      drawFilm(this.film.ctx, 512, 256, this.time);
+      this.film.tex.needsUpdate = true;
+    }
     // walk off mid-conversation and it ends
     if (this.talkingTo !== null) {
       const s = this.npcs[this.talkingTo].spot.pos;
@@ -3707,7 +3741,7 @@ export class HouseEngine {
       this.sfx.boing();
       if (this.swimming && !this.toldSwim) { this.toldSwim = true; this.cb.onHint?.('🏊 Splash! You\'re swimming. Swim back to the edge to climb out.'); }
     }
-    const ground = water !== null ? water - SINK : floorAt(this.pos[0], this.pos[1], this.floorY);
+    const ground = water !== null ? water - sinkAt(this.pos[0], this.pos[1]) : floorAt(this.pos[0], this.pos[1], this.floorY);
     const lifted = this.air || this.floorY > ground + LIFTED;
     const floor = lifted ? Math.max(ground, supportAt(this.pos, r, this.solid, this.floorY)) : ground;
     if (this.seat?.kind === 'swing') {
@@ -3996,6 +4030,10 @@ export class HouseEngine {
     const f = frame(data.index.origin);
     const world = new SuvaWorld(data, this.opts.touch ? { loadR: 700, dropR: 1100 } : { loadR: 900, dropR: 1400 });
     world.exclude.push(worldRing(f, 2));
+    // the sister's house on Ratu Sukuna Road (number 123): nothing from the map on its lot
+    const hx0 = SISTER_HOUSE.x - SISTER_HOUSE.w / 2 - 1, hx1 = SISTER_HOUSE.x + SISTER_HOUSE.w / 2 + 5, hz0 = SISTER_HOUSE.z - SISTER_HOUSE.d / 2 - 1.5, hz1 = SISTER_HOUSE.z + SISTER_HOUSE.d / 2 + 1.5;
+    world.exclude.push([hx0, hz0, hx1, hz0, hx1, hz1, hx0, hz1]);
+    world.root.add(sisterHouseModel());
     world.mask = (x, z) => { const [rx, rz] = toRaiwai(f, x, z); return insideEdge(rx, rz, 2); };
     const at = groupPlacement(f);
     world.root.rotation.y = at.rotY;
@@ -4011,7 +4049,7 @@ export class HouseEngine {
     const s = this.suva;
     if (!s || this.mode !== 'explore' || !beyondEdge(x, z)) return null;
     const [mx, mz] = toMap(s.f, x, z);
-    const p = s.world.collider.push(mx, mz, r);
+    const p = s.world.collider.push(mx, mz, r) ?? sisterHousePush(mx, mz, r);
     return p ? vecToRaiwai(s.f, p[0], p[1]) : null;
   }
 
@@ -4203,6 +4241,8 @@ export class HouseEngine {
       blackout: () => { this.fixit.blackout = true; this.updateDayNight(); },
       fixState: () => ({ broken: this.fixit.broken, blackout: this.fixit.blackout, job: this.fixit.job }),
       radio: () => this.radio.station,
+      /** Where to stand in front of the sister's house (number 123), in this map's metres, once the real Suva has loaded. */
+      sister: () => (this.suva ? toRaiwai(this.suva.f, SISTER_HOUSE.x + SISTER_HOUSE.w / 2 + 7, SISTER_HOUSE.z) : null),
       /** Drop in from `feet` (tests: land on whatever is below, like a block in Hop & Climb). */
       drop: (x: number, z: number, feet: number) => { this.pos = [x, z]; this.floorY = feet; this.air = true; this.vy = 0; },
       /** Run the simulation `n` steps of `dt` seconds (tests: the same every time, however slow the browser is). */

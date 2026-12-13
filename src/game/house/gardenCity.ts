@@ -15,6 +15,7 @@
 // Pure data, no three.js: layout.ts adds the rooms, barriers, props, parked
 // cars, stairs and floors; the engine draws the props (the signs are textures
 // named in `tex`).
+import { GC_SHOPS } from './newShops.ts';
 import type { Prim, Barrier, Room, Parked, Door, Platform, Ramp, XZ } from './layout.ts';
 import { SHOP_FRONTS } from './shops.ts';
 import { lvtsPlaque } from './shopInsides.ts';
@@ -189,7 +190,7 @@ export function gardenCity(y: number): { rooms: Room[]; barriers: Barrier[]; pro
     if (k === P.westpac) continue;
     const u = ux(k), mid = u + uw / 2;
     add(
-      ...(k === lobby ? [] : [box(u + 1.4, y + 1.5, Bk - 0.26, u + uw - 1.4, y + 2.5, Bk - 0.2, '#ffffff', false, { tex: 'gcsoon:-z' })]),
+      ...(k === lobby ? [] : [box(u + 1.4, y + 1.5, Bk - 0.26, u + uw - 1.4, y + 2.5, Bk - 0.2, '#ffffff', false, { tex: `ns-${GC_SHOPS[k % GC_SHOPS.length].id}:-z` })]),
       cyl(mid, y + 3.38, 51, 0.01, 0.12, BLACK, false, 4),
       box(mid - 0.08, y + 3.2, 50.92, mid + 0.08, y + 3.38, 51.08, '#fff3c4', false, { emissive: true }),
     );
@@ -315,7 +316,7 @@ export function gardenCity(y: number): { rooms: Room[]; barriers: Barrier[]; pro
     add(
       box(u + 0.1, UP, UZ - 0.08, mid - 0.8, ROOF, UZ + 0.08, BLOCK), box(mid + 0.8, UP, UZ - 0.08, u1 - 0.1, ROOF, UZ + 0.08, BLOCK),
       box(mid - 0.8, UP + 2.4, UZ - 0.08, mid + 0.8, ROOF, UZ + 0.08, BLOCK),
-      box(mid - 0.75, UP + 2.48, UZ - 0.11, mid + 0.75, UP + 3.06, UZ - 0.08, '#ffffff', false, { tex: 'gcsoon:-z' }),
+      box(mid - 0.75, UP + 2.48, UZ - 0.11, mid + 0.75, UP + 3.06, UZ - 0.08, '#ffffff', false, { tex: `ns-${GC_SHOPS[(k + 5) % GC_SHOPS.length].id}:-z` }),
       // inside: a bare light, a stack of plasterboard, paint tins
       cyl(mid, ROOF - 0.12, 52.2, 0.01, 0.12, BLACK, false, 4),
       box(mid - 0.08, ROOF - 0.3, 52.12, mid + 0.08, ROOF - 0.12, 52.28, '#fff3c4', false, { emissive: true }),
