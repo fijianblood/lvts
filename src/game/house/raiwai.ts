@@ -270,8 +270,12 @@ export function publicPool(): THREE.Group {
   const roof = box(g, 27, 0.08, sd + 1, '#7d3a2c', 0, 3.75, sz);
   roof.rotation.x = 0.12;
   // the white fence along the front
-  for (let i = 0; i <= 16; i++) box(g, 0.14, 1.6, 0.14, '#f4f2ec', -W / 2 + i * (W / 16), 0.8, -D / 2);
-  box(g, W, 0.08, 0.06, '#f4f2ec', 0, 1.5, -D / 2);
+  // (with a gate in the middle: you can go in and swim, swim.ts)
+  for (let i = 0; i <= 16; i++) if (i !== 8) box(g, 0.14, 1.6, 0.14, '#f4f2ec', -W / 2 + i * (W / 16), 0.8, -D / 2);
+  for (const sx of [-1, 1]) box(g, W / 2 - 1.6, 0.08, 0.06, '#f4f2ec', sx * (W / 4 + 0.8), 1.5, -D / 2);
+  for (const sx of [-1.6, 1.6]) box(g, 0.18, 1.9, 0.18, '#1f8fbf', sx, 0.95, -D / 2);
+  // steps down into the water at each end of the pool, and a ladder
+  for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) box(g, 0.5, 0.04, 1.6, '#f4f2ec', sx * (12.2 - k * 0.5), 0.1 - k * 0.03, -1);
   return g;
 }
 
@@ -346,8 +350,33 @@ export function jameMasjid(): THREE.Group {
   box(g, SX1 - SX0, 0.02, 4.1, '#c9c6bf', (SX0 + SX1) / 2, LIFT + 0.01, -4.7);
 
   // the main building: two storeys, a teal hipped roof
-  const B0 = LIFT, H = 5.6;
-  box(g, 8.2, H, 8, WHITE, 2.5, B0 + H / 2, 1.4);
+  const B0 = LIFT, H = 5.6, HALL = 2.9;
+  // the prayer hall downstairs is open (the kids, Dec 2026): walls round it with the door left open, the storey above on top
+  // (the hall's inside is x -1.4 to 6.4, z -2.4 to 5.2 here; layout.ts walls it to match)
+  const DOOR = { x0: -1.5, x1: -0.3, h: 2.2 };
+  box(g, DOOR.x0 + 1.6, HALL, 0.2, WHITE, (DOOR.x0 - 1.6) / 2, B0 + HALL / 2, -2.5);
+  box(g, 6.6 - DOOR.x1, HALL, 0.2, WHITE, (DOOR.x1 + 6.6) / 2, B0 + HALL / 2, -2.5);
+  box(g, DOOR.x1 - DOOR.x0, HALL - DOOR.h, 0.2, WHITE, (DOOR.x0 + DOOR.x1) / 2, B0 + DOOR.h + (HALL - DOOR.h) / 2, -2.5);
+  box(g, 8.2, HALL, 0.2, WHITE, 2.5, B0 + HALL / 2, 5.3);
+  for (const x of [-1.5, 6.5]) box(g, 0.2, HALL, 8, WHITE, x, B0 + HALL / 2, 1.4);
+  box(g, 8.2, H - HALL, 8, WHITE, 2.5, B0 + HALL + (H - HALL) / 2, 1.4);
+  box(g, 7.8, 0.06, 7.6, '#f1efe8', 2.5, B0 + HALL - 0.03, 1.4);                     // the hall's ceiling
+  // the door frame, and the shoe rack outside the door (shoes off before going in)
+  for (const x of [DOOR.x0, DOOR.x1]) box(g, 0.08, DOOR.h, 0.26, '#6b4a2b', x, B0 + DOOR.h / 2, -2.5);
+  box(g, DOOR.x1 - DOOR.x0 + 0.08, 0.1, 0.26, '#6b4a2b', (DOOR.x0 + DOOR.x1) / 2, B0 + DOOR.h, -2.5);
+  box(g, 1.3, 0.55, 0.32, '#8a5a35', 1.0, B0 + 0.28, -2.85);
+  for (const [sx, c] of [[0.55, '#1d1f22'], [0.85, '#c0392b'], [1.2, '#2c5f8a'], [1.45, '#f2f2f0']] as const) box(g, 0.12, 0.06, 0.26, c, sx, B0 + 0.42, -2.85);
+  // inside: green prayer carpet with rows, the mihrab (the niche showing the way to Mecca, west-north-west from Fiji) on the west wall,
+  // the minbar beside it, a stand with the Quran, and soft lights
+  box(g, 7.8, 0.03, 7.6, '#1f6f4a', 2.5, B0 + 0.015, 1.4);
+  for (let z = -1.6; z <= 4.6; z += 1.2) box(g, 7.6, 0.035, 0.08, '#e3c55a', 2.5, B0 + 0.03, z);
+  box(g, 0.12, 2.3, 1.5, TEAL, -1.34, B0 + 1.15, 1.4);
+  box(g, 0.1, 1.9, 1.0, '#0f4c49', -1.28, B0 + 0.95, 1.4);
+  box(g, 0.14, 0.12, 1.7, '#e3c55a', -1.32, B0 + 2.3, 1.4);
+  for (let i = 0; i < 3; i++) box(g, 0.45, 0.3 * (i + 1), 0.8, '#7a4b2a', -1.0 + i * 0.45, B0 + 0.15 * (i + 1), 2.8);
+  box(g, 0.5, 0.42, 0.36, '#7a4b2a', 0.4, B0 + 0.21, 0.2);
+  box(g, 0.46, 0.06, 0.34, '#1f6f4a', 0.4, B0 + 0.45, 0.2);
+  for (const [lx, lz] of [[1.2, -0.6], [4.0, -0.6], [1.2, 3.4], [4.0, 3.4]]) box(g, 0.6, 0.05, 0.6, '#fff6d6', lx, B0 + HALL - 0.09, lz);
   box(g, 9.0, 0.3, 8.8, TEAL_DARK, 2.5, B0 + H - 0.15, 1.4);
   const roof = new THREE.Mesh(hipGeometry(9.0, 8.8, 1.5), paint(TEAL));
   roof.position.set(2.5, B0 + H, 1.4);
@@ -355,7 +384,6 @@ export function jameMasjid(): THREE.Group {
   for (const x of [2.0, 4.6]) windowAt(g, x, B0 + 3.85, -2.6, 0, 1.8, 1.3);       // the big windows upstairs
   for (const x of [0.2, 2.6, 5.0]) windowAt(g, x, B0 + 1.4, -2.6, 0, 1.2, 1.1);    // downstairs, behind the railings
   for (const y of [1.4, 3.85]) windowAt(g, 6.6, B0 + y, 1.4, -Math.PI / 2, 1.4, 1.2);
-  box(g, 1.0, 2.2, 0.08, '#6b4a2b', -0.9, B0 + 1.1, -2.65);                         // the door
   box(g, 0.85, 0.55, 0.32, '#e9eaea', -0.2, B0 + 3.9, -2.78);                       // an air conditioner
   box(g, 0.6, 0.35, 0.02, '#b8bcbf', -0.2, B0 + 3.9, -2.95);
   masjidSign ??= canvasTexture(512, 64, (c, w, h) => {

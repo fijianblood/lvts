@@ -1,7 +1,7 @@
 // Hop & Climb and the Riddle Hunt (hopClimb.ts). Run with: node --test tests/house/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COLUMNS, columnRect, columnTop, POOL, GROUND, START, SPINNER, spinnerHits, inPool, RIDDLES, RIDDLE_POSTS, gameSolids, ARCH } from '../../src/game/house/hopClimb.ts';
+import { COLUMNS, columnRect, columnTop, POOL, GROUND, START, SPINNER, spinnerHits, inPool, RIDDLES, RIDDLE_POSTS, gameSolids, ARCH, pickRiddle, shuffleAnswers } from '../../src/game/house/hopClimb.ts';
 import { buildStaticWorld, roamSolids, blocked, JUMP, JUMP_ROAM, jumpSpeed } from '../../src/game/house/collision.ts';
 import { heightAt, roomAtLevel, MCFARLANE } from '../../src/game/house/layout.ts';
 import { RAIWAI_TREES } from '../../src/game/house/raiwaiPlan.ts';
@@ -60,8 +60,10 @@ test('Hop & Climb: the spinning bar knocks you over where it is, not elsewhere',
   assert.equal(spinnerHits(SPINNER.x + 6, SPINNER.z, 0.28, 0), false);
 });
 
-test('the Riddle Hunt: six posts by the road, each with a riddle and one right answer', () => {
-  assert.equal(RIDDLES.length, RIDDLE_POSTS.length);
+test('the Riddle Hunt: six posts by the road, lots of riddles (no repeats), each with one right answer', () => {
+  assert.equal(RIDDLE_POSTS.length, 6);
+  assert.ok(RIDDLES.length >= 50, 'enough riddles that they can\'t just be learnt');
+  assert.equal(new Set(RIDDLES.map((r) => r.q)).size, RIDDLES.length, 'a riddle twice');
   for (const r of RIDDLES) {
     assert.ok([0, 1, 2].includes(r.answer));
     assert.equal(new Set(r.options).size, 3, `repeated answers in "${r.q}"`);
@@ -77,4 +79,20 @@ test('the Riddle Hunt: six posts by the road, each with a riddle and one right a
   // and they are in the free-roam world, so you bump into them
   const roam = roamSolids().rects;
   for (const p of RIDDLE_POSTS) assert.ok(roam.some((r) => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1));
+});
+
+test('the Riddle Hunt: a riddle you had lately is not asked again, and the answers come in a new order', () => {
+  const recent = RIDDLES.map((_, i) => i).filter((i) => i !== 7);
+  assert.equal(pickRiddle(recent, () => 0.99), 7, 'only one left that you have not had');
+  assert.ok(RIDDLES[pickRiddle(RIDDLES.map((_, i) => i))], 'had them all: any one');
+  let seed = 1;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const places = new Set<number>();
+  for (let k = 0; k < 30; k++) {
+    const r = RIDDLES[0], sh = shuffleAnswers(r, rand);
+    assert.equal(sh.options[sh.answer], r.options[r.answer], 'the right answer stays right');
+    assert.deepEqual([...sh.options].sort(), [...r.options].sort());
+    places.add(sh.answer);
+  }
+  assert.equal(places.size, 3, 'the right answer turns up in every place');
 });

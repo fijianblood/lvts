@@ -30,7 +30,7 @@ export interface LinkEvents {
   busy(v: number): void;
   chat(id: string, text: string): void;
   /** Something to tell the player: a message that didn't go, a mute, a report received. */
-  notice(text: string): void;
+  notice(text: string, why?: string): void;
   /** LvTS approved or removed a build: fetch the builds again. */
   builds?(): void;
 }
@@ -164,7 +164,7 @@ export class WorldLink {
       case 'ride': this.on.ride(String(m.id), typeof m.d === 'string' ? m.d : undefined, typeof m.s === 'number' ? m.s : undefined); break;
       case 'busy': this.on.busy(Number(m.v)); break;
       case 'c': this.on.chat(String(m.id), String(m.text)); break;
-      case 'no': this.on.notice(String(m.text)); break;
+      case 'no': this.on.notice(String(m.text), typeof m.why === 'string' ? m.why : undefined); break;
       case 'builds': this.on.builds?.(); break;
       case 'muted': this.on.notice(`You can't chat for a while (until ${new Date(Number(m.until)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}) after several blocked messages.`); break;
       case 'reported': this.on.notice('Thanks. Your report went to LvTS, who will look at it.'); break;

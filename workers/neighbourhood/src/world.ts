@@ -56,8 +56,8 @@ export const POSES = 9;
 export const DRIVE_FIRST = 4;
 /** The vehicle (0 to 5) a pose is driving, or -1 if it isn't one. */
 export const vehicleOf = (pose: number | undefined): number => (pose !== undefined && pose >= DRIVE_FIRST && pose <= POSES ? pose - DRIVE_FIRST : -1);
-/** Passenger seats in each vehicle, besides the driver's: the car, the red car, the pickup (front and two behind), the bus, and the two new pickups. A test checks these against the seats the game draws (vehicles.ts). */
-export const PASSENGER_SEATS: readonly number[] = [1, 1, 3, 11, 3, 3];
+/** Passenger seats in each vehicle, besides the driver's: the car, the red car, the pickup (front, two behind and four in the tray), the bus, and the two new pickups (the same). A test checks these against the seats the game draws (vehicles.ts). */
+export const PASSENGER_SEATS: readonly number[] = [1, 1, 7, 11, 7, 7];
 /** How near (m, between the middles) a player must be to the vehicle they get into. */
 export const RIDE_REACH = 9;
 export interface Pub { id: string; n: string; f?: string; l?: VisitorLook; p: Pos; /** Riding as a passenger: the driver's id and the seat. */ r?: [string, number] }

@@ -23,7 +23,7 @@ test('seats: every passenger seat is inside its vehicle, away from the driver an
       for (const [j, t] of seats.entries()) if (j > i) assert.ok(Math.hypot(s[0] - t[0], s[2] - t[2]) > 0.8, `${kind} seats ${i} and ${j} are apart`);
     }
   }
-  assert.deepEqual(KINDS.map((k) => RIDE_SEATS[k].length), [1, 3, 11]);
+  assert.deepEqual(KINDS.map((k) => RIDE_SEATS[k].length), [1, 7, 11]);   // the pickup: twin cab and four in the tray
 });
 
 test('seats: a seat in the vehicle is where it should be in the world, whichever way it faces', () => {

@@ -20,6 +20,7 @@ import { USP } from './uspCampus.ts';
 import { gameSolids } from './hopClimb.ts';
 import { sunsetSolids } from './sunsetDrive.ts';
 import { christmasSolids } from './christmas.ts';
+import { poolSolids } from './swim.ts';
 
 export interface Circle { x: number; z: number; r: number; /** Its top (world y), if you can jump onto it. */ top?: number; /** Where it starts (world y), if it's up on an upper floor. */ bottom?: number }
 /**
@@ -91,6 +92,8 @@ export function roamSolids(): StaticWorld {
     if (it.kind === 'campus' && f.x0 >= USP.x0 && f.x1 <= USP.x1 && f.z0 >= USP.z0 && f.z1 <= USP.z1) continue;
     // the arena is round (raiwai.ts arena(): a drum 34 m across the middle): its square footprint left an invisible wall round it
     if (it.kind === 'arena') { arenas.push({ x: it.x, z: it.z, r: 34.2 }); continue; }
+    // the pool's lot is open now (you can swim): just its stand and its front fence (swim.ts)
+    if (it.kind === 'pool') { rects.push(...poolSolids()); continue; }
     rects.push({ x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1 });
   }
   // Hop & Climb and the riddle posts (hopClimb.ts)

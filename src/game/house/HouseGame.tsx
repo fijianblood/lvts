@@ -293,6 +293,8 @@ export default function HouseGame() {
   const [hop, setHop] = useState<{ time: number | null; best: number | null }>({ time: null, best: null });
   // the USP Room Finder kiosk at the campus (sunsetDrive.ts)
   const [kiosk, setKiosk] = useState(false);
+  // asleep in a bed (the screen dims till morning)
+  const [asleep, setAsleep] = useState(false);
   // the Build Zone (buildZone.ts): which plot's panel is open, what's typed, and how the build is going
   const [buildPlot, setBuildPlot] = useState<number | null>(null);
   // adding to a build (furniture inside a house…): the build it goes on, and the stud you're standing on
@@ -358,11 +360,13 @@ export default function HouseGame() {
   const answerRiddle = useCallback((choice: number) => {
     const e = engineRef.current;
     if (!e || !riddle) return;
-    if (e.answerRiddle(riddle.index, choice)) {
+    const res = e.answerRiddle(riddle.index, choice);
+    if (!res) { closeRiddle(); return; }
+    if (res.ok) {
       const [n, t] = [riddles[0] + 1, riddles[1]];
-      showToast(n >= t ? `🎉 Vinaka! You solved every riddle! ⭐ ${n}/${t}` : `✅ Correct! It's ${riddle.options[choice].toLowerCase()}. ⭐ ${n}/${t}`, 'star');
-      closeRiddle();
-    } else showToast('🤔 Not quite. Try again!', 'info');
+      showToast(n >= t ? `🎉 Vinaka! You solved every riddle! +1 ⭐` : `✅ Correct! It's ${res.answer.toLowerCase()}. +1 ⭐ (${n}/${t} posts)`, 'star');
+    } else showToast(`🤔 Not quite: it was ${res.answer.toLowerCase()}. This post will have a new riddle soon.`, 'info');
+    closeRiddle();
   }, [riddle, riddles, showToast, closeRiddle]);
   // 1, 2 or 3 picks an answer; Esc closes the riddle
   useEffect(() => {
@@ -475,6 +479,7 @@ export default function HouseGame() {
           onHop: (h) => setHop(h),
           onBuildHere: (plot, parent, at) => { setShop(null); setPromo(null); setKiosk(false); setBuildMsg(''); setBuildOn({ parent, at }); setBuildPlot(plot); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); },
           onBuildPlot: (plot) => { setShop(null); setPromo(null); setKiosk(false); setBuildMsg(''); setBuildOn(null); setBuildPlot(plot); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); },
+          onSleep: (on) => setAsleep(on),
           onKiosk: () => { setShop(null); setPromo(null); setKiosk(true); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); },
           onChores: (c) => setChores(c),
           onWork: (w) => setWork(w),
@@ -822,6 +827,8 @@ export default function HouseGame() {
           <p className="hh-kiosk-note">{buildOn ? 'Tip: stand where you want it, inside the house. ' : 'Houses are big enough to walk in: go inside and press E to add furniture. '}Everyone sees it after LvTS checks it. 10 builds a day.</p>
         </div>
       )}
+
+      {phase === 'playing' && asleep && <div className="hh-sleep" role="status"><span>💤 Sleeping…</span></div>}
 
       {/* The USP Room Finder kiosk: Samuel Ganey Tubuna's 3D campus map, on his own site */}
       {phase === 'playing' && kiosk && !talk && (
@@ -1326,6 +1333,8 @@ body.hh-playing .dock, body.hh-playing .lvts-chat-bubble { opacity: 0 !important
 .hh-build-ideas { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .hh-build-ideas button { font: inherit; font-size: 0.78rem; padding: 4px 9px; border-radius: 999px; border: 1px solid #ddd6fe; background: #f5f3ff; color: #4c1d95; cursor: pointer; }
 .hh-build button[type=submit] { width: 100%; }
+.hh-sleep { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; background: rgba(5,8,20,0.92); color: #e0e7ff; font-size: 1.6rem; font-weight: 800; animation: hh-sleep 2.6s ease-in-out; pointer-events: none; }
+@keyframes hh-sleep { 0% { opacity: 0; } 20% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
 .hh-kiosk-note { font-size: 0.82rem; line-height: 1.4; margin: 0 2px 8px; opacity: 0.9; }
 a.hh-riddle-a { justify-content: center; text-decoration: none; }
 .hh-shop { position: absolute; top: 56px; left: 12px; width: min(380px, 70%); max-height: calc(100% - 130px); overflow-y: auto; background: #fff; color: #0f172a; border-radius: 16px; border: 2px solid #bae6fd; box-shadow: 0 16px 40px rgba(15,23,42,0.3); padding: 10px 12px; z-index: 4; pointer-events: auto; font-size: 0.82rem; }

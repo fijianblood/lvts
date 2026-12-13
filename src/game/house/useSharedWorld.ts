@@ -101,7 +101,7 @@ export function useSharedWorld(engine: HouseEngine | null, who: JoinWho | null) 
       },
       ride: (id, d, s) => { if (id === link.me) engine.rideConfirmed(d, s); else engine.remoteRide(id, d, s); },
       busy: (v) => engine.vehicleBusy(v),
-      notice: (text) => add({ kind: 'sys', text }),
+      notice: (text, why) => { add({ kind: 'sys', text }); if (why === 'ride') engine.notice(`🚗 ${text}`); },
       builds: () => window.dispatchEvent(new Event(BUILDS_CHANGED)),
     }, () => engine.netQuiet());
     linkRef.current = link;

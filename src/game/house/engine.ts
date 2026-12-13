@@ -42,9 +42,17 @@ import { VEHICLES, DIMS, vehicleModel, nextSpeed, steerFor, drive, bumpers, outl
 import { RIDE_SEATS, inVehicle, pickSeat, alightSpot } from './rides.ts';
 import { vehicleBody, walkerBody } from './crowd.ts';
 import { PLOTS, ZONE, ZONE_Y, PLATE, PLOT_SIZE, CELL, GRID, brickBox, brickColor, buildObstacles, type Build } from './buildZone.ts';
+import { waterAt, SINK, SWIM_SPEED } from './swim.ts';
 import { isFestive, TREE, TREE_H, TREE_R, ARCH as XMAS_ARCH, GATE_LIGHTS, PALMS as XMAS_PALMS } from './christmas.ts';
 import { sunsetWeight, sunsetHour, ARCH_X, RINGS, RING_R, NEON, KIOSK } from './sunsetDrive.ts';
-import { COLUMNS, columnTop, columnRect, START, SPINNER, spinnerAngle, spinnerHits, ARCH, inPool, POOL, GROUND, RIDDLES, RIDDLE_POSTS, POST_BRICKS, type Column } from './hopClimb.ts';
+import { COLUMNS, columnTop, columnRect, START, SPINNER, spinnerAngle, spinnerHits, ARCH, inPool, POOL, GROUND, RIDDLES, RIDDLE_POSTS, POST_BRICKS, RIDDLE_WAIT, RIDDLE_RECENT, pickRiddle, shuffleAnswers, type Column } from './hopClimb.ts';
+/** The beds at home (layout.ts bed()): the kids' two, bedroom 3's and the main bedroom's (x, z of the mattress's middle). */
+const BEDS: [number, number][] = [[6.95, 0.15], [8.85, 0.15], [9.9, -2.45], [8.0, -6.45]];
+/** Night: when the beds offer sleep; and the hour you wake up. */
+const isNight = (h: number) => h >= 18.75 || h < 5.5;
+const WAKE_HOUR = 7;
+/** The riddles you've had lately on this device (hopClimb.ts pickRiddle won't ask them again yet). */
+const RIDDLES_SEEN = 'noqublox-riddles-seen';
 import { partModel, goldenChip, palm, bushTree, banana, breadfruit, van, paint, type Finish, type Detail } from './models.ts';
 
 export type GameState = 'intro' | 'playing' | 'paused' | 'won';
@@ -96,6 +104,8 @@ export interface EngineCallbacks extends ChoreCallbacks {
   onHop?: (h: { time: number | null; best: number | null }) => void;
   /** You pressed E at the USP Room Finder kiosk. */
   onKiosk?: () => void;
+  /** You went to sleep (true) and woke up in the morning (false): the game dims the screen meanwhile. */
+  onSleep?: (asleep: boolean) => void;
   /** You pressed E at a Build Zone plot's sign. */
   onBuildPlot?: (plot: number) => void;
   /** You pressed E standing on a plot with a build (inside a house…): add something where you stand. */
@@ -483,7 +493,7 @@ interface Item {
   golden: boolean; taken: boolean; seen: boolean; phase: number; base: number;
 }
 interface Burst { mesh: THREE.InstancedMesh; vel: THREE.Vector3[]; t: number }
-type FocusKind = 'door' | 'window' | 'poster' | 'npc' | 'cat' | 'shop' | 'promo' | 'seat' | 'vehicle' | 'ride' | 'riddle' | 'kiosk' | 'plot' | 'buildhere' | ChoreFocus;
+type FocusKind = 'door' | 'window' | 'poster' | 'npc' | 'cat' | 'shop' | 'promo' | 'seat' | 'vehicle' | 'ride' | 'riddle' | 'kiosk' | 'plot' | 'buildhere' | 'bed' | ChoreFocus;
 
 const HOP_BEST = 'noqublox-hop-best';
 
@@ -537,7 +547,17 @@ export class HouseEngine {
   private spinBar = new THREE.Group();
   private hopStar: THREE.Object3D | null = null;
   private riddleSigns: THREE.Mesh[] = [];
+  /** Sleeping (the kids, Dec 2026): at night you can sleep in a bed at home and wake up in the morning. */
+  /** In the water (swim.ts), and whether you've been told how swimming works. */
+  private swimming = false;
+  private toldSwim = false;
+  private hourShift = 0;
+  private hourNow = 12;
+  private sleepUntil = -1;
   private riddleDone: boolean[] = RIDDLE_POSTS.map(() => false);
+  /** The riddle each post is asking now (picked when you walk up, kept until it's answered), and when a post asks again after a wrong answer. */
+  private riddleNow: ({ r: number; options: string[]; answer: number } | null)[] = RIDDLE_POSTS.map(() => null);
+  private riddleWait: number[] = RIDDLE_POSTS.map(() => -1);
   private askMat: THREE.Material[] = [];
   private solvedMat: THREE.Material[] = [];
   private hop = { check: [START.x, columnTop(START), START.z] as XYZ, onStart: false, time: -1, best: null as number | null, told: -1 };
@@ -1318,8 +1338,9 @@ export class HouseEngine {
       base.position.y = -h / 2;
       g.add(base);
     }
-    // houses and the temple stand at the low (road) side and build up the slope themselves
-    g.position.set(it.x, it.kind === 'house' || it.kind === 'temple' ? lo : hi, it.z);
+    // houses, the temple and the masjid stand at the low (road) side and build up the slope themselves (the masjid draws its
+    // own raised yard and steps; standing it on the yard's height floated it 1.2 m up)
+    g.position.set(it.x, it.kind === 'house' || it.kind === 'temple' || it.kind === 'masjid' ? lo : hi, it.z);
     g.rotation.y = FACE_ANGLE[it.face];
     return g;
   }
@@ -2165,21 +2186,34 @@ export class HouseEngine {
     this.hop.told = -1;
     try { const v = Number(localStorage.getItem(HOP_BEST)); this.hop.best = v > 0 ? v : null; } catch { this.hop.best = null; }
     this.riddleDone = RIDDLE_POSTS.map(() => false);
+    this.riddleNow = RIDDLE_POSTS.map(() => null);
+    this.riddleWait = RIDDLE_POSTS.map(() => -1);
     for (const m of this.riddleSigns) m.material = this.askMat;
     this.cb.onRiddles?.(0, RIDDLE_POSTS.length);
     this.cb.onHop?.({ time: null, best: this.hop.best });
   }
 
-  /** Answer the riddle at post i with option `choice`: true if it's right (the post turns into a star). */
-  answerRiddle(i: number, choice: number): boolean {
-    if (i < 0 || i >= RIDDLES.length || this.riddleDone[i]) return false;
-    if (choice !== RIDDLES[i].answer) return false;
+  /**
+   * Answer the riddle at post i with option `choice`. Right: the post turns into a star and you earn a star. Wrong: the
+   * post shows the answer and thinks up a new riddle (RIDDLE_WAIT seconds). Null if there's no riddle there to answer.
+   */
+  answerRiddle(i: number, choice: number): { ok: boolean; answer: string } | null {
+    const now = this.riddleNow[i];
+    if (i < 0 || i >= RIDDLE_POSTS.length || this.riddleDone[i] || !now) return null;
+    const answer = now.options[now.answer];
+    this.riddleNow[i] = null;
+    if (choice !== now.answer) {
+      this.riddleWait[i] = this.time + RIDDLE_WAIT;
+      this.sfx.boing();
+      return { ok: false, answer };
+    }
     this.riddleDone[i] = true;
+    this.chores.award(1);
     this.riddleSigns[i].material = this.solvedMat;
     this.sfx.golden();
     const n = this.riddleDone.filter(Boolean).length;
     this.cb.onRiddles?.(n, RIDDLE_POSTS.length);
-    return true;
+    return { ok: true, answer };
   }
 
   /** Back to the last checkpoint (fell in, or the bar got you). */
@@ -2831,8 +2865,14 @@ export class HouseEngine {
     const root = r.rig.root;
     const s = pickSeat(r.carKind, taken, { x: root.position.x, z: root.position.z, yaw: root.rotation.y }, this.pos);
     if (s < 0) { this.cb.onHint?.(`🚗 ${r.name}'s ${VEHICLES[vehicleForPose(r.pose)]?.name ?? 'vehicle'} is full.`); return; }
+    // tell the world where you are first: it checks you're next to the vehicle, and your last move may not have gone yet
+    this.net.nudge();
     this.net.ride(id, s);
+    this.cb.onHint?.(s >= 3 && r.carKind === 'pickup' ? '🛻 Hopping in the back…' : '🚗 Getting in…');
   }
+
+  /** Something the shared world said that needs seeing now (it couldn't seat you, say): shown as a hint, not only in the chat. */
+  notice(text: string) { this.cb.onHint?.(text); }
 
   /** Get out of the vehicle you're riding in, beside your seat if there's room (the world is told too). */
   alight() { if (this.riding) this.endRide(true); }
@@ -3035,7 +3075,7 @@ export class HouseEngine {
   jump() {
     if (this.state !== 'playing' || this.driving >= 0 || this.riding) return;
     if (this.seat) { this.standUp(); return; }
-    if (this.air || this.char.crawl) return;
+    if (this.air || this.char.crawl || this.swimming) return;
     this.air = true;
     const j = this.mode === 'explore' ? JUMP_ROAM : JUMP;
     this.vy = jumpSpeed((this.char.look.kind === 'kid' ? j.kid : j.up) * (this.onBouncy() ? BOUNCE.jump : 1));
@@ -3070,6 +3110,12 @@ export class HouseEngine {
     }
     if (f.kind === 'ride') { const id = this.rideTargets[f.index]; if (id) this.boardRemote(id); return; }
     if (f.kind === 'kiosk') { this.cb.onKiosk?.(); this.sfx.pickup(); return; }
+    if (f.kind === 'bed') {
+      if (this.seat) this.standUp();
+      this.sleepUntil = this.time + 2.6;
+      this.cb.onSleep?.(true);
+      return;
+    }
     if (f.kind === 'plot') { this.cb.onBuildPlot?.(f.index); this.sfx.pickup(); return; }
     if (f.kind === 'buildhere') {
       const b = this.plotBuilds[f.index], p = PLOTS[f.index];
@@ -3080,8 +3126,18 @@ export class HouseEngine {
       return;
     }
     if (f.kind === 'riddle') {
-      const r = RIDDLES[f.index];
-      this.cb.onRiddle?.({ index: f.index, q: r.q, options: [...r.options] });
+      const i = f.index;
+      if (this.time < this.riddleWait[i]) { this.cb.onHint?.(`🤔 This post is thinking of a new riddle… back in ${Math.ceil(this.riddleWait[i] - this.time)} s`); return; }
+      // a new riddle each time (not one you've had lately), the answers in a new order
+      if (!this.riddleNow[i]) {
+        let recent: number[] = [];
+        try { const v = JSON.parse(localStorage.getItem(RIDDLES_SEEN) ?? '[]'); if (Array.isArray(v)) recent = v.filter((n) => Number.isInteger(n)); } catch { /* none kept */ }
+        const r = pickRiddle([...recent, ...this.riddleNow.flatMap((x) => (x ? [x.r] : []))]);
+        try { localStorage.setItem(RIDDLES_SEEN, JSON.stringify([...recent, r].slice(-RIDDLE_RECENT))); } catch { /* fine */ }
+        this.riddleNow[i] = { r, ...shuffleAnswers(RIDDLES[r]) };
+      }
+      const now = this.riddleNow[i]!;
+      this.cb.onRiddle?.({ index: i, q: RIDDLES[now.r].q, options: [...now.options] });
       this.sfx.pickup();
       return;
     }
@@ -3290,7 +3346,9 @@ export class HouseEngine {
   /** Point the sky, sun, fill light and fog at the current local time (or the ?time= preview). */
   private updateDayNight(force = false) {
     // Sunset Drive keeps its stretch of road at golden hour (sunsetDrive.ts)
-    const raw = this.timeOverride ?? hourOf(new Date());
+    // after a night's sleep your day runs on from the morning (this game only)
+    const raw = ((this.timeOverride ?? hourOf(new Date())) + this.hourShift) % 24;
+    this.hourNow = raw;
     const hour = this.mode === 'explore' ? sunsetHour(raw, sunsetWeight(this.pos[0], this.pos[1])) : raw;
     const sky: Sky = skyAt(hour);
     this.sun.color.copy(sky.sun);
@@ -3392,7 +3450,8 @@ export class HouseEngine {
       fz = -cos * fwd - sin * side;
       const len = Math.hypot(fx, fz);
       if (len > 1) { fx /= len; fz /= len; }
-      const speed = run ? this.char.run : this.char.walk;
+      // swimming is slower than walking
+      const speed = (run ? this.char.run : this.char.walk) * (this.swimming ? SWIM_SPEED : 1);
       // sitting: on a swing W and S swing you; on a bench or the ground, moving gets you up
       if (this.seat?.kind === 'swing') this.ride(dt, fwd);
       else if (this.seat && Math.hypot(fwd, side) > 0.1) this.standUp();
@@ -3439,6 +3498,13 @@ export class HouseEngine {
       this.checkPickups();
       if (this.mode === 'explore' && this.driving < 0 && !this.riding) this.stepGames(dt);
       if (this.mode === 'explore') this.stepSunset();
+      if (this.sleepUntil >= 0 && this.time > this.sleepUntil) {
+        this.sleepUntil = -1;
+        this.hourShift = (this.hourShift + ((WAKE_HOUR - this.hourNow + 24) % 24)) % 24;
+        this.updateDayNight(true);
+        this.cb.onSleep?.(false);
+        this.cb.onHint?.('☀️ Good morning! Time for chores?');
+      }
       if (this.mode === 'explore' && this.xmasLights.length) this.stepChristmas();
       this.chores.update(dt, this.pos);
       if (room?.id === 'treehouse' && !this.lookedOut) {
@@ -3463,7 +3529,14 @@ export class HouseEngine {
     // in the air, gravity until you land; walk off the edge of something and you drop
     // (on a swing, the swing holds you up)
     if (this.driving < 0 && !this.riding) {
-    const ground = floorAt(this.pos[0], this.pos[1], this.floorY);
+    // in the pool or the sea (swim.ts): you sink to your shoulders, your head above the water
+    const water = this.mode === 'explore' ? waterAt(this.pos[0], this.pos[1]) : null;
+    if ((water !== null) !== this.swimming) {
+      this.swimming = water !== null;
+      this.sfx.boing();
+      if (this.swimming && !this.toldSwim) { this.toldSwim = true; this.cb.onHint?.('🏊 Splash! You\'re swimming. Swim back to the edge to climb out.'); }
+    }
+    const ground = water !== null ? water - SINK : floorAt(this.pos[0], this.pos[1], this.floorY);
     const lifted = this.air || this.floorY > ground + LIFTED;
     const floor = lifted ? Math.max(ground, supportAt(this.pos, r, this.solid, this.floorY)) : ground;
     if (this.seat?.kind === 'swing') {
@@ -3649,6 +3722,8 @@ export class HouseEngine {
       }
     }
     if (this.mode === 'explore') consider('kiosk', 0, KIOSK.x, KIOSK.z, 2.4, 0.4);
+    // the beds at home, at night: sleep till morning
+    if (this.driving < 0 && !this.riding && isNight(this.hourNow) && this.sleepUntil < 0) BEDS.forEach(([bx, bz], i) => consider('bed', i, bx, bz, 2.1, 1.2));   // at night sleeping comes before making the bed
     if (this.mode === 'explore' && this.driving < 0) PLOTS.forEach((p, i) => consider('plot', i, p.sign.x, p.sign.z, 2.4, 0.4));
     // standing on a plot with a build (inside a house…): add something right here
     const onPlot = this.mode === 'explore' && this.driving < 0 ? this.plotHere() : -1;
@@ -3675,6 +3750,7 @@ export class HouseEngine {
     }
     if (b?.kind === 'riddle') text = `${key} · Read the riddle`;
     if (b?.kind === 'kiosk') text = `${key} · USP Room Finder (3D campus map)`;
+    if (b?.kind === 'bed') text = `${key} · Sleep till morning 💤`;
     if (b?.kind === 'plot') text = `${key} · Build on plot ${b.index + 1}`;
     if (b?.kind === 'buildhere') text = `${key} · Build something here (a bed, a table…)`;
     if (b?.kind === 'promo') text = `${key} · You found a hidden reward card! Pick it up`;
