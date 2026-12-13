@@ -29,6 +29,9 @@ import { SHOP_PROMOS, type PromoId } from './promos.ts';
 import { Minimap } from './minimap.ts';
 import { shopTall } from './shopInsides.ts';
 import { Sfx } from './audio.ts';
+import { CarRadio } from './radio.ts';
+import { FixIt, GEN_USE, FIX_SECS, FIX_STARS } from './fixit.ts';
+import { Animals, PETS } from './zoo.ts';
 import * as T from './textures.ts';
 import * as R from './raiwai.ts';
 import { raiwaiArrival, type Side } from '../suva/raiwaiLink.ts';
@@ -47,7 +50,7 @@ import { PLOTS, ZONE, ZONE_Y, PLATE, PLOT_SIZE, CELL, GRID, brickBox, brickColor
 import { waterAt, SINK, SWIM_SPEED } from './swim.ts';
 import { isFestive, TREE, TREE_H, TREE_R, ARCH as XMAS_ARCH, GATE_LIGHTS, PALMS as XMAS_PALMS } from './christmas.ts';
 import { sunsetWeight, sunsetHour, ARCH_X, RINGS, RING_R, NEON, KIOSK } from './sunsetDrive.ts';
-import { COLUMNS, columnTop, columnRect, START, SPINNER, spinnerAngle, spinnerHits, ARCH, inPool, POOL, GROUND, RIDDLES, RIDDLE_POSTS, POST_BRICKS, RIDDLE_WAIT, RIDDLE_RECENT, pickRiddle, shuffleAnswers, type Column } from './hopClimb.ts';
+import { COLUMNS, columnTop, columnRect, START, SPINNER, spinnerAngle, spinnerHits, ARCH, inPool, POOL, GROUND, RIDDLES, RIDDLE_POSTS, POST_BRICKS, RIDDLE_WAIT, RIDDLE_RECENT, pickRiddle, shuffleAnswers, HARD_STARS, type Column } from './hopClimb.ts';
 /** The beds at home (layout.ts bed()): the kids' two, bedroom 3's and the main bedroom's (x, z of the mattress's middle). */
 const BEDS: [number, number][] = [[6.95, 0.15], [8.85, 0.15], [9.9, -2.45], [8.0, -6.45]];
 /** Night: when the beds offer sleep; and the hour you wake up. */
@@ -114,6 +117,10 @@ export interface EngineCallbacks extends ChoreCallbacks {
   onBuildHere?: (plot: number, parent: Build, at: [number, number]) => void;
   /** Out in the real Suva (past the edge of the hand-built map): the street you're on and the suburb, from OpenStreetMap; null again when you're back in Raiwai. */
   onStreet?: (s: { street: string | null; suburb: string | null } | null) => void;
+  /** You got into a vehicle (driving or riding) or out of one: the radio button shows while you're in. */
+  onInCar?: (inCar: boolean) => void;
+  /** The radio's station changed (its name, or null for off). */
+  onRadio?: (station: string | null) => void;
 }
 
 export interface EngineOptions { touch: boolean; baseUrl: string }
@@ -495,7 +502,7 @@ interface Item {
   golden: boolean; taken: boolean; seen: boolean; phase: number; base: number;
 }
 interface Burst { mesh: THREE.InstancedMesh; vel: THREE.Vector3[]; t: number }
-type FocusKind = 'door' | 'window' | 'poster' | 'npc' | 'cat' | 'shop' | 'promo' | 'seat' | 'vehicle' | 'ride' | 'riddle' | 'kiosk' | 'plot' | 'buildhere' | 'bed' | ChoreFocus;
+type FocusKind = 'door' | 'window' | 'poster' | 'npc' | 'cat' | 'shop' | 'promo' | 'seat' | 'vehicle' | 'ride' | 'riddle' | 'kiosk' | 'plot' | 'buildhere' | 'bed' | 'fix' | 'generator' | 'pet' | ChoreFocus;
 
 const HOP_BEST = 'noqublox-hop-best';
 
@@ -598,6 +605,20 @@ export class HouseEngine {
   private bursts: Burst[] = [];
   private minimap: Minimap;
   readonly sfx = new Sfx();
+  /** The car radio (radio.ts): plays while you're in a vehicle and the game is running. */
+  readonly radio = new CarRadio();
+  private wasInCar = false;
+  /** The HARD course's trophy: its stars are paid once a visit. */
+  private hardDone = false;
+  /** The zoo's animals and the pets (zoo.ts); the dog you're petting stays still a moment. */
+  private animals: Animals | null = null;
+  private petting = { dog: -1, until: 0 };
+  private hardSaid = false;
+  /** Fix-it jobs (fixit.ts): the broken-down car's smoke, the lamps that go off in a blackout, where you stood to start a fix. */
+  private fixit = new FixIt();
+  private smoke: THREE.Mesh[] = [];
+  private lampGlow: THREE.Mesh | null = null;
+  private fixAt: [number, number] = [0, 0];
   private fanHead?: THREE.Object3D;
   private clock?: { tex: THREE.CanvasTexture; redraw: () => void };
   private textures: THREE.Texture[] = [];
@@ -736,6 +757,9 @@ export class HouseEngine {
     this.buildGames();
     this.buildSunset();
     if (isFestive(new Date())) this.buildChristmas();
+    // the zoo, and the dogs at home
+    this.animals = new Animals();
+    this.scene.add(this.animals.group);
     this.buildZone();
     this.buildItems();
     this.chores = new ChoreSystem(this.scene, {
@@ -831,7 +855,7 @@ export class HouseEngine {
     // the signs drawn in code (coming-soon boards, the LvTS plaques…): one mesh per texture
     for (const [name, list] of this.namedPlanes) this.scene.add(new THREE.Mesh(mergeGeometries(list), new THREE.MeshStandardMaterial({ map: this.named.get(name) })));
     this.namedPlanes.clear();
-    if (glow.length) this.scene.add(new THREE.Mesh(mergeGeometries(glow), new THREE.MeshBasicMaterial({ color: '#fffdf5' })));
+    if (glow.length) { this.lampGlow = new THREE.Mesh(mergeGeometries(glow), new THREE.MeshBasicMaterial({ color: '#fffdf5' })); this.scene.add(this.lampGlow); }
 
     // the bedroom-3 fan head, animated
     const fan = new THREE.Group();
@@ -2174,6 +2198,14 @@ export class HouseEngine {
     for (const c of COLUMNS) {
       const r = columnRect(c);
       push(b, c.color, boxGeo(r.x0, GROUND - 0.05, r.z0, r.x1, columnTop(c), r.z1));
+      if (c.kind === 'gold') {
+        // a gold trophy on the HARD course's last block
+        const t = columnTop(c), cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
+        push(b, '#1f2937', boxGeo(cx - 0.3, t, cz - 0.3, cx + 0.3, t + 0.2, cz + 0.3), false);
+        push(b, '#d4a72c', boxGeo(cx - 0.06, t + 0.2, cz - 0.06, cx + 0.06, t + 0.5, cz + 0.06), false);
+        push(b, '#d4a72c', boxGeo(cx - 0.28, t + 0.5, cz - 0.28, cx + 0.28, t + 1.0, cz + 0.28), false);
+        for (const sx of [-1, 1]) push(b, '#d4a72c', boxGeo(cx + sx * 0.28, t + 0.65, cz - 0.04, cx + sx * 0.42, t + 0.9, cz + 0.04), false);
+      }
       if (c.kind === 'check') {
         // a white pole with a green flag on the checkpoints
         push(b, '#f4f4f2', boxGeo(r.x0 + 0.05, columnTop(c), r.z0 + 0.05, r.x0 + 0.17, columnTop(c) + 1.9, r.z0 + 0.17), false);
@@ -2327,6 +2359,14 @@ export class HouseEngine {
       this.cb.onHint?.(`⭐ You made it to the top! ${t.toFixed(1)} s${best ? ' · your best yet!' : ` · best ${h.best!.toFixed(1)} s`}`);
       this.cb.onHop?.({ time: null, best: h.best });
     }
+    if (on?.kind === 'gold') {
+      if (!this.hardDone) {
+        this.hardDone = true;
+        this.chores.award(HARD_STARS);
+        this.sfx.golden();
+        this.cb.onHint?.(`🏆 You beat the HARD course! +${HARD_STARS} ⭐`);
+      } else if (!this.hardSaid) { this.hardSaid = true; this.cb.onHint?.('🏆 The top of the HARD course again! (its stars are once a visit)'); }
+    } else if (on) this.hardSaid = false;
     if (!this.air && Math.abs(this.floorY - SPINNER.top) < 0.08 && spinnerHits(x, z, this.char.radius, spinnerAngle(this.time))) {
       this.hopRespawn('💥 Bonk! Jump over the spinning bar.');
       return;
@@ -3099,6 +3139,7 @@ export class HouseEngine {
     this.sfx.unlock();
     if (this.state === 'intro') { this.yaw = SPAWN.yaw; this.pitch = 0; }
     this.state = 'playing';
+    this.radio.setRunning(true);
     this.requestLock();
     this.last = 0;
     this.kick();
@@ -3107,6 +3148,7 @@ export class HouseEngine {
   pause(reason: 'lock-lost' | 'poster' | 'manual' = 'manual') {
     if (this.state !== 'playing') return;
     this.state = 'paused';
+    this.radio.setRunning(false);
     this.endTalk();
     this.chores.stopWork();
     this.keys.clear();
@@ -3119,6 +3161,7 @@ export class HouseEngine {
     if (this.state !== 'paused') return;
     this.sfx.unlock();
     this.state = 'playing';
+    this.radio.setRunning(true);
     this.requestLock();
     this.last = 0;
     this.kick();
@@ -3166,19 +3209,68 @@ export class HouseEngine {
     this.cb.onMap?.(this.minimap.expanded);
     return this.minimap.expanded;
   }
-  setMuted(m: boolean) { this.sfx.muted = m; }
+  setMuted(m: boolean) { this.sfx.muted = m; this.radio.setMuted(m); }
+
+  /** Fix-it jobs: breakdowns and blackouts come along now and then; a fix runs while you stand still. */
+  private stepFixIt(dt: number) {
+    const parked = this.cars.map((_, i) => i).filter((i) => i !== this.driving && this.cars[i].spec.kind !== 'bus');
+    const home = this.pos[0] > HOUSE.x0 - 6 && this.pos[0] < HOUSE.x1 + 6 && this.pos[1] > HOUSE.z0 - 8 && this.pos[1] < HOUSE.z1 + 4;
+    for (const e of this.fixit.step(dt, { parked, night: isNight(this.hourNow), home })) {
+      if (e.t === 'broke') this.notice(`🚗💨 The ${this.cars[e.car].spec.name} has broken down! Fix its engine for ${FIX_STARS} ⭐`);
+      if (e.t === 'blackout') { this.notice('💡 Blackout! The power is off at home. Start the generator in the back yard.'); this.updateDayNight(); }
+    }
+    const done = this.fixit.work(dt, Math.hypot(this.pos[0] - this.fixAt[0], this.pos[1] - this.fixAt[1]) < 0.5);
+    if (done) {
+      this.chores.award(FIX_STARS);
+      this.sfx.win();
+      this.notice(done.job === 'car' ? `✅ Fixed! The engine runs again. +${FIX_STARS} ⭐` : `✅ The generator's running and the lights are back on! +${FIX_STARS} ⭐`);
+      if (done.job === 'power') this.updateDayNight();
+    }
+    if (this.lampGlow) this.lampGlow.visible = !this.fixit.blackout;
+    // smoke from the broken-down car's bonnet
+    const b = this.fixit.broken;
+    if (b >= 0 && !this.smoke.length) {
+      const mat = new THREE.MeshBasicMaterial({ color: '#6b7280', transparent: true, opacity: 0.5, depthWrite: false });
+      for (let i = 0; i < 7; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), mat); this.scene.add(m); this.smoke.push(m); }
+    }
+    if (b < 0 && this.smoke.length) { for (const m of this.smoke) { this.scene.remove(m); m.geometry.dispose(); } this.smoke = []; }
+    if (b >= 0) {
+      const c = this.cars[b], [fx, fz] = inVehicle(c.x, c.z, c.yaw, [0, 0, -DIMS[c.spec.kind].halfL * 0.6]);
+      this.smoke.forEach((m, i) => {
+        const k = ((this.time * 0.45 + i / this.smoke.length) % 1);
+        m.position.set(fx + Math.sin(i * 2.3 + this.time) * 0.15 * k, c.y + 1.0 + k * 1.8, fz + Math.cos(i * 1.7) * 0.15 * k);
+        m.scale.setScalar(0.6 + k * 1.6);
+      });
+    }
+  }
+
+  /** Turn the radio to the next station (or off), with a word on screen. */
+  radioNext() {
+    const st = this.radio.next();
+    this.cb.onRadio?.(st ? st.name : null);
+    this.notice(st ? `📻 ${st.name}` : '📻 Radio off');
+  }
 
   /** Use whatever you are looking at: a door, a window or the poster. */
   interact() {
     if (this.state !== 'playing' || !this.focus) return;
     const f = this.focus;
     if (this.riding) { this.alight(); return; }
+    if (f.kind === 'vehicle' && f.index === this.fixit.broken) { this.notice("It won't start! Fix the engine first: stand by the bonnet. 🔧"); return; }
     if (f.kind === 'vehicle') {
       if (this.driving >= 0) this.exitCar(); else this.enterCar(f.index);
       return;
     }
     if (f.kind === 'ride') { const id = this.rideTargets[f.index]; if (id) this.boardRemote(id); return; }
     if (f.kind === 'kiosk') { this.cb.onKiosk?.(); this.sfx.pickup(); return; }
+    if (f.kind === 'fix' || f.kind === 'generator') {
+      if (this.fixit.start(f.kind === 'fix' ? 'car' : 'power', f.index)) {
+        this.fixAt = [this.pos[0], this.pos[1]];
+        this.sfx.unlock();
+        this.notice(f.kind === 'fix' ? `🔧 Fixing the engine… stay still for ${FIX_SECS} seconds` : `⚡ Pulling the cord… stay still for ${FIX_SECS} seconds`);
+      }
+      return;
+    }
     if (f.kind === 'bed') {
       if (this.seat) this.standUp();
       this.sleepUntil = this.time + 2.6;
@@ -3237,6 +3329,9 @@ export class HouseEngine {
       this.sfx.pickup();
     } else if (f.kind === 'chore' || f.kind === 'tool' || f.kind === 'lock') {
       this.chores.interact(f.kind, f.index);
+    } else if (f.kind === 'pet') {
+      this.petting = { dog: f.index, until: this.time + 4 };
+      this.cb.onSay?.([{ who: PETS[f.index].name, text: PETS[f.index].says }]);
     } else if (f.kind === 'cat') {
       this.cb.onSay?.([{ who: 'The cat', text: 'Purrr… (it flicks its tail and goes back to sleep)' }]);
     } else if (f.kind === 'window') {
@@ -3256,6 +3351,7 @@ export class HouseEngine {
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space'].includes(code)) e.preventDefault();
     if (code === 'KeyE' || code === 'Enter' || code === 'KeyF') { e.preventDefault(); if (!e.repeat) this.interact(); return; }
     if (code === 'KeyM' && !e.repeat) { this.toggleMap(); return; }
+    if (code === 'KeyR' && !e.repeat && this.wasInCar) { this.radioNext(); return; }
     if (code === 'KeyV' && !e.repeat) { this.toggleView(); return; }
     if (code === 'Space') { if (!e.repeat) this.jump(); return; }
     if (code === 'KeyZ') { if (!e.repeat) this.toggleSit(); return; }
@@ -3424,7 +3520,9 @@ export class HouseEngine {
     this.sun.intensity = sky.sunI;
     this.hemi.color.copy(sky.hemiSky);
     this.hemi.groundColor.copy(sky.hemiGround);
-    this.hemi.intensity = sky.hemiI;
+    // a blackout at home: the lamps and the indoor light go
+    const dark = this.fixit.blackout && this.pos[0] > HOUSE.x0 - 1 && this.pos[0] < HOUSE.x1 + 1 && this.pos[1] > HOUSE.z0 - 1 && this.pos[1] < HOUSE.z1 + 1;
+    this.hemi.intensity = sky.hemiI * (dark ? 0.35 : 1);
     this.scene.environmentIntensity = sky.env;
     this.renderer.toneMappingExposure = sky.exposure;
     (this.scene.fog as THREE.Fog).color.copy(sky.fog);
@@ -3477,6 +3575,10 @@ export class HouseEngine {
   }
 
   private step(dt: number) {
+    const inCar = this.driving >= 0 || !!this.riding;
+    if (inCar !== this.wasInCar) { this.wasInCar = inCar; this.radio.setInCar(inCar); this.cb.onInCar?.(inCar); }
+    if (this.mode === 'explore') this.stepFixIt(dt);
+    if (this.animals) { if (this.time > this.petting.until) this.petting.dog = -1; this.animals.update(dt, this.time, this.petting.dog); }
     // walk off mid-conversation and it ends
     if (this.talkingTo !== null) {
       const s = this.npcs[this.talkingTo].spot.pos;
@@ -3757,6 +3859,7 @@ export class HouseEngine {
     });
     this.npcs.forEach((n, i) => { if (n.rig.root.visible) consider('npc', i, n.at[0], n.at[2], 2.0); });
     if (this.kitty) consider('cat', 0, CAT_SPOT.pos[0], CAT_SPOT.pos[2], 1.6);
+    if (this.animals && this.driving < 0) this.animals.pets.forEach((p, i) => consider('pet', i, p.w.x, p.w.z, 1.6, 0.3));
     const inside = roomAt(this.pos[0], this.pos[1]);
     if (inside && !inside.outside) this.windows.forEach((w, i) => {
       const mid = (w.spec.from + w.spec.to) / 2;
@@ -3781,7 +3884,7 @@ export class HouseEngine {
       PROMO_SPOTS.forEach((p, i) => { if (here === p.room) consider('promo', i, p.x, p.z, PROMO_REACH, 0.5); });
     }
     // the brick cars and the pickup (not for a crawling baby, and not in the Golden Chip hunt)
-    if (this.mode === 'explore' && !this.char.crawl) this.cars.forEach((c, i) => { if (!c.hidden) consider('vehicle', i, c.x, c.z, DIMS[c.spec.kind].halfL + 1.3, 0.4); });
+    if (this.mode === 'explore' && !this.char.crawl) this.cars.forEach((c, i) => { if (!c.hidden && i !== this.fixit.broken) consider('vehicle', i, c.x, c.z, DIMS[c.spec.kind].halfL + 1.3, 0.4); });
     // a vehicle another player is driving: ride along
     this.rideTargets = [];
     if (this.mode === 'explore' && !this.char.crawl && this.net) {
@@ -3791,6 +3894,13 @@ export class HouseEngine {
       }
     }
     if (this.mode === 'explore') consider('kiosk', 0, KIOSK.x, KIOSK.z, 2.4, 0.4);
+    // fix-it jobs: the broken-down car's bonnet, and the generator in a blackout
+    if (this.mode === 'explore' && this.driving < 0 && !this.riding && !this.fixit.job) {
+      const b = this.fixit.broken;
+      // anywhere round the broken-down car: it won't drive, so the bonnet's the thing
+      if (b >= 0) { const c = this.cars[b]; consider('fix', b, c.x, c.z, DIMS[c.spec.kind].halfL + 1.3, 1.0); }
+      if (this.fixit.blackout) consider('generator', 0, GEN_USE.x, GEN_USE.z, 1.8, 1.0);
+    }
     // the beds at home, at night: sleep till morning
     if (this.driving < 0 && !this.riding && isNight(this.hourNow) && this.sleepUntil < 0) BEDS.forEach(([bx, bz], i) => consider('bed', i, bx, bz, 2.1, 1.2));   // at night sleeping comes before making the bed
     if (this.mode === 'explore' && this.driving < 0) PLOTS.forEach((p, i) => consider('plot', i, p.sign.x, p.sign.z, 2.4, 0.4));
@@ -3807,6 +3917,7 @@ export class HouseEngine {
     if (b?.kind === 'poster') text = `${key} · Read the poster: how a database index works`;
     if (b?.kind === 'npc') text = this.talkingTo === b.index ? `${key} · Say goodbye` : `${key} · Talk to ${firstName(this.npcs[b.index].char)}`;
     if (b?.kind === 'cat') text = `${key} · Pet the cat`;
+    if (b?.kind === 'pet') text = `${key} · Pet ${PETS[b.index]?.name ?? 'the dog'} 🐶`;
     if (b?.kind === 'vehicle') text = `${key} · Drive the ${this.cars[b.index].spec.name}`;
     if (b?.kind === 'ride') {
       const id = this.rideTargets[b.index], r = id ? this.remotes.get(id) : undefined;
@@ -3820,6 +3931,8 @@ export class HouseEngine {
     if (b?.kind === 'riddle') text = `${key} · Read the riddle`;
     if (b?.kind === 'kiosk') text = `${key} · USP Room Finder (3D campus map)`;
     if (b?.kind === 'bed') text = `${key} · Sleep till morning 💤`;
+    if (b?.kind === 'fix') text = `${key} · Fix the ${this.cars[b.index]?.spec.name ?? 'car'}'s engine 🔧 (+${FIX_STARS} ⭐)`;
+    if (b?.kind === 'generator') text = `${key} · Pull-start the generator ⚡ (+${FIX_STARS} ⭐)`;
     if (b?.kind === 'plot') text = `${key} · Build on plot ${b.index + 1}`;
     if (b?.kind === 'buildhere') text = `${key} · Build something here (a bed, a table…)`;
     if (b?.kind === 'promo') text = `${key} · You found a hidden reward card! Pick it up`;
@@ -3838,6 +3951,7 @@ export class HouseEngine {
 
   private win() {
     this.state = 'won';
+    this.radio.setRunning(false);
     this.keys.clear();
     this.touchMove = [0, 0];
     this.setPrompt('');
@@ -4084,6 +4198,11 @@ export class HouseEngine {
       /** `feet`: land on the floor at that height where floors overlap (upstairs at Garden City). */
       teleport: (x: number, z: number, yaw?: number, feet?: number) => { this.pos = [x, z]; this.floorY = feet === undefined ? heightAt(x, z) : floorAt(x, z, feet); this.air = false; this.vy = 0; if (yaw !== undefined) this.yaw = yaw; },
       jump: () => this.jump(),
+      /** Fix-it jobs: break a car down, or cut the power (night only), now. */
+      breakCar: (i: number) => { this.fixit.broken = i; },
+      blackout: () => { this.fixit.blackout = true; this.updateDayNight(); },
+      fixState: () => ({ broken: this.fixit.broken, blackout: this.fixit.blackout, job: this.fixit.job }),
+      radio: () => this.radio.station,
       /** Drop in from `feet` (tests: land on whatever is below, like a block in Hop & Climb). */
       drop: (x: number, z: number, feet: number) => { this.pos = [x, z]; this.floorY = feet; this.air = true; this.vy = 0; },
       /** Run the simulation `n` steps of `dt` seconds (tests: the same every time, however slow the browser is). */
@@ -4157,6 +4276,7 @@ export class HouseEngine {
 
   dispose() {
     this.disposed = true;
+    this.radio.dispose();
     this.remoteClear();
     cancelAnimationFrame(this.raf);
     window.removeEventListener('keydown', this.onKeyDown);

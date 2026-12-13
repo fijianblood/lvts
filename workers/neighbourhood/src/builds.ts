@@ -6,12 +6,13 @@
 /** Build plots on the map (their places are in the game's buildZone.ts). */
 export const PLOT_COUNT = 6;
 /** A plot is GRID × GRID studs, and builds go up to LAYERS bricks high. */
-export const GRID = 20;
-export const LAYERS = 20;
+// 30 studs (12 m) since the kids asked for bigger plots and houses (Dec 2026); builds made on the 20-stud plots still fit
+export const GRID = 30;
+export const LAYERS = 28;
 /** Most bricks in a new build, most added at once (a bed, a table…), most on one plot in all, and the widest brick (in studs). */
-export const MAX_BRICKS = 800;
-export const MAX_ADD = 200;
-export const MAX_TOTAL = 1200;
+export const MAX_BRICKS = 1000;
+export const MAX_ADD = 250;
+export const MAX_TOTAL = 1800;
 export const MAX_SIZE = 4;
 
 /** The brick colours a build can use (names are what Claude sees). */

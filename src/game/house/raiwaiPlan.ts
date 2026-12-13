@@ -18,6 +18,7 @@ import { DAMODAR_CITY, DAMODAR_PALMS } from './damodarCity.ts';
 import { LOOKOUT, LOOKOUT_PATH, climbBox } from './towers.ts';
 import { POOL } from './hopClimb.ts';
 import { ZONE } from './buildZone.ts';
+import { ZOO } from './zoo.ts';
 import { GATE_X, LANE } from '../suva/raiwaiLink.ts';
 
 export interface HouseSpec {
@@ -281,6 +282,7 @@ for (let i = RAIWAI_TREES.length - 1; i >= 0; i--) {
 for (let i = RAIWAI_TREES.length - 1; i >= 0; i--) {
   const t = RAIWAI_TREES[i];
   if (t.x > ZONE.x0 - 2 && t.x < ZONE.x1 + 2 && t.z > ZONE.z0 - 2 && t.z < ZONE.z1 + 2) RAIWAI_TREES.splice(i, 1);
+  else if (t.x > ZOO.x0 - 3 && t.x < ZOO.x1 + 3 && t.z > ZOO.z0 - 4 && t.z < ZOO.z1 + 2) RAIWAI_TREES.splice(i, 1);   // and the zoo's
 }
 
 /** The arena's doorways (their middles, as angles atan2(dz, dx): east, south, west, north), how wide they and the aisles

@@ -8,11 +8,13 @@ import { buildStaticWorld, blocked } from '../../src/game/house/collision.ts';
 import { heightAt, roomAtLevel } from '../../src/game/house/layout.ts';
 
 test('bricks: only ones that fit the plot, trimmed at the edge, no repeats, at most MAX_BRICKS', () => {
-  assert.deepEqual(cleanBricks([[0, 0, 0, 2, 2, 4], [19, 0, 19, 4, 4, 1], [0, 0, 0, 2, 2, 4], [20, 0, 0, 1, 1, 0], [0, -1, 0, 1, 1, 0], [0, 0, 0, 1, 1, 99], [1.5, 0, 0, 1, 1, 0], 'x', [0, 0, 0, 1, 1]]), [[0, 0, 0, 2, 2, 4], [19, 0, 19, 1, 1, 1]]);
+  const E = GRID - 1;   // the last stud
+  assert.deepEqual(cleanBricks([[0, 0, 0, 2, 2, 4], [E, 0, E, 4, 4, 1], [0, 0, 0, 2, 2, 4], [GRID, 0, 0, 1, 1, 0], [0, -1, 0, 1, 1, 0], [0, 0, 0, 1, 1, 99], [1.5, 0, 0, 1, 1, 0], 'x', [0, 0, 0, 1, 1]]), [[0, 0, 0, 2, 2, 4], [E, 0, E, 1, 1, 1]]);
+  assert.ok(GRID * 0.4 >= 12, 'plots are 12 m or more across (the kids asked for bigger plots)');
   assert.deepEqual(cleanBricks([[5, 0, 9, 2, 5, 16], [0, 1, 0, 9, 1, 3]]), [[5, 0, 9, 2, 4, 16], [5, 0, 13, 2, 1, 16], [0, 1, 0, 4, 1, 3], [4, 1, 0, 4, 1, 3], [8, 1, 0, 1, 1, 3]], 'long bricks are split, not dropped');
   assert.equal(cleanBricks([]), null);
   assert.equal(cleanBricks('nope'), null);
-  const many = Array.from({ length: 1000 }, (_, i) => [i % GRID, Math.floor(i / 400), Math.floor(i / GRID) % GRID, 1, 1, 0]);
+  const many = Array.from({ length: MAX_BRICKS + 200 }, (_, i) => [i % GRID, Math.floor(i / (GRID * GRID)), Math.floor(i / GRID) % GRID, 1, 1, 0]);
   assert.equal(cleanBricks(many)!.length, MAX_BRICKS);
 });
 

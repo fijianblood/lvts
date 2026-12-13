@@ -8,7 +8,7 @@ import { SuvaWorld, type Beacon } from './world.ts';
 import { buildCarWash, tintable, type CarWashModel } from './carWashModel.ts';
 import { buildBusBay, type BayJob, type BusBayModel } from './busBayModel.ts';
 import { busModel, type BusModel } from './busModel.ts';
-import { BUS_DIMS, PaintRun, RIDES, busBayFor, busBumpers, cleanPaint, paintFor, rideById, type BodyKind, type BusPaint, type Ride } from './buses.ts';
+import { BUS_DIMS, PaintRun, RIDES, busBayFor, busBumpers, cleanPaint, paintFor, rideById, saveDecoratedBus, type BodyKind, type BusPaint, type Ride } from './buses.ts';
 import {
   BAYS, BAY_V, BUS_BAY, LOT, WashRun, approachCorners, bayFor, dirtier, inLot, lotCorners, lotPush, lotToWorld, serviceById, worldToLot, yawFromLot, yawInLot,
   type Lot, type ServiceId,
@@ -567,6 +567,7 @@ export class SuvaEngine {
     if (st.done) {
       bus.finishRepaint();
       this.paints.set(this.ride.id, job.next);
+      saveDecoratedBus(job.next);
       this.dirt = 0.02;
       this.shine = 1;
       bus.setDirt(this.dirt, this.shine);

@@ -18,10 +18,11 @@ export const PLATE = 0.06;
 
 export interface Plot { x0: number; z0: number; sign: { x: number; z: number } }
 /** Front row (nearest the house) first, left to right, then the back row. Corners sit on the stud grid. */
-export const PLOTS: Plot[] = [-9.6, -20].flatMap((z0) => [-36, -25.6, -15.2].map((x0) => ({ x0, z0, sign: { x: x0 + PLOT_SIZE / 2, z: z0 + PLOT_SIZE + 0.55 } })));
+// 12 m plots (Dec 2026), in two rows of three west of the house; a lamp stands in the gap between the 2nd and 3rd column
+export const PLOTS: Plot[] = [-14.4, -28.8].flatMap((z0) => [-56, -41.6, -26.4].map((x0) => ({ x0, z0, sign: { x: x0 + PLOT_SIZE / 2, z: z0 + PLOT_SIZE + 0.55 } })));
 if (PLOTS.length !== PLOT_COUNT) throw new Error('PLOTS and PLOT_COUNT disagree');
 /** The whole zone, for showing and culling. */
-export const ZONE = { x0: -36, x1: -15.2 + PLOT_SIZE, z0: -20, z1: -9.6 + PLOT_SIZE };
+export const ZONE = { x0: -56, x1: -26.4 + PLOT_SIZE, z0: -28.8, z1: -14.4 + PLOT_SIZE };
 
 /** A brick's box in the world. */
 export function brickBox(p: Plot, b: Brick) {
