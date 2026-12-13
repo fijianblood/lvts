@@ -19,6 +19,7 @@ import { PLAN, RAIWAI_TREES, POLE_RUNS, footprint } from './raiwaiPlan.ts';
 import { USP } from './uspCampus.ts';
 import { gameSolids } from './hopClimb.ts';
 import { sunsetSolids } from './sunsetDrive.ts';
+import { christmasSolids } from './christmas.ts';
 
 export interface Circle { x: number; z: number; r: number; /** Its top (world y), if you can jump onto it. */ top?: number; /** Where it starts (world y), if it's up on an upper floor. */ bottom?: number }
 /**
@@ -83,15 +84,18 @@ const TREE_TRUNK: Record<string, number> = { mango: 0.3, palm: 0.2, breadfruit: 
  */
 export function roamSolids(): StaticWorld {
   const rects: Solid[] = [];
+  const arenas: Circle[] = [];
   for (const it of PLAN) {
     if (it.kind === 'field' || it.kind === 'masjid' || it.kind === 'temple') continue;
     const f = footprint(it);
     if (it.kind === 'campus' && f.x0 >= USP.x0 && f.x1 <= USP.x1 && f.z0 >= USP.z0 && f.z1 <= USP.z1) continue;
+    // the arena is round (raiwai.ts arena(): a drum 34 m across the middle): its square footprint left an invisible wall round it
+    if (it.kind === 'arena') { arenas.push({ x: it.x, z: it.z, r: 34.2 }); continue; }
     rects.push({ x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1 });
   }
   // Hop & Climb and the riddle posts (hopClimb.ts)
-  rects.push(...gameSolids(), ...sunsetSolids());
-  const circles: Circle[] = [];
+  rects.push(...gameSolids(), ...sunsetSolids(), ...christmasSolids());
+  const circles: Circle[] = [...arenas];
   for (const t of RAIWAI_TREES) circles.push({ x: t.x, z: t.z, r: (TREE_TRUNK[t.kind] ?? 0.2) * (t.kind === 'palm' ? 1 : t.s) });
   for (const run of POLE_RUNS) for (const [x, z] of run) {
     if (x > COMPOUND.x0 && x < COMPOUND.x1 && z > COMPOUND.z0 && z < COMPOUND.z1) continue;

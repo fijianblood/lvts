@@ -22,7 +22,7 @@ export function Portrait({ look, size = 52 }: { look: Look; size?: number }) {
       <path d={`M${cx - rx} ${cy - 2} Q${cx - rx} ${cy - ry} ${cx} ${cy - ry} Q${cx + rx} ${cy - ry} ${cx + rx} ${cy - 2} Q${cx + rx - 1} ${cy + ry - 3} ${cx} ${cy + ry} Q${cx - rx + 1} ${cy + ry - 3} ${cx - rx} ${cy - 2} Z`} fill={look.skin} />
       {look.hairStyle !== 'afro' && (
         <path d={`M${cx - rx - 1} ${cy - 1} Q${cx - rx - 1} ${cy - ry - 2} ${cx} ${cy - ry - 2} Q${cx + rx + 1} ${cy - ry - 2} ${cx + rx + 1} ${cy - 1} Q${cx + rx - 2} ${cy - ry + (baby ? 6 : 5)} ${cx} ${cy - ry + (baby ? 5 : 6)} Q${cx - rx + 2} ${cy - ry + (baby ? 6 : 5)} ${cx - rx - 1} ${cy - 1} Z`}
-          fill={look.hair} opacity={baby ? 0.8 : 1} />
+          fill={look.hair} opacity={baby ? 0.8 : look.hairStyle === 'shaved' ? 0.28 : 1} />
       )}
       {look.hairStyle === 'bun' && <circle cx={cx} cy={cy - ry - 3} r="5" fill={look.hair} />}
       {look.hairStyle === 'ponytail' && <circle cx={cx + rx - 1} cy={cy - ry + 3} r="3" fill={look.hair} />}

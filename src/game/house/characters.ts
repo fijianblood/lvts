@@ -33,7 +33,8 @@ export interface Look {
   build: number;
   skin: string;
   hair: string;
-  hairStyle: 'short' | 'afro' | 'bun' | 'grey' | 'baby' | 'ponytail' | 'long';
+  /** shaved: almost bald, just a tiny bit of very short hair. */
+  hairStyle: 'short' | 'afro' | 'bun' | 'grey' | 'baby' | 'ponytail' | 'long' | 'shaved';
   /** Streaks through the hair (grey). */
   streak?: string;
   /** Small earrings. */
@@ -184,7 +185,7 @@ export const CHARACTERS: Character[] = [
   uncle('ravi', 'Ravi', '#845436', { hairStyle: 'short', shirt: '#facc15', print: '#1e293b', pants: '#334155', longPants: true },
     { perk: 'Quick hands: grabs parts from 1.8 m away', magnet: 1.8 },
     (room) => (room ? `Something gold went into the ${room}. I'd check there.` : 'Safe travels: down the driveway and out the gate.')),
-  uncle('malvin', 'Malvin', '#5f3b25', { hairStyle: 'afro', beard: true, shirt: '#b91c1c', pants: '#0f172a' },
+  uncle('malvin', 'Malvin', '#5f3b25', { hairStyle: 'shaved', shirt: '#b91c1c', pants: '#0f172a' },
     { perk: 'Long stride: walks faster than anyone', walk: 3.0, run: 4.4 },
     (room) => (room ? `Big clue: the ${room}.` : 'Isa, you found it! Off you go.')),
   uncle('hakeem', 'Hakeem', '#73472c', { hairStyle: 'short', beard: true, shirt: '#0ea5e9', pants: '#e5e7eb', longPants: true },

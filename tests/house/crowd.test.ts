@@ -204,5 +204,5 @@ test('walking: two players can resolve out of each other, whichever side they co
   const a: OBB = bodyOBB(0, 0), p: [number, number] = [0.1, 0.1];
   const out = resolve(p, 0.28, { rects: [], circles: [] }, [a]);
   assert.ok(Math.hypot(out[0], out[1]) >= 0.5 - 1e-6, 'pushed out to at least touching');
-  assert.equal(VEHICLES.length, 4);
+  assert.equal(VEHICLES.length, 6);   // the blue and red cars, the LvTS pickup, the Nasese bus, the white pickup, the Fiji truck
 });

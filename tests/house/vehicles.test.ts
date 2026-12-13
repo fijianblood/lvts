@@ -78,7 +78,7 @@ test('vehicles: the LvTS pickup backs out of the carport, down the driveway and 
   assert.ok(Math.abs(y - floorAt(p.x, MCFARLANE.z0 + 3, y)) < 0.01);
 });
 
-test('vehicles: other players see you driving (poses 4 to 7), and the server passes those on', () => {
+test('vehicles: other players see you driving (poses 4 to 9), and the server passes those on', () => {
   VEHICLES.forEach((_, i) => {
     assert.equal(vehicleForPose(poseForVehicle(i)), i);
     assert.deepEqual(cleanPos([1, 2, 3, 0, poseForVehicle(i)]), [1, 2, 3, 0, poseForVehicle(i)]);
