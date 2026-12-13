@@ -3,6 +3,7 @@ import { HouseEngine, type RunResult, type PerkPill, type TalkStart } from './en
 import { opening, questions, quiz, farewell, address, type Say, type Question, type Quiz } from './talk.ts';
 import { PLACES, TOOLS, ITEMS, availableChores } from './chores.ts';
 import type { ChoreSnapshot, Work } from './choreSystem.ts';
+import { shopItems, wallet, buy, toggleWear, loadWardrobe, saveWardrobe, type Wardrobe } from './starShop.ts';
 import type { Character } from './characters.ts';
 import { Portrait } from './portrait.tsx';
 import { CONTEST, prizeState, claimSteps } from './contest.ts';
@@ -282,6 +283,10 @@ export default function HouseGame() {
   const [saving, setSaving] = useState(false);
   const [mode, setMode] = useState<'hunt' | 'explore'>('hunt');
   const [shop, setShop] = useState<ShopSpot | null>(null);
+  const [wardrobe, setWardrobe] = useState<Wardrobe>(() => loadWardrobe());
+  const changeWardrobe = (w: Wardrobe | null) => { if (!w) return; saveWardrobe(w); setWardrobe(w); engineRef.current?.setWorn(w.worn); };
+  // a star shop's panel has buttons: free the mouse while it's open, and give it back after
+  const shopUi = useRef(false);
   /** The hidden reward card you've just found (Digicel or Vodafone), shown until you close it. */
   const [promo, setPromo] = useState<PromoId | null>(null);
   const [tab, setTab] = useState<CharacterGroup>(() => characterById(readChar()).group);
@@ -331,6 +336,14 @@ export default function HouseGame() {
     engineRef.current?.setUiOpen(false);
     if (!touch && engineRef.current?.state === 'playing') engineRef.current.requestLock();
   }, [touch]);
+  useEffect(() => {
+    const e = engineRef.current, buttons = !!shop && shopItems(shop.id).length > 0;
+    if (buttons === shopUi.current) return;
+    shopUi.current = buttons;
+    e?.setUiOpen(buttons);
+    if (buttons) { if (document.pointerLockElement) document.exitPointerLock(); }
+    else if (!touch && e?.state === 'playing') e.requestLock();
+  }, [shop, touch]);
   // the chat box closes when you stop exploring, pause, or lose the connection
   useEffect(() => {
     if (chatOpen && (phase !== 'playing' || world.status !== 'online')) { setChatOpen(false); engineRef.current?.setUiOpen(false); }
@@ -875,7 +888,28 @@ export default function HouseGame() {
             ) : (
               <>
                 {shop.blurb && <p className="hh-chores-note">{shop.blurb}</p>}
-                {offers.length === 0 && shop.kind !== 'mall' && <p className="hh-chores-note">No offers right now. Check back soon!</p>}
+                {shopItems(shop.id).length > 0 && (
+                  <>
+                    <p className="hh-chores-note">Trade your stars here! You have <b>{wallet(chores?.stars ?? 0, wardrobe)} ⭐</b> to spend. Places you've opened stay open.</p>
+                    <ul className="hh-chore-list">
+                      {shopItems(shop.id).map((it) => {
+                        const owned = wardrobe.owned.includes(it.id), on = wardrobe.worn.includes(it.id);
+                        const short = !owned && wallet(chores?.stars ?? 0, wardrobe) < it.price;
+                        return (
+                          <li key={it.id}>
+                            <span className="hh-chore-emoji">{it.emoji}</span>
+                            <span className="hh-chore-text"><b>{it.name}</b><small>{it.for === 'car' ? 'On every car and pickup you drive' : 'You wear it'}{on ? ' · on now' : ''}</small></span>
+                            <button type="button" className="hh-star-buy" disabled={short}
+                              onPointerDown={(e) => { e.stopPropagation(); changeWardrobe(owned ? toggleWear(wardrobe, it.id) : buy(wardrobe, it.id, chores?.stars ?? 0)); }}>
+                              {owned ? (on ? 'Take off' : 'Put on') : `${it.price} ⭐`}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
+                )}
+                {offers.length === 0 && shop.kind !== 'mall' && shopItems(shop.id).length === 0 && <p className="hh-chores-note">No offers right now. Check back soon!</p>}
                 <ul className="hh-chore-list">
                   {offers.map((o) => {
                     const open = offerUnlocked(o, { stars: chores?.stars ?? 0, golden });
@@ -1257,6 +1291,8 @@ body.hh-playing .dock, body.hh-playing .lvts-chat-bubble { opacity: 0 !important
 .hh-chore-emoji { font-size: 1.1rem; width: 1.5rem; text-align: center; flex: none; }
 .hh-chore-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
 .hh-chore-text small { color: #64748b; font-size: 0.7rem; }
+.hh-star-buy { flex: none; border: 0; border-radius: 999px; padding: 6px 10px; font: inherit; font-size: 0.75rem; font-weight: 700; color: #fff; background: linear-gradient(135deg,#f59e0b,#ea580c); cursor: pointer; }
+.hh-star-buy:disabled { background: #cbd5e1; cursor: default; }
 .hh-chore-stars { font-weight: 700; color: #15803d; font-size: 0.75rem; flex: none; }
 .hh-chores-note { margin: 8px 2px; color: #475569; font-size: 0.74rem; line-height: 1.4; }
 .hh-places { display: grid; gap: 4px; border-top: 1px solid #e2e8f0; padding-top: 8px; }

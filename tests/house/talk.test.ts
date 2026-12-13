@@ -27,7 +27,10 @@ test('anyone can talk to anyone: every pairing has a greeting, questions, their 
     for (const [k, room] of [[0, 'kitchen'], [3, null]] as const) {
       const where = `${p.id} → ${n.id} (turn ${k})`;
       const hello = opening(p, n, k);
-      assert.equal(hello.length, 2, where);
+      // a greeting each way, then (the family, not a baby) something new with your name in it
+      const chatty = generation(p) !== 'baby' && generation(n) !== 'baby' && !isVisitor(n);
+      assert.equal(hello.length, chatty ? 3 : 2, where);
+      if (chatty) assert.ok(hello[2].who === firstName(n) && hello[2].text.includes(firstName(p)), `${where}: no line with your name`);
       assert.equal(hello[0].who, firstName(p), `${where}: you speak first`);
       clean(hello, who, where);
       const qs = questions(p, n, room, k);

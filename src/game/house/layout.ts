@@ -335,7 +335,19 @@ export function jumpTop(b: Barrier): number | undefined {
   return ground + (b.curb ?? 0) + b.h;
 }
 
-/** The temple's grounds, and the masjid's steps, yard and prayer hall: rooms, walls, gates (the temple building itself stays shut). */
+/**
+ * The temple's raised base, steps and hall, worked out like raiwai.ts hinduTemple draws them: the temple faces the road
+ * (south), so its model's z runs the other way (z here = TEMPLE.z − the model's z) and it stands on the plot's low corner.
+ */
+const T = (() => {
+  const lo = groundY(TEMPLE.z + TEMPLE.d / 2), lift = groundY(TEMPLE.z - TEMPLE.d / 2) - lo, d = TEMPLE.d;
+  const ground = (zl: number) => lo + (lift * (zl + d / 2)) / d;
+  return { top: ground(d / 2 - 0.3) + 0.45, stepsLow: ground(0.35 - 6 * 0.28), baseFront: TEMPLE.z - 0.35, baseBack: TEMPLE.z - 6.75, stepsFoot: TEMPLE.z + 1.33, hallFront: TEMPLE.z - 1.7, hallBack: TEMPLE.z - 6.4, porch: TEMPLE.z - 0.6 };
+})();
+PLATFORMS.push({ x0: TEMPLE.x - 4.6, x1: TEMPLE.x + 4.6, z0: T.baseBack, z1: T.baseFront, y: T.top });
+RAMPS.push({ x0: TEMPLE.x - 1.2, x1: TEMPLE.x + 1.2, z0: T.baseFront, z1: T.stepsFoot, y0: T.top, y1: T.stepsLow, style: 'drawn' });
+
+/** The temple's grounds, base, steps and hall, and the masjid's steps, yard and prayer hall: rooms, walls, gates. */
 const WORSHIP = (() => {
   const tx0 = TEMPLE.x - TEMPLE.w / 2, tx1 = TEMPLE.x + TEMPLE.w / 2, tz0 = TEMPLE.z - TEMPLE.d / 2, gz = TEMPLE_GATE.z, gh = TEMPLE_GATE.half;
   const M = MASJID_YARD, st = M.steps, sx0 = MASJID.x + st.x0, sx1 = MASJID.x + st.x1, wz = MASJID.z + M.wallZ, bz = MASJID.z + M.backZ;
@@ -343,10 +355,15 @@ const WORSHIP = (() => {
   const f = (a: XZ, b: XZ): Barrier => ({ a, b, kind: 'facade', h: 2, t: 0.15, mode: 'explore' });
   const rect = (x0: number, z0: number, x1: number, z1: number) => [f([x0, z0], [x1, z0]), f([x0, z1], [x1, z1]), f([x0, z0], [x0, z1]), f([x1, z0], [x1, z1])];
   const barriers: Barrier[] = [
-    // the temple: its sides and back, its front either side of the gate, and the raised base with its steps
+    // the temple: its sides and back, its front either side of the gate; the raised base's edges (but its steps), and the
+    // hall's walls with its door open (Dec 2026: you can go in; raiwai.ts hinduTemple draws it)
     f([tx0, 22.3], [tx0, tz0]), f([tx1, 22.3], [tx1, tz0]), f([tx0, tz0], [tx1, tz0]),
     f([tx0, gz], [TEMPLE.x - gh, gz]), f([TEMPLE.x + gh, gz], [tx1, gz]),
-    ...rect(TEMPLE.x - 4.65, TEMPLE.z - 6.75, TEMPLE.x + 4.65, TEMPLE.z + 1.35),
+    f([TEMPLE.x - 4.6, T.baseFront], [TEMPLE.x - 1.25, T.baseFront]), f([TEMPLE.x + 1.25, T.baseFront], [TEMPLE.x + 4.6, T.baseFront]),
+    f([TEMPLE.x - 4.6, T.baseFront], [TEMPLE.x - 4.6, T.baseBack]), f([TEMPLE.x + 4.6, T.baseFront], [TEMPLE.x + 4.6, T.baseBack]), f([TEMPLE.x - 4.6, T.baseBack], [TEMPLE.x + 4.6, T.baseBack]),
+    f([TEMPLE.x - 1.25, T.baseFront], [TEMPLE.x - 1.25, T.stepsFoot]), f([TEMPLE.x + 1.25, T.baseFront], [TEMPLE.x + 1.25, T.stepsFoot]),
+    f([TEMPLE.x - 4, T.hallFront], [TEMPLE.x - 0.75, T.hallFront]), f([TEMPLE.x + 0.75, T.hallFront], [TEMPLE.x + 4, T.hallFront]),
+    f([TEMPLE.x - 4, T.hallFront], [TEMPLE.x - 4, T.hallBack]), f([TEMPLE.x + 4, T.hallFront], [TEMPLE.x + 4, T.hallBack]), f([TEMPLE.x - 4, T.hallBack], [TEMPLE.x + 4, T.hallBack]),
     // the masjid: the footpath's edge either side of the steps, rails up the steps, the yard's walls, the buildings
     { a: [MASJID.x - MASJID.w / 2, 31.6], b: [sx0, 31.6], kind: 'invisible', h: 1, t: 0.1, mode: 'explore' },
     { a: [sx1, 31.6], b: [MASJID.x + MASJID.w / 2, 31.6], kind: 'invisible', h: 1, t: 0.1, mode: 'explore' },
@@ -362,9 +379,12 @@ const WORSHIP = (() => {
   ];
   const props: Prim[] = [
     ...[-5.6, 5.6].map((sx): Prim => ({ kind: 'box', min: [TEMPLE.x + sx - 0.08, ROAD_Y - 2, gz - 0.88], max: [TEMPLE.x + sx + 0.08, ROAD_Y + 6, gz - 0.72], color: 'transparent', solid: true })),
+    // the porch's four columns, on the base in front of the hall
+    ...[-3.8, -1.3, 1.3, 3.8].map((sx): Prim => ({ kind: 'box', min: [TEMPLE.x + sx - 0.2, T.top, T.porch - 0.2], max: [TEMPLE.x + sx + 0.2, T.top + 3, T.porch + 0.2], color: 'transparent', solid: true })),
     ...[-6.9, -1.7].map((lx): Prim => ({ kind: 'box', min: [MASJID.x + lx - 0.12, ROAD_Y, MASJID.z - 2.47], max: [MASJID.x + lx + 0.12, ROAD_Y + 3, MASJID.z - 2.23], color: 'transparent', solid: true })),
   ];
   const rooms: Room[] = [
+    { id: 'templehall', name: 'Howell Road Hindu Temple hall', x0: TEMPLE.x - 3.8, x1: TEMPLE.x + 3.8, z0: T.hallBack + 0.2, z1: T.hallFront - 0.2, y: T.top, floor: 'deck', ceiling: false, explore: true },
     { id: 'temple', name: 'Howell Road Hindu Temple', x0: tx0, x1: tx1, z0: tz0, z1: gz, floor: 'grass', ceiling: false, outside: true, ground: true, area: true, explore: true },
     { id: 'masjidsteps', name: 'Raiwai Jame Masjid', x0: sx0, x1: sx1, z0: MASJID.z + st.z0, z1: MASJID.z + st.z1, floor: 'stairs', ceiling: false, outside: true, explore: true },
     { id: 'masjidhall', name: 'Raiwai Jame Masjid prayer hall', x0: MASJID.x - 1.4, x1: MASJID.x + 6.4, z0: MASJID.z - 2.4, z1: MASJID.z + 5.2, y: ROAD_Y + M.lift, floor: 'deck', ceiling: false, explore: true },

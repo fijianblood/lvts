@@ -152,8 +152,35 @@ export const NATURE: Omit<Say, 'who'>[] = [
   { text: 'SubhanAllah, look at the hibiscus in the front garden. Every petal is just as Allah made it.' },
 ];
 
-/** "Bula!" both ways, with good words in the right direction for the two of you. */
+/**
+ * Something new each time you talk (the kids, Dec 2026): what the family says next, with your name in it. `n` (the talk's
+ * turn) walks through them, so you don't hear the same one twice in a row.
+ */
+const CHAT_WITH_NAME: ((name: string) => string)[] = [
+  (p) => `How are you today, ${p}?`,
+  (p) => `${p}! Have you done your chores yet? Every chore earns you stars.`,
+  (p) => `Did you see the big Christmas tree at Damodar City, ${p}? The lights twinkle at night!`,
+  (p) => `${p}, have you been swimming at the pool across the road?`,
+  (p) => `Try the riddle posts along McFarlane Road, ${p}. There's a new riddle every time!`,
+  (p) => `${p}, the Build Zone behind the house is waiting for you. What will you build?`,
+  (p) => `Good to see you, ${p}. Don't forget to drink some water, it's hot today.`,
+  (p) => `${p}, can you beat the Hop and Climb course by the church?`,
+  (p) => `Have you been inside the masjid's prayer hall, ${p}? It's open now.`,
+  (p) => `${p}, ride with me in the back of the truck sometime!`,
+  (p) => `Look who's here, it's ${p}! What shall we do today?`,
+  (p) => `${p}, it's getting late. You can sleep in a bed at home when it's night.`,
+  (p) => `Vinaka for helping around the house, ${p}.`,
+  (p) => `${p}, have you met everyone in the neighbourhood today?`,
+];
+
+/** "Bula!" both ways, with good words for the two of you, then something new with your name in it. */
 export function opening(player: Character, npc: Character, n: number): Step {
+  const steps = openingLines(player, npc, n);
+  if (generation(player) === 'baby' || generation(npc) === 'baby' || isVisitor(npc)) return steps;
+  return [...steps, { who: firstName(npc), text: CHAT_WITH_NAME[n % CHAT_WITH_NAME.length](firstName(player)) }];
+}
+
+function openingLines(player: Character, npc: Character, n: number): Step {
   if (isVisitor(player) || isVisitor(npc)) return neighbourOpening(player, npc, n);
   const P = firstName(player), N = firstName(npc);
   const gp = generation(player), gn = generation(npc);
@@ -198,9 +225,9 @@ export interface Question { id: string; label: string; lines: Say[] }
 export interface Quiz { ask: Say; choices: { label: string; lines: Say[] }[] }
 
 const HOW_ARE_YOU: Record<Generation, string[]> = {
-  grand: ['Alhamdulillah, my health is good and my heart is full, with all of you here.', 'Alhamdulillah, Allah has given me another beautiful day with my family.'],
-  parent: ['Alhamdulillah, all good! Enjoying the family day.', 'Alhamdulillah! Busy, but blessed.'],
-  child: ["Alhamdulillah, great! I'm having so much fun.", 'Alhamdulillah! Hungry, but happy.'],
+  grand: ['Alhamdulillah, my health is good and my heart is full, with all of you here.', 'Alhamdulillah, Allah has given me another beautiful day with my family.', 'Alhamdulillah, my knees are slow but my heart is happy.', 'Alhamdulillah! I just had my tea on the veranda.'],
+  parent: ['Alhamdulillah, all good! Enjoying the family day.', 'Alhamdulillah! Busy, but blessed.', 'Alhamdulillah, I was just about to start the cooking.', 'Alhamdulillah! A little tired, but the family makes it all worth it.'],
+  child: ["Alhamdulillah, great! I'm having so much fun.", 'Alhamdulillah! Hungry, but happy.', "Alhamdulillah! I just finished a riddle and got a star.", "Alhamdulillah! I want to go swimming later."],
   baby: ['(Aisha kicks her legs happily)'],
 };
 

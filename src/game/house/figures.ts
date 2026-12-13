@@ -16,6 +16,8 @@ export type FigurePose = 'stand' | 'sit' | 'lie' | 'crawl' | 'ipad' | 'floor';
 
 export interface Rig {
   root: THREE.Group;
+  /** Head and body sizes (m), for things worn on them (dressUp.ts). */
+  dims?: { headW: number; headH: number; headD: number; torsoW: number; torsoL: number; torsoD: number };
   body: THREE.Group;
   torso: THREE.Group;
   head: THREE.Group;
@@ -240,7 +242,7 @@ export function buildFigure(look: Look, pose: FigurePose = 'stand', seat = 0.45)
   };
   const lR = makeLeg(1), lL = makeLeg(-1);
 
-  const rig: Rig = { root, body, torso, head, armL: aL.g, armR: aR.g, elbowL: aL.elbow, elbowR: aR.elbow, legL: lL.g, legR: lR.g, kneeL: lL.knee, kneeR: lR.knee, hip, thigh, arm, legW, pose };
+  const rig: Rig = { root, body, torso, head, armL: aL.g, armR: aR.g, elbowL: aL.elbow, elbowR: aR.elbow, legL: lL.g, legR: lR.g, kneeL: lL.knee, kneeR: lR.knee, hip, thigh, arm, legW, pose, dims: { headW, headH, headD, torsoW, torsoL, torsoD } };
 
   if (pose === 'ipad') {
     // held in both hands in front of the chest

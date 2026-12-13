@@ -19,6 +19,8 @@ import {
 import { buildStaticWorld, buildCameraWorld, doorOBB, bodyOBB, moveAndSlide, circleHitsOBB, blocked, resolve, runsInto, supportAt, airStep, jumpSpeed, JUMP, JUMP_ROAM, BOUNCE, SLIDE_SPEED, rebound, type OBB, type StaticWorld } from './collision.ts';
 import { CHARACTERS, characterById, firstName, type Character, type CharacterId, type Look } from './characters.ts';
 import { buildFigure, animate, applyPose, bakeStatic, bakeMoving, cat, type Rig } from './figures.ts';
+import { dressFigure, dressCar } from './dressUp.ts';
+import { loadWardrobe } from './starShop.ts';
 import type { Say } from './talk.ts';
 import { ChoreSystem, type ChoreCallbacks, type ChoreFocus } from './choreSystem.ts';
 import { PLACES } from './chores.ts';
@@ -562,7 +564,8 @@ export class HouseEngine {
   private solvedMat: THREE.Material[] = [];
   private hop = { check: [START.x, columnTop(START), START.z] as XYZ, onStart: false, time: -1, best: null as number | null, told: -1 };
   private player?: Rig;
-  private npcs: { id: CharacterId; char: Character; rig: Rig; spot: NpcSpot; obb?: OBB; baseQuat: THREE.Quaternion; visitor?: boolean }[] = [];
+  /** The family (and visitors' characters): where each is now (`at`, `yaw`); the standing ones stroll about near their spot (`walk`). */
+  private npcs: { id: CharacterId; char: Character; rig: Rig; spot: NpcSpot; obb?: OBB; baseQuat: THREE.Quaternion; visitor?: boolean; at: XYZ; yaw: number; walk?: { to: [number, number] | null; wait: number; phase: number; room: string | null } }[] = [];
   private kitty?: THREE.Group;
   /** Other players in the shared world (explore mode): eased towards where they last said they were. */
   private remotes = new Map<string, Remote>();
@@ -588,6 +591,7 @@ export class HouseEngine {
   private remoteSort = 0;
   /** A chat box or panel has the keyboard and mouse: keys don't move you, and freeing the mouse doesn't pause. */
   private uiOpen = false;
+  private worn: string[] = loadWardrobe().worn;
   private doors: DoorRig[] = [];
   private windows: WindowRig[] = [];
   private items: Item[] = [];
@@ -1705,11 +1709,17 @@ export class HouseEngine {
     for (const c of CHARACTERS) {
       const spot = NPC_SPOTS[c.id];
       const rig = buildFigure(c.look, spot.pose, spot.seat ?? 0.45);
-      bakeStatic(rig);
+      // the ones standing about stroll round near their spot now and then (the kids, Dec 2026), so they keep their arms and legs
+      const strolls = spot.pose === 'stand' && spot.seat === undefined;
+      if (strolls) bakeMoving(rig); else bakeStatic(rig);
       rig.root.position.set(spot.pos[0], spot.pos[1], spot.pos[2]);
       rig.root.rotation.y = spot.yaw;
       this.scene.add(rig.root);
-      this.npcs.push({ id: c.id, char: c, rig, spot, obb: spot.collide ? bodyOBB(spot.pos[0], spot.pos[2]) : undefined, baseQuat: rig.head.quaternion.clone() });
+      const room = roomAtLevel(spot.pos[0], spot.pos[2], spot.pos[1])?.id ?? null;
+      this.npcs.push({
+        id: c.id, char: c, rig, spot, obb: spot.collide ? bodyOBB(spot.pos[0], spot.pos[2]) : undefined, baseQuat: rig.head.quaternion.clone(),
+        at: [...spot.pos] as XYZ, yaw: spot.yaw, walk: strolls ? { to: null, wait: 2 + Math.random() * 8, phase: 0, room } : undefined,
+      });
     }
     const k = cat();
     k.position.set(CAT_SPOT.pos[0], CAT_SPOT.pos[1], CAT_SPOT.pos[2]);
@@ -1718,6 +1728,56 @@ export class HouseEngine {
     this.kitty = k;
     this.setCharacter(this.char.id);
   }
+
+  /**
+   * The family strolling (the kids, Dec 2026): each one standing about now and then walks a few steps to somewhere
+   * nearby in the same room or yard, waits a while, and goes on. They stop for you when you come close or talk to them.
+   */
+  private stepStrolls(dt: number) {
+    const R = 0.28, HOME = 3.5, SPEED = 0.75;
+    const doors = this.shutDoorBodies();
+    this.npcs.forEach((n, i) => {
+      const w = n.walk;
+      if (!w || !n.rig.root.visible || n.visitor) return;
+      const near = Math.hypot(this.pos[0] - n.at[0], this.pos[1] - n.at[2]) < 1.8;
+      let moving = 0;
+      if (this.talkingTo === i || near || this.state !== 'playing') {
+        w.to = null;
+      } else if (w.wait > 0) {
+        w.wait -= dt;
+      } else if (!w.to) {
+        // somewhere close by that's clear, on the same floor, in the same room or yard
+        for (let k = 0; k < 6 && !w.to; k++) {
+          const a = Math.random() * Math.PI * 2, d = 1 + Math.random() * (HOME - 1);
+          const x = n.spot.pos[0] + Math.cos(a) * d, z = n.spot.pos[2] + Math.sin(a) * d, y = n.spot.pos[1];
+          if ((roomAtLevel(x, z, y)?.id ?? null) !== w.room || Math.abs(floorAt(x, z, y) - y) > 0.05) continue;
+          if (blocked([x, z], R + 0.1, this.solid, doors, y)) continue;
+          w.to = [x, z];
+        }
+        if (!w.to) w.wait = 3;
+      } else {
+        const dx = w.to[0] - n.at[0], dz = w.to[1] - n.at[2], d = Math.hypot(dx, dz);
+        if (d < 0.15) { w.to = null; w.wait = 4 + Math.random() * 9; }
+        else {
+          const step = Math.min(d, SPEED * dt), to = moveAndSlide([n.at[0], n.at[2]], (dx / d) * step, (dz / d) * step, R, this.solid, doors, n.at[1]);
+          if (Math.hypot(to[0] - n.at[0], to[1] - n.at[2]) < step * 0.3) { w.to = null; w.wait = 2; }
+          else {
+            n.at = [to[0], n.at[1], to[1]];
+            n.yaw = Math.atan2(-dx, -dz);
+            moving = 1;
+          }
+        }
+      }
+      if (moving) w.phase += dt * 6;
+      n.rig.root.position.set(n.at[0], n.at[1], n.at[2]);
+      n.rig.root.rotation.y = n.yaw;
+      animate(n.rig, w.phase, moving);
+      if (n.obb) n.obb = bodyOBB(n.at[0], n.at[2]);
+    });
+  }
+
+  /** The doors that are shut (the family don't stroll through them). */
+  private shutDoorBodies(): OBB[] { return this.doors.filter((d) => d.open < 0.4).map((d) => doorOBB(d.door, d.open)); }
 
   /** Who you play. Only takes effect between runs. */
   /** Loma Castle's swings: two ropes and a seat on a pivot under the beam, swung by whoever's on it. */
@@ -1857,6 +1917,7 @@ export class HouseEngine {
       this.player.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
     }
     this.player = buildFigure(this.char.look, this.char.crawl ? 'crawl' : 'stand');
+    dressFigure(this.player, this.worn);
     this.player.root.visible = this.third;
     this.scene.add(this.player.root);
     this.markPlayerShadow();
@@ -1942,7 +2003,7 @@ export class HouseEngine {
       rig.root.rotation.y = spot.yaw;
       this.scene.add(rig.root);
       rig.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
-      this.npcs.push({ id: c.id, char: c, rig, spot, obb: bodyOBB(pos[0], pos[2]), baseQuat: rig.head.quaternion.clone(), visitor: true });
+      this.npcs.push({ id: c.id, char: c, rig, spot, obb: bodyOBB(pos[0], pos[2]), baseQuat: rig.head.quaternion.clone(), visitor: true, at: [pos[0], pos[1], pos[2]], yaw: spot.yaw });
     });
     this.refreshShadows();
     this.kick();
@@ -1959,6 +2020,13 @@ export class HouseEngine {
 
   /** A passenger has nothing to tell the shared world about where they are: the world keeps them with the vehicle. */
   netQuiet(): boolean { return !!this.riding; }
+
+  /** What you've put on from the star shops (starShop.ts): on your figure, and on every car and pickup. */
+  setWorn(worn: string[]) {
+    this.worn = [...worn];
+    if (this.player) dressFigure(this.player, this.worn);
+    for (const c of this.cars) if (c.spec.kind !== 'bus') dressCar(c.model, this.worn);
+  }
 
   /** A chat box or panel is open (keys go to it, and freeing the mouse doesn't pause the game). */
   setUiOpen(on: boolean) {
@@ -2520,6 +2588,7 @@ export class HouseEngine {
   private buildCars() {
     for (const spec of VEHICLES) {
       const model = vehicleModel(spec);
+      if (spec.kind !== 'bus') dressCar(model, this.worn);
       this.scene.add(model.group);
       this.cars.push({ spec, model, x: spec.x, z: spec.z, y: 0, yaw: spec.yaw, speed: 0, steer: 0 });
     }
@@ -3686,7 +3755,7 @@ export class HouseEngine {
         consider('door', i, d.door.hinge[0] + Math.cos(a) * d.door.width / 2, d.door.hinge[1] + Math.sin(a) * d.door.width / 2);
       }
     });
-    this.npcs.forEach((n, i) => { if (n.rig.root.visible) consider('npc', i, n.spot.pos[0], n.spot.pos[2], 2.0); });
+    this.npcs.forEach((n, i) => { if (n.rig.root.visible) consider('npc', i, n.at[0], n.at[2], 2.0); });
     if (this.kitty) consider('cat', 0, CAT_SPOT.pos[0], CAT_SPOT.pos[2], 1.6);
     const inside = roomAt(this.pos[0], this.pos[1]);
     if (inside && !inside.outside) this.windows.forEach((w, i) => {
@@ -3923,13 +3992,14 @@ export class HouseEngine {
     this.followSun();
     this.updateDayNight();
     // the family turn their heads to look at you when you come close
+    this.stepStrolls(dt);
     for (const n of this.npcs) {
       if (!n.rig.root.visible || n.spot.pose === 'lie') continue;
-      const dx = this.pos[0] - n.spot.pos[0], dz = this.pos[1] - n.spot.pos[2];
+      const dx = this.pos[0] - n.at[0], dz = this.pos[1] - n.at[2];
       const near = Math.hypot(dx, dz) < 3.5;
       let turn = 0;
       if (near) {
-        const want = Math.atan2(-dx, -dz) - n.spot.yaw;
+        const want = Math.atan2(-dx, -dz) - n.yaw;
         turn = Math.max(-1.0, Math.min(1.0, Math.atan2(Math.sin(want), Math.cos(want))));
       }
       const cur = (n.rig.head.userData.turn as number | undefined) ?? 0;

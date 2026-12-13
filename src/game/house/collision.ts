@@ -21,8 +21,13 @@ import { gameSolids } from './hopClimb.ts';
 import { sunsetSolids } from './sunsetDrive.ts';
 import { christmasSolids } from './christmas.ts';
 import { poolSolids } from './swim.ts';
+import { ARENA_DOORS, ARENA_DOOR, ARENA_AISLE, ARENA_STANDS } from './raiwaiPlan.ts';
 
-export interface Circle { x: number; z: number; r: number; /** Its top (world y), if you can jump onto it. */ top?: number; /** Where it starts (world y), if it's up on an upper floor. */ bottom?: number }
+export interface Circle {
+  x: number; z: number; r: number; /** Its top (world y), if you can jump onto it. */ top?: number; /** Where it starts (world y), if it's up on an upper floor. */ bottom?: number;
+  /** A round wall instead of a solid disc (the arena's): `t` either side of radius r, open in its gaps (each the angle of its middle, atan2(dz, dx), and half its width). */
+  ring?: { t: number; gaps: readonly (readonly [number, number])[] };
+}
 /**
  * A solid box in plan; `top` (world y) if it's something you can jump onto or
  * over (furniture), none if it always blocks (walls, fences); `bottom` if it
@@ -91,9 +96,24 @@ export function roamSolids(): StaticWorld {
     const f = footprint(it);
     if (it.kind === 'campus' && f.x0 >= USP.x0 && f.x1 <= USP.x1 && f.z0 >= USP.z0 && f.z1 <= USP.z1) continue;
     // the arena is round (raiwai.ts arena(): a drum 34 m across the middle): its square footprint left an invisible wall round it
-    if (it.kind === 'arena') { arenas.push({ x: it.x, z: it.z, r: 34.2 }); continue; }
+    if (it.kind === 'arena') {
+      // open since Dec 2026: its round wall with a doorway at each side, the stands' front wall with an aisle from each
+      // doorway, and the aisles' walls (raiwai.ts arena() draws it)
+      const gaps = ARENA_DOORS.map((a) => [a, ARENA_DOOR / 2 / 34] as const), aisleGaps = ARENA_DOORS.map((a) => [a, ARENA_AISLE / 2 / ARENA_STANDS] as const);
+      arenas.push({ x: it.x, z: it.z, r: 34, ring: { t: 0.35, gaps } }, { x: it.x, z: it.z, r: ARENA_STANDS, ring: { t: 0.3, gaps: aisleGaps } });
+      const h = ARENA_AISLE / 2, w = 0.15, a0 = ARENA_STANDS, a1 = 34;
+      rects.push(
+        { x0: it.x + a0, x1: it.x + a1, z0: it.z - h - w, z1: it.z - h + w }, { x0: it.x + a0, x1: it.x + a1, z0: it.z + h - w, z1: it.z + h + w },
+        { x0: it.x - a1, x1: it.x - a0, z0: it.z - h - w, z1: it.z - h + w }, { x0: it.x - a1, x1: it.x - a0, z0: it.z + h - w, z1: it.z + h + w },
+        { x0: it.x - h - w, x1: it.x - h + w, z0: it.z + a0, z1: it.z + a1 }, { x0: it.x + h - w, x1: it.x + h + w, z0: it.z + a0, z1: it.z + a1 },
+        { x0: it.x - h - w, x1: it.x - h + w, z0: it.z - a1, z1: it.z - a0 }, { x0: it.x + h - w, x1: it.x + h + w, z0: it.z - a1, z1: it.z - a0 },
+      );
+      continue;
+    }
     // the pool's lot is open now (you can swim): just its stand and its front fence (swim.ts)
     if (it.kind === 'pool') { rects.push(...poolSolids()); continue; }
+    // the church is open inside: its walls (with doorways) and its pews, not its whole lot
+    if (it.kind === 'church') { rects.push(...churchSolids(it)); continue; }
     rects.push({ x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1 });
   }
   // Hop & Climb and the riddle posts (hopClimb.ts)
@@ -249,6 +269,15 @@ function pushFromOBB(p: XZ, r: number, b: OBB): XZ | null {
 
 function pushFromCircle(p: XZ, r: number, c: Circle): XZ | null {
   const dx = p[0] - c.x, dz = p[1] - c.z;
+  if (c.ring) {
+    // a round wall: clear away from it and in its gaps; otherwise out to whichever side of it you're on
+    const d = Math.hypot(dx, dz), t = c.ring.t;
+    if (Math.abs(d - c.r) >= r + t || d < 1e-9) return null;
+    const a = Math.atan2(dz, dx);
+    for (const [g, half] of c.ring.gaps) { let da = Math.abs(a - g) % (Math.PI * 2); if (da > Math.PI) da = Math.PI * 2 - da; if (da * d < half * d - r) return null; }
+    const to = d > c.r ? c.r + t + r + EPS : c.r - t - r - EPS, k = (to - d) / d;
+    return [dx * k, dz * k];
+  }
   const rr = r + c.r;
   const d2 = dx * dx + dz * dz;
   if (d2 >= rr * rr) return null;
@@ -362,4 +391,25 @@ export function airStep(s: Air, floor: number, cap: number, dt: number): Air {
   if (feet > cap) { feet = Math.max(cap, s.feet); vy = Math.min(vy, 0); }
   if (feet <= floor) return { feet: floor, vy: 0, air: false };
   return { feet, vy, air: true };
+}
+
+/**
+ * The A-frame church (raiwai.ts aFrameChurch), open since Dec 2026: the low walls along both sides, the back wall, the
+ * front gable with its doorway through to the entrance, the entrance's sides and its front door, and the pews. The church
+ * faces the road (its model turned half round), so x and z here are its centre minus the model's.
+ */
+export function churchSolids(it: { x: number; z: number }): Solid[] {
+  const W = 18, L = 26, el = 6.4, ew = 7, ez0 = L / 2, ez1 = L / 2 + el;    // the entrance runs from the hall's front out to ez1
+  const at = (x0: number, x1: number, z0: number, z1: number, top?: number): Solid => ({ x0: it.x - x1, x1: it.x - x0, z0: it.z - z1, z1: it.z - z0, ...(top !== undefined ? { top } : {}) });
+  const t = 0.16, sw = W / 2 - 0.6, hw = ew / 2 - 0.3;
+  const out: Solid[] = [
+    at(-sw - t, -sw + t, -L / 2, L / 2), at(sw - t, sw + t, -L / 2, L / 2),           // the side walls
+    at(-sw, sw, L / 2 - t, L / 2 + t),                                                 // the back wall (the model's +z end)
+    at(-sw, -1.2, -L / 2 - t, -L / 2 + t), at(1.2, sw, -L / 2 - t, -L / 2 + t),         // the front gable, either side of its doorway
+    at(-hw - t, -hw + t, -ez1, -ez0), at(hw - t, hw + t, -ez1, -ez0),                   // the entrance's sides
+    at(-hw, -0.95, -ez1 - t, -ez1 + t), at(0.95, hw, -ez1 - t, -ez1 + t),               // its front, either side of the door
+  ];
+  for (let z = -10.4; z <= 7.8; z += 1.8) for (const sx of [-1, 1]) out.push(at(sx * 3.9 - 2.6, sx * 3.9 + 2.6, z - 0.3, z + 0.35));   // the pews
+  out.push(at(-4.5, 4.5, L / 2 - 3.6, L / 2 - 0.4));                                  // the altar step and table
+  return out;
 }
