@@ -145,6 +145,9 @@ function brickHair(head: THREE.Group, look: Look, W: number, H: number, D: numbe
     case 'baby':
       add(head, blockGeo(W * 0.4, H * 0.08, D * 0.35, 0.015), hair, 'hair', 0, H + H * 0.03, -D * 0.05);
       break;
+    case 'shaved':   // almost bald: a very thin layer of short hair on top, a touch lighter than full hair
+      add(head, blockGeo(W * 0.86, H * 0.025, D * 0.8, 0.008), hair, 'hair', 0, H + H * 0.006, D * 0.04);
+      break;
     default:   // short and grey
       capOn(); fringe();
       if (look.streak) add(head, blockGeo(W * 0.16, cap + 0.004, D + 0.02, 0.01), look.streak, 'hair', W * 0.18, H + cap / 2 - 0.01, 0);

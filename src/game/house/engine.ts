@@ -42,6 +42,7 @@ import { VEHICLES, DIMS, vehicleModel, nextSpeed, steerFor, drive, bumpers, outl
 import { RIDE_SEATS, inVehicle, pickSeat, alightSpot } from './rides.ts';
 import { vehicleBody, walkerBody } from './crowd.ts';
 import { PLOTS, ZONE, ZONE_Y, PLATE, PLOT_SIZE, CELL, GRID, brickBox, brickColor, buildObstacles, type Build } from './buildZone.ts';
+import { isFestive, TREE, TREE_H, TREE_R, ARCH as XMAS_ARCH, GATE_LIGHTS, PALMS as XMAS_PALMS } from './christmas.ts';
 import { sunsetWeight, sunsetHour, ARCH_X, RINGS, RING_R, NEON, KIOSK } from './sunsetDrive.ts';
 import { COLUMNS, columnTop, columnRect, START, SPINNER, spinnerAngle, spinnerHits, ARCH, inPool, POOL, GROUND, RIDDLES, RIDDLE_POSTS, POST_BRICKS, type Column } from './hopClimb.ts';
 import { partModel, goldenChip, palm, bushTree, banana, breadfruit, van, paint, type Finish, type Detail } from './models.ts';
@@ -523,6 +524,10 @@ export class HouseEngine {
   /** Sunset Drive (sunsetDrive.ts): the arch, neon lights, rings and the USP kiosk. */
   private sunset = new THREE.Group();
   private rings: THREE.Mesh[] = [];
+  /** Christmas (christmas.ts): the tree, its lights (three colours that twinkle in turn) and the star. */
+  private xmas = new THREE.Group();
+  private xmasLights: THREE.MeshStandardMaterial[] = [];
+  private xmasStar: THREE.Object3D | null = null;
   /** The Build Zone (buildZone.ts): the plots, and what's built on each (approved builds, or the player's own one waiting for LvTS). */
   private zone = new THREE.Group();
   private plotBuilds: ({ build: Build; mine: boolean; group: THREE.Group; obbs: OBB[] } | null)[] = PLOTS.map(() => null);
@@ -706,6 +711,7 @@ export class HouseEngine {
     this.buildCars();
     this.buildGames();
     this.buildSunset();
+    if (isFestive(new Date())) this.buildChristmas();
     this.buildZone();
     this.buildItems();
     this.chores = new ChoreSystem(this.scene, {
@@ -1892,6 +1898,7 @@ export class HouseEngine {
     this.parkCars();
     this.games.visible = explore;
     this.sunset.visible = explore;
+    this.xmas.visible = explore;
     this.zone.visible = explore;
   }
   get gameMode(): GameMode { return this.mode; }
@@ -2286,6 +2293,98 @@ export class HouseEngine {
     this.scene.add(g);
   }
 
+  // ── Christmas (christmas.ts): only from 1 December to 6 January ─────────
+  private buildChristmas() {
+    const g = this.xmas;
+    const b: Buckets = new Map();
+    const y0 = heightAt(TREE.x, TREE.z), { x, z } = TREE;
+    // a brick tree: a trunk, then green tiers stepping in, like a stack of bricks
+    push(b, '#6b4226', boxGeo(x - 0.45, y0, z - 0.45, x + 0.45, y0 + 1.1, z + 0.45));
+    const tiers = 6, tierH = (TREE_H - 1.8) / tiers;
+    const edges: [number, number, number][] = [];
+    for (let i = 0; i < tiers; i++) {
+      const r = TREE_R * (1 - i / (tiers + 0.6)), ya = y0 + 1.1 + i * tierH;
+      push(b, i % 2 ? '#2f8f46' : '#1f7a3a', boxGeo(x - r, ya, z - r, x + r, ya + tierH, z + r));
+      // lights and baubles hang round each tier's bottom edge
+      const n = Math.max(6, Math.round(r * 7));
+      for (let k = 0; k < n; k++) {
+        const t = k / n, side = Math.floor(t * 4), u = (t * 4) % 1;
+        const px = side === 0 ? -r + 2 * r * u : side === 1 ? r : side === 2 ? r - 2 * r * u : -r;
+        const pz = side === 0 ? -r : side === 1 ? -r + 2 * r * u : side === 2 ? r : r - 2 * r * u;
+        edges.push([x + px * 1.02, ya + 0.12, z + pz * 1.02]);
+      }
+    }
+    // presents round the bottom
+    const gifts: [number, number, string, number][] = [[1.9, 0.6, '#d0312d', 0.7], [-1.7, 1.2, '#1f5fbf', 0.6], [0.4, -2.0, '#f6c90e', 0.55], [-1.2, -1.6, '#7a3fb0', 0.5], [2.1, -1.0, '#f4f4f2', 0.6]];
+    for (const [gx, gz, c, s0] of gifts) {
+      push(b, c, boxGeo(x + gx - s0 / 2, y0, z + gz - s0 / 2, x + gx + s0 / 2, y0 + s0 * 0.8, z + gz + s0 / 2));
+      push(b, '#f4f4f2', boxGeo(x + gx - 0.06, y0, z + gz - s0 / 2 - 0.01, x + gx + 0.06, y0 + s0 * 0.8 + 0.01, z + gz + s0 / 2 + 0.01));
+    }
+    // the arch over Damodar City's way in: two posts and a sign
+    if (XMAS_ARCH) {
+      const ay = heightAt(XMAS_ARCH.x0, XMAS_ARCH.z);
+      for (const ax of [XMAS_ARCH.x0, XMAS_ARCH.x1]) { push(b, '#d0312d', boxGeo(ax - 0.18, ay, XMAS_ARCH.z - 0.18, ax + 0.18, ay + 4.4, XMAS_ARCH.z + 0.18)); }
+      const w = XMAS_ARCH.x1 - XMAS_ARCH.x0;
+      const tex = this.tex(T.canvasTexture(1024, 128, (c, cw, ch) => {
+        c.fillStyle = '#b3121a'; c.fillRect(0, 0, cw, ch);
+        c.fillStyle = '#ffffff'; c.font = '900 84px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = '#ffe9a8'; c.shadowBlur = 14;
+        c.fillText('🎄 MERRY CHRISTMAS 🎄', cw / 2, ch / 2 + 4);
+      }));
+      const face = new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.35, roughness: 0.4 });
+      const red = paint('#b3121a', { finish: 'gloss' });
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(w, 0.9, 0.16), [red, red, red, red, face, face]);
+      sign.position.set((XMAS_ARCH.x0 + XMAS_ARCH.x1) / 2, ay + 3.9, XMAS_ARCH.z);
+      g.add(sign);
+      for (let k = 0; k <= 24; k++) edges.push([XMAS_ARCH.x0 + (w * k) / 24, ay + 3.35 - Math.sin((k / 24) * Math.PI) * 0.25, XMAS_ARCH.z - 0.12]);
+    }
+    // lights wound round Damodar City's palms, and an arc of them over the family's front gate
+    for (const p of XMAS_PALMS) {
+      const py = heightAt(p.x, p.z);
+      for (let k = 0; k < 34; k++) { const a = k * 0.9, h = 0.6 + (k / 34) * p.s * 0.72; edges.push([p.x + Math.cos(a) * 0.32, py + h, p.z + Math.sin(a) * 0.32]); }
+    }
+    const gy = heightAt((GATE_LIGHTS.x0 + GATE_LIGHTS.x1) / 2, GATE_LIGHTS.z - 0.3);
+    for (let k = 0; k <= 18; k++) { const t = k / 18; edges.push([GATE_LIGHTS.x0 + (GATE_LIGHTS.x1 - GATE_LIGHTS.x0) * t, gy + 1.65 + Math.sin(t * Math.PI) * 0.8, GATE_LIGHTS.z]); }
+    this.flush(b, g);
+    // the lights: red, gold, green and blue, in four groups that twinkle in turn
+    const bulb = new THREE.SphereGeometry(0.075, 8, 6);
+    const cols = ['#ff3b30', '#ffd23f', '#34c759', '#3d8bff'];
+    this.xmasLights = cols.map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1, roughness: 0.3 }));
+    cols.forEach((_, ci) => {
+      const mine = edges.filter((_, k) => k % cols.length === ci);
+      const m = new THREE.InstancedMesh(bulb, this.xmasLights[ci], mine.length);
+      mine.forEach(([ex, ey, ez], k) => m.setMatrixAt(k, new THREE.Matrix4().makeTranslation(ex, ey, ez)));
+      g.add(m);
+    });
+    // baubles on the tree, and the star on top
+    const bauble = new THREE.SphereGeometry(0.17, 12, 8);
+    const bcols = ['#d0312d', '#f2c230', '#f4f4f2', '#1f5fbf'];
+    bcols.forEach((c, ci) => {
+      const spots: [number, number, number][] = [];
+      for (let i = 0; i < 5; i++) {
+        const r = TREE_R * (1 - i / 6.6), ya = y0 + 1.1 + i * tierH + tierH * 0.45;
+        const a = ci * 1.57 + i * 0.8;
+        spots.push([x + Math.cos(a) * r * 1.05, ya, z + Math.sin(a) * r * 1.05]);
+      }
+      const m = new THREE.InstancedMesh(bauble, paint(c, { finish: 'gloss' }), spots.length);
+      spots.forEach(([sx, sy, sz], k) => m.setMatrixAt(k, new THREE.Matrix4().makeTranslation(sx, sy, sz)));
+      g.add(m);
+    });
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#ffc400', emissiveIntensity: 1.2, roughness: 0.25 }));
+    star.position.set(x, y0 + TREE_H + 0.2, z);
+    star.scale.set(1, 1.25, 0.45);
+    g.add(star);
+    this.xmasStar = star;
+    g.visible = this.mode === 'explore';
+    this.scene.add(g);
+  }
+
+  /** The lights twinkle (each colour in turn) and the star turns. */
+  private stepChristmas() {
+    const t = this.time;
+    this.xmasLights.forEach((m, i) => { m.emissiveIntensity = 0.35 + 0.95 * (0.5 + 0.5 * Math.sin(t * 2.6 + i * 1.6)); });
+    if (this.xmasStar) this.xmasStar.rotation.y = t * 0.8;
+  }
+
   /** The ring run: drive through every ring in order to the USP entrance. */
   private stepSunset() {
     const r = this.run;
@@ -2467,7 +2566,8 @@ export class HouseEngine {
     c.speed = nextSpeed(c.speed, Math.max(-1, Math.min(1, fwd)), d, dt);
     c.steer += (steerFor(Math.max(-1, Math.min(1, side)), c.speed, d) - c.steer) * (1 - Math.exp(-dt * 8));
     const [nx, nz, ny] = drive(c.x, c.z, c.yaw, c.speed, c.steer, d, dt);
-    if (this.carHits(this.driving, nx, nz, ny)) {
+    // a vehicle that's already wedged in something (a building it slid into) can always drive out of it
+    if (this.carHits(this.driving, nx, nz, ny) && !this.carHits(this.driving, c.x, c.z, c.yaw)) {
       if (Math.abs(c.speed) > 3) this.sfx.boing();
       c.speed *= -0.25;
     } else {
@@ -2527,6 +2627,51 @@ export class HouseEngine {
     }
     this.driving = i;
     this.cb.onHint?.('🚗 No room to get out here. Drive somewhere with a bit more space.');
+    return false;
+  }
+
+  /**
+   * "Get me out": stuck in a building, a wall or a corner? Puts you (and the vehicle you're driving) on the
+   * nearest clear spot, searching outward ring by ring, the vehicle turned whichever way fits. True if it found one.
+   */
+  unstick(): boolean {
+    if (this.state !== 'playing' || this.riding) return false;
+    const [x0, z0] = this.pos;
+    for (let r = 0; r <= 60; r += r < 6 ? 1 : 2) {
+      const n = r === 0 ? 1 : Math.max(8, Math.round(r * 3));
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2, x = x0 + Math.cos(a) * r, z = z0 + Math.sin(a) * r;
+        if (this.driving >= 0) {
+          const i = this.driving, c = this.cars[i];
+          const y = floorAt(x, z, heightAt(x, z) + 0.3);
+          if (Math.abs(y - c.y) > 3) continue;
+          for (const yaw of [c.yaw, c.yaw + Math.PI / 2, c.yaw + Math.PI, c.yaw - Math.PI / 2]) {
+            const oy = c.y;
+            c.y = y;
+            if (this.carHits(i, x, z, yaw)) { c.y = oy; continue; }
+            c.x = x; c.z = z; c.yaw = yaw; c.speed = 0;
+            this.placeCar(c, 0);
+            this.pos = [x, z];
+            this.cb.onHint?.('🆘 Out you come! Off you go.');
+            this.net?.nudge();
+            return true;
+          }
+        } else {
+          const y = floorAt(x, z, heightAt(x, z) + 0.3);
+          const room = roomAtLevel(x, z, y);
+          if (r > 0 && room && !room.outside) continue;   // out into the open, not into someone's room
+          if (blocked([x, z], this.char.radius + 0.1, this.solid, this.obstacles(), y) || this.suvaPush(x, z, this.char.radius + 0.1)) continue;
+          if (r === 0) continue;    // you're stuck here: somewhere else
+          this.pos = [x, z];
+          this.floorY = y;
+          this.vel = [0, 0];
+          this.cb.onHint?.('🆘 Out you come!');
+          this.net?.nudge();
+          return true;
+        }
+      }
+    }
+    this.cb.onHint?.("🆘 Couldn't find a clear spot nearby. Try reloading the page.");
     return false;
   }
 
@@ -3294,6 +3439,7 @@ export class HouseEngine {
       this.checkPickups();
       if (this.mode === 'explore' && this.driving < 0 && !this.riding) this.stepGames(dt);
       if (this.mode === 'explore') this.stepSunset();
+      if (this.mode === 'explore' && this.xmasLights.length) this.stepChristmas();
       this.chores.update(dt, this.pos);
       if (room?.id === 'treehouse' && !this.lookedOut) {
         // the treehouse's reward: from up here you can see the whole compound

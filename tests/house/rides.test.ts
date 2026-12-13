@@ -51,7 +51,7 @@ test('rides: the seat tables match the vehicles the game draws', () => {
   assert.equal(POSES, DRIVE_POSE + VEHICLES.length - 1, 'one pose for each vehicle');
   assert.equal(PASSENGER_SEATS.length, VEHICLES.length);
   VEHICLES.forEach((v, i) => assert.equal(RIDE_SEATS[v.kind].length, PASSENGER_SEATS[i], `${v.id}: seats the server counts and seats the game draws`));
-  assert.deepEqual([3, 4, 5, 6, 7, 8].map(vehicleOf), [-1, 0, 1, 2, 3, -1]);
+  assert.deepEqual([3, 4, 5, 6, 7, 8, 9, 10].map(vehicleOf), [-1, 0, 1, 2, 3, 4, 5, -1]);
   assert.equal(vehicleOf(undefined), -1);
 });
 

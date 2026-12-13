@@ -21,6 +21,8 @@ export interface VehicleSpec {
   kind: VehicleKind;
   name: string;
   color: string;
+  /** A paint job on top of the body colour: stripes along the sides (bottom up) and the word on the doors (LvTS if left out). */
+  livery?: { stripes?: string[]; decal?: string };
   /** Where it's parked at the start (and after every reset). */
   x: number;
   z: number;
@@ -62,6 +64,9 @@ export const VEHICLES: VehicleSpec[] = [
   { id: 'pickup', kind: 'pickup', name: 'LvTS pickup', color: '#24282f', x: 13.5, z: -2.6, yaw: 0 },
   // the green Nasese bus at the stop by the pool, nose to the west, on the south side (it keeps left)
   { id: 'nasese-bus', kind: 'bus', name: 'Nasese bus', color: '#2ba84a', x: 92, z: 27.8, yaw: Math.PI / 2 },
+  // the kids' trucks (Dec 2026), in Damodar City's car park: a white one, and a Fiji one in the flag's light blue with its red, white and navy
+  { id: 'white-pickup', kind: 'pickup', name: 'white pickup', color: '#f2f2ef', x: 4.5, z: 53.2, yaw: 0 },
+  { id: 'fiji-pickup', kind: 'pickup', name: 'Fiji truck', color: '#68bfe5', livery: { stripes: ['#00247d', '#ffffff', '#c8102e'], decal: 'FIJI' }, x: 10.5, z: 53.2, yaw: 0 },
 ];
 
 /** The pose number other players see while you drive vehicle `i` (after stand, seat, floor and swing). */
@@ -245,7 +250,7 @@ export function carModel(color: string): VehicleModel {
 }
 
 /** The LvTS twin-cab pickup: bull bar, sports bar, tray, chunky tyres, LvTS on the doors. */
-export function pickupModel(color: string): VehicleModel {
+export function pickupModel(color: string, livery: VehicleSpec['livery'] = {}): VehicleModel {
   const inner = new THREE.Group(), body = new THREE.Group();
   inner.add(body);
   const W = 5 * P, L = 13 * P, y0 = 0.6, yb = y0 + PL;
@@ -262,7 +267,8 @@ export function pickupModel(color: string): VehicleModel {
   for (const y of [-0.1, 0.38]) block(body, W + 0.1, 0.08, 0.08, grey, 0, yb + y, zFront + 0.32, 'metal');
   const cabL = zCabF - zCabR, cabZ = (zCabF + zCabR) / 2;
   const decal = new THREE.MeshStandardMaterial({
-    map: canvasTexture(256, 72, (g, w, h) => { g.fillStyle = color; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = 'bold 52px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('LvTS', w / 2, h / 2 + 2); }),
+    // the word on the doors, dark on a light truck so it shows
+    map: canvasTexture(256, 72, (g, w, h) => { g.fillStyle = color; g.fillRect(0, 0, w, h); g.fillStyle = light(color) ? '#13254a' : '#fff'; g.font = 'bold 52px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(livery.decal ?? 'LvTS', w / 2, h / 2 + 2); }),
     roughness: 0.3,
   });
   for (const sx of [-1, 1]) {
@@ -300,13 +306,21 @@ export function pickupModel(color: string): VehicleModel {
   for (const sx of [-0.85, 0.85]) block(body, 0.08, 0.7, 0.08, grey, sx, yb + BRICK + 0.35, zCabR - 0.3, 'metal');
   block(body, 1.78, 0.08, 0.08, grey, 0, yb + BRICK + 0.7, zCabR - 0.3, 'metal');
   block(body, W + 0.1, 0.16, 0.25, grey, 0, y0 - 0.02, -L / 2 - 0.08, 'metal');
+  // stripes along both sides, nose to tail, below the windows
+  (livery.stripes ?? []).forEach((c, i) => { for (const sx of [-1, 1]) block(body, 0.02, 0.07, L - 0.5, c, sx * (W / 2 + 0.013), yb + 0.07 + i * 0.075, -0.05, 'gloss', 0.004); });
   addWheels(inner, wheels, steer, 0.44, 0.38, W / 2 - 0.02, 1.75, -1.75, '#a7adb5');
   return finishModel(inner, body, wheels, steer);
+}
+
+/** A light colour (dark writing shows on it). */
+function light(hex: string): boolean {
+  const n = parseInt(hex.slice(1), 16);
+  return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 170;
 }
 
 /** The Nasese bus: the very same model (and paint) as the one in Drive Suva. */
 export const nasesePaint = () => paintFor('nasese');
 export function vehicleModel(s: VehicleSpec): VehicleModel {
   if (s.kind === 'bus') return busModel('local', nasesePaint(), { wide: 1024 });
-  return s.kind === 'pickup' ? pickupModel(s.color) : carModel(s.color);
+  return s.kind === 'pickup' ? pickupModel(s.color, s.livery) : carModel(s.color);
 }

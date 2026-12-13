@@ -244,6 +244,23 @@ export default function HouseGame() {
 
   const touch = useMemo(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches, []);
   const [phase, setPhase] = useState<Phase>('intro');
+  // on a phone or an iPad not in full screen the game can be too short for the icon column and the touch buttons
+  // one above the other: then the icons move left of the touch buttons and wrap into more columns (the kids, Dec 2026)
+  const [shortHud, setShortHud] = useState(false);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const check = () => {
+      const corner = el.querySelector('.hh-corner'), pad = el.querySelector('.hh-touch-buttons');
+      const icons = corner ? corner.children.length : 8;
+      const padH = pad ? pad.getBoundingClientRect().height + 16 : 260;
+      setShortHud(el.clientHeight < 188 + icons * 42 + padH + 12);
+    };
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    check();
+    return () => ro.disconnect();
+  }, [touch, phase]);
   const [reason, setReason] = useState<PauseReason>('manual');
   const [count, setCount] = useState(0);
   const [golden, setGolden] = useState(false);
@@ -729,7 +746,7 @@ export default function HouseGame() {
   const steps = claimSteps();
 
   return (
-    <div ref={wrapRef} className={`hh-wrap${full ? ' hh-full' : ''}${touch ? ' hh-is-touch' : ''}${rotated ? ' hh-rotated' : ''}`}>
+    <div ref={wrapRef} className={`hh-wrap${full ? ' hh-full' : ''}${touch ? ' hh-is-touch' : ''}${rotated ? ' hh-rotated' : ''}${touch && shortHud ? ' hh-short' : ''}`}>
       <div className="hh-rotor">
       <div ref={stageRef} className="hh-stage" style={suva ? { display: 'none' } : undefined} />
 
@@ -770,6 +787,7 @@ export default function HouseGame() {
         <div className="hh-corner">
           {phase === 'playing' && <button type="button" className="hh-icon hh-quit" onClick={askQuit} aria-label="Quit the game" title="Quit the game">✕</button>}
           {phase === 'playing' && inWorld && world.status === 'online' && <button type="button" className={`hh-icon${chatOpen ? ' on' : ''}`} onClick={() => (chatOpen ? closeChat() : openChat())} aria-label={chatOpen ? 'Close the chat' : 'Chat with other players'} title="Chat (T)">💬</button>}
+          {phase === 'playing' && mode === 'explore' && <button type="button" className="hh-icon" onClick={() => engineRef.current?.unstick()} aria-label="Get me out: stuck in a building? Go to the nearest clear spot (with your car)" title="Stuck? Get me out">🆘</button>}
           <button type="button" className={`hh-icon${showChores ? ' on' : ''}`} onClick={() => setShowChores((v) => !v)} aria-label="Chores and rewards" title="Chores and rewards (C)">📋</button>
           <button type="button" className="hh-icon" onClick={toggleView} aria-label={third ? 'First-person view' : 'Third-person view'} title="Switch view (V)">{third ? '👁' : '🎥'}</button>
           <button type="button" className="hh-icon" onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Sound on' : 'Mute'}>{muted ? '🔇' : '🔊'}</button>
@@ -1325,6 +1343,8 @@ a.hh-riddle-a { justify-content: center; text-decoration: none; }
 @keyframes hh-pop { from { transform: translate(-50%, -8px) scale(.9); opacity: 0; } to { transform: translate(-50%, 0) scale(1); opacity: 1; } }
 .hh-corner { position: absolute; bottom: 12px; right: 12px; display: flex; gap: 6px; pointer-events: auto; z-index: 3; }  /* above the phone's look/walk layer */
 .hh-is-touch .hh-corner { bottom: auto; top: 188px; right: 12px; flex-direction: column; }
+/* too short for the icons above the touch buttons: beside them instead, in as many columns as it takes */
+.hh-wrap.hh-is-touch.hh-short .hh-corner { right: 138px; max-height: calc(100% - 200px); flex-wrap: wrap-reverse; align-content: flex-start; }
 .hh-icon { width: 36px; height: 36px; border-radius: 10px; border: none; background: rgba(15,23,42,0.7); color: #fff; font-size: 1rem; cursor: pointer; }
 .hh-quit { order: 9; background: rgba(220,38,38,0.88); font-weight: 700; }
 .hh-is-touch .hh-quit { order: -1; }

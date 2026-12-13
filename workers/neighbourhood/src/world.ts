@@ -6,7 +6,7 @@
 //   { t: 'join', who: { kind: 'family', id } | { kind: 'mine', look, id?, key? }, p: [x, y, z, yaw] }
 //   { t: 'm', p: [x, y, z, yaw, pose?] }   where I am now (a few times a second while moving); pose, when
 //                                          not standing: 1 sitting on a seat, 2 on the ground, 3 on a swing,
-//                                          4 to 7 driving the blue car, the red car, the LvTS pickup or the Nasese bus
+//                                          4 to 9 driving the blue car, the red car, the LvTS pickup, the Nasese bus, the white pickup or the Fiji truck
 //   { t: 'c', text }                       say something
 //   { t: 'report', id, why }               report a player to LvTS
 //   { t: 'ride', d, s }                    get in as a passenger: seat s of the vehicle player d is driving
@@ -50,14 +50,14 @@ export type ReportWhy = (typeof REPORT_WHY)[number];
 /** A player as everyone else sees them. `f` is the family member they play as; `l` their own character's look. */
 /** A position: x, y, z, facing, and how they're posed when they aren't standing (POSES). */
 export type Pos = [number, number, number, number] | [number, number, number, number, number];
-/** The poses a player can be in besides standing: sitting on a seat, sitting on the ground, on a swing, and driving the blue car, the red car, the LvTS pickup or the Nasese bus (4 to 7). */
-export const POSES = 7;
-/** The pose of the first vehicle: poses 4 to POSES are the vehicles (the blue car, the red car, the pickup, the Nasese bus), vehicle 0 to 3. */
+/** The poses a player can be in besides standing: sitting on a seat, sitting on the ground, on a swing, and driving the blue car, the red car, the LvTS pickup, the Nasese bus, the white pickup or the Fiji truck (4 to 9). */
+export const POSES = 9;
+/** The pose of the first vehicle: poses 4 to POSES are the vehicles (the blue car, the red car, the pickup, the Nasese bus, the white pickup, the Fiji truck), vehicle 0 to 5. */
 export const DRIVE_FIRST = 4;
-/** The vehicle (0 to 3) a pose is driving, or -1 if it isn't one. */
+/** The vehicle (0 to 5) a pose is driving, or -1 if it isn't one. */
 export const vehicleOf = (pose: number | undefined): number => (pose !== undefined && pose >= DRIVE_FIRST && pose <= POSES ? pose - DRIVE_FIRST : -1);
-/** Passenger seats in each vehicle, besides the driver's: the car, the red car, the pickup (front and two behind), the bus. A test checks these against the seats the game draws (vehicles.ts). */
-export const PASSENGER_SEATS: readonly number[] = [1, 1, 3, 11];
+/** Passenger seats in each vehicle, besides the driver's: the car, the red car, the pickup (front and two behind), the bus, and the two new pickups. A test checks these against the seats the game draws (vehicles.ts). */
+export const PASSENGER_SEATS: readonly number[] = [1, 1, 3, 11, 3, 3];
 /** How near (m, between the middles) a player must be to the vehicle they get into. */
 export const RIDE_REACH = 9;
 export interface Pub { id: string; n: string; f?: string; l?: VisitorLook; p: Pos; /** Riding as a passenger: the driver's id and the seat. */ r?: [string, number] }

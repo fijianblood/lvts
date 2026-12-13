@@ -64,6 +64,16 @@ Last updated: 7 December 2026.
   "Privacy" link under the message box. Shared answers in
   Supabase (`loma_conversations`); conversations with files are never saved there.
 
+## Noqublox: the kids' ideas (13 Dec 2026)
+
+Kahaani, Yash, Maanvi and Zane gave 31 ideas by voice; the owner gave the green light to build them in stages, each stage waiting for his OK. The full list is in the claude.ai project (noqublox-kids-ideas-2026-12-13.md).
+
+- **Stage 1 (before Christmas):** Christmas tree and decorations at Damodar City (1 Dec to 6 Jan), "get me out" 🆘 button and wedged cars can drive out, touch buttons no longer overlap on short screens, round arena (no invisible wall), Malvin almost bald, white pickup and Fiji truck. Still to find: which USP building floats.
+- **Stage 2:** swimming, more riddles that change, more chores, sleeping in a bed, passenger seats fixed, riding in the truck's tray.
+- **Stage 3:** temple, masjid and church open inside; arena inside; Noqu Burger; star shops; family characters who walk about and say new things.
+- **Stage 4:** bigger build plots, detailed cars, supercars, car radio (own tunes), decorated buses in the world, fix-it jobs, pets and a zoo, harder obby.
+- **Stage 5:** real-looking houses, hotels and restaurants in Suva; Garden City, Damodar City and the cinema finished; the sister's house on Ratu Sukuna Road (number 123); Navua town last.
+
 ## Owner decisions on record
 
 - **Keep MediTrack** in the menu and in Google. It will store records in
