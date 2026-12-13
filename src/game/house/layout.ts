@@ -335,7 +335,7 @@ export function jumpTop(b: Barrier): number | undefined {
   return ground + (b.curb ?? 0) + b.h;
 }
 
-/** The temple's grounds and the masjid's steps and yard: rooms, walls, gates (the buildings themselves stay shut). */
+/** The temple's grounds, and the masjid's steps, yard and prayer hall: rooms, walls, gates (the temple building itself stays shut). */
 const WORSHIP = (() => {
   const tx0 = TEMPLE.x - TEMPLE.w / 2, tx1 = TEMPLE.x + TEMPLE.w / 2, tz0 = TEMPLE.z - TEMPLE.d / 2, gz = TEMPLE_GATE.z, gh = TEMPLE_GATE.half;
   const M = MASJID_YARD, st = M.steps, sx0 = MASJID.x + st.x0, sx1 = MASJID.x + st.x1, wz = MASJID.z + M.wallZ, bz = MASJID.z + M.backZ;
@@ -355,7 +355,9 @@ const WORSHIP = (() => {
     { a: [MASJID.x - MASJID.w / 2, 31.6], b: [MASJID.x - MASJID.w / 2, wz], kind: 'invisible', h: 1, t: 0.1, mode: 'explore' },
     { a: [MASJID.x + MASJID.w / 2, 31.6], b: [MASJID.x + MASJID.w / 2, wz], kind: 'invisible', h: 1, t: 0.1, mode: 'explore' },
     f([mx0, wz], [sx0, wz]), f([sx1, wz], [mx1, wz]), f([mx0, wz], [mx0, bz]), f([mx1, wz], [mx1, bz]), f([mx0, bz], [mx1, bz]),
-    ...rect(MASJID.x - 1.6, MASJID.z - 2.6, MASJID.x + 6.6, MASJID.z + 5.4),
+    // the masjid's prayer hall: open, with its door at x -1.5 to -0.3 on the front (raiwai.ts jameMasjid draws it)
+    f([MASJID.x - 1.6, MASJID.z - 2.6], [MASJID.x - 1.5, MASJID.z - 2.6]), f([MASJID.x - 0.3, MASJID.z - 2.6], [MASJID.x + 6.6, MASJID.z - 2.6]),
+    f([MASJID.x - 1.6, MASJID.z + 5.4], [MASJID.x + 6.6, MASJID.z + 5.4]), f([MASJID.x - 1.6, MASJID.z - 2.6], [MASJID.x - 1.6, MASJID.z + 5.4]), f([MASJID.x + 6.6, MASJID.z - 2.6], [MASJID.x + 6.6, MASJID.z + 5.4]),
     ...rect(MASJID.x - 7.0, MASJID.z - 0.6, MASJID.x - 1.6, MASJID.z + 5.4),
   ];
   const props: Prim[] = [
@@ -365,6 +367,7 @@ const WORSHIP = (() => {
   const rooms: Room[] = [
     { id: 'temple', name: 'Howell Road Hindu Temple', x0: tx0, x1: tx1, z0: tz0, z1: gz, floor: 'grass', ceiling: false, outside: true, ground: true, area: true, explore: true },
     { id: 'masjidsteps', name: 'Raiwai Jame Masjid', x0: sx0, x1: sx1, z0: MASJID.z + st.z0, z1: MASJID.z + st.z1, floor: 'stairs', ceiling: false, outside: true, explore: true },
+    { id: 'masjidhall', name: 'Raiwai Jame Masjid prayer hall', x0: MASJID.x - 1.4, x1: MASJID.x + 6.4, z0: MASJID.z - 2.4, z1: MASJID.z + 5.2, y: ROAD_Y + M.lift, floor: 'deck', ceiling: false, explore: true },
     { id: 'masjid', name: 'Raiwai Jame Masjid', x0: mx0 + 0.15, x1: mx1 - 0.15, z0: MASJID.z + st.z1, z1: bz - 0.15, y: ROAD_Y + M.lift, floor: 'grass', ceiling: false, outside: true, area: true, explore: true },
   ];
   const doors: Door[] = [

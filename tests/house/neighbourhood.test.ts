@@ -19,7 +19,9 @@ const doorsShut: OBB[] = DOORS.map((d) => doorOBB(d, 0));
 const inTemplePlot = (x: number, z: number) => x > TEMPLE.x - TEMPLE.w / 2 - 0.05 && x < TEMPLE.x + TEMPLE.w / 2 + 0.05 && z > TEMPLE.z - TEMPLE.d / 2 - 0.05;
 /** The temple's raised base and steps, and the masjid's two buildings (never walked into). */
 const templeBase = (x: number, z: number) => x > TEMPLE.x - 4.55 && x < TEMPLE.x + 4.55 && z > TEMPLE.z - 6.65 && z < TEMPLE.z + 1.25;
-const masjidBuildings = (x: number, z: number) => (x > MASJID.x - 1.5 && x < MASJID.x + 6.5 && z > MASJID.z - 2.5 && z < MASJID.z + 5.3) || (x > MASJID.x - 6.9 && x < MASJID.x - 1.5 && z > MASJID.z - 0.5 && z < MASJID.z + 5.3);
+// the masjid's wing (shut), and its prayer hall (open since Dec 2026: in through its door only)
+const masjidBuildings = (x: number, z: number) => x > MASJID.x - 6.9 && x < MASJID.x - 1.7 && z > MASJID.z - 0.5 && z < MASJID.z + 5.3;
+const masjidHall = (x: number, z: number) => x > MASJID.x - 1.3 && x < MASJID.x + 6.3 && z > MASJID.z - 2.3 && z < MASJID.z + 5.1;
 const masjidYard = (x: number, z: number) => x > MASJID.x - MASJID_YARD.sideX && x < MASJID.x + MASJID_YARD.sideX && z > MASJID.z + MASJID_YARD.steps.z1 + 0.2 && z < MASJID.z + MASJID_YARD.backZ;
 const visitors: OBB[] = VISITOR_SPOTS.map((p) => bodyOBB(p[0], p[2]));
 
@@ -397,7 +399,10 @@ test('the Raiwai Jame Masjid: McFarlane Road goes on to it; up its steps and thr
   assert.ok(shut.near(MASJID.x + (steps.x0 + steps.x1) / 2, MASJID.z + steps.z0 + 0.6, 0.3), "can't climb the masjid's steps to its gate");
   assert.ok(open.near(MASJID.x + 2, MASJID.z - 4.5, 0.4), "can't get into the masjid's yard with its gate open");
   assert.equal(shut.any(masjidYard), false, "got into the masjid's yard with its gate shut");
-  assert.equal(open.any(masjidBuildings), false, 'walked into the masjid');
+  assert.equal(open.any(masjidBuildings), false, "walked into the masjid's wing");
+  assert.ok(open.near(MASJID.x + 2.5, MASJID.z + 1.4, 0.4), "can't go into the masjid's prayer hall");
+  assert.ok(open.near(MASJID.x - 0.9, MASJID.z - 2.6, 0.3), "the prayer hall's door isn't the way in");
+  assert.equal(shut.any(masjidHall), false, 'got into the prayer hall without going through the yard');
   assert.equal(open.any((x, z) => z > SHOP_LINE + 0.05 && z < MASJID.z + MASJID_YARD.wallZ && x > MASJID.x - MASJID.w / 2 && x < MASJID.x + MASJID.w / 2 && !(x > MASJID.x + steps.x0 - 0.05 && x < MASJID.x + steps.x1 + 0.05)), false, 'stepped off the side of the masjid steps');
 });
 

@@ -7,10 +7,12 @@
 //
 // Pure data and helpers, no three.js, so it can be unit-tested.
 
-import { BACK_Y, groundY, type XYZ, type XZ } from './layout.ts';
+import { BACK_Y, groundY, heightAt, type XYZ, type XZ } from './layout.ts';
 import type { OBB } from './collision.ts';
 
 const B = BACK_Y;
+/** The carport's floor, where the LvTS pickup parks (for washing it). */
+const CARPORT_Y = heightAt(13.5, -2.6);
 
 /** Things you can hold: tools from the cupboard, and what a chore has you carry. One at a time. */
 export type Item = 'broom' | 'mop' | 'cloth' | 'can' | 'laundry' | 'washing' | 'rubbish' | 'catfood';
@@ -111,6 +113,35 @@ export const CHORES: Chore[] = [
   ] },
   { id: 'shoes', name: 'Tidy the shoes', emoji: '👟', where: 'Front veranda', stars: 1, steps: [
     { id: 'shoes', pos: [1.8, 0.15, 13.45], label: 'Put the shoes on the rack', seconds: 2.5 },
+  ] },
+  // more chores, so there are more stars to earn (the kids, Dec 2026)
+  { id: 'beds', name: 'Make the beds', emoji: '🛏️', where: "Kids' room, bedroom 3 and the main bedroom", stars: 2, steps: [
+    { id: 'bed-kids-1', pos: [6.95, 0.6, 0.15], label: 'Make the bed', seconds: 1.5 },
+    { id: 'bed-kids-2', pos: [8.85, 0.6, 0.15], label: 'Make the bed', seconds: 1.5 },
+    { id: 'bed-3', pos: [9.9, 0.6, -2.45], label: 'Make the bed', seconds: 1.5 },
+    { id: 'bed-master', pos: [8.0, 0.6, -6.45], label: 'Make the bed', seconds: 2 },
+  ] },
+  { id: 'toys', name: 'Pick up the toys', emoji: '🧸', where: "Kids' room floor", stars: 1, steps: [
+    { id: 'toys-1', pos: [8.0, 0.12, 1.95], label: 'Put the toys away', seconds: 1.2 },
+    { id: 'toys-2', pos: [10.2, 0.12, 1.8], label: 'Put the toys away', seconds: 1.2 },
+    { id: 'toys-3', pos: [10.3, 0.12, 0.0], label: 'Put the toys away', seconds: 1.2 },
+  ] },
+  { id: 'table', name: 'Set the table', emoji: '🍛', where: 'Dining room', stars: 1, steps: [
+    { id: 'table', pos: [3.1, 0.85, 10.75], label: 'Set the plates and cups', seconds: 2.5 },
+  ] },
+  { id: 'bathroom', name: 'Clean the bathroom', emoji: '🛁', where: 'Bathroom', stars: 2, steps: [
+    { id: 'bath-1', pos: [1.2, 0.85, 2.0], label: 'Wipe the basin', seconds: 1.5, needs: 'cloth' },
+    { id: 'bath-2', pos: [3.8, 0.55, -0.9], label: 'Scrub the bath', seconds: 2, needs: 'cloth' },
+  ] },
+  { id: 'leaves', name: 'Sweep the front yard', emoji: '🍂', where: 'Front yard', stars: 2, steps: [
+    { id: 'leaves-1', pos: [0.2, groundY(16.6) + 0.1, 16.6], label: 'Sweep up the leaves', seconds: 1.5, needs: 'broom' },
+    { id: 'leaves-2', pos: [7.2, groundY(18.6) + 0.1, 18.6], label: 'Sweep up the leaves', seconds: 1.5, needs: 'broom' },
+    { id: 'leaves-3', pos: [10.2, groundY(16.8) + 0.1, 16.8], label: 'Sweep up the leaves', seconds: 1.5, needs: 'broom' },
+  ] },
+  { id: 'carwash', name: 'Wash the LvTS pickup', emoji: '🚿', where: 'In the carport', stars: 2, steps: [
+    { id: 'carwash-l', pos: [12.15, CARPORT_Y + 0.9, -2.6], label: 'Wash this side', seconds: 1.8, needs: 'cloth' },
+    { id: 'carwash-r', pos: [14.85, CARPORT_Y + 0.9, -2.6], label: 'Wash this side', seconds: 1.8, needs: 'cloth' },
+    { id: 'carwash-b', pos: [13.5, CARPORT_Y + 0.9, 0.5], label: 'Wash the back', seconds: 1.5, needs: 'cloth' },
   ] },
   { id: 'garden', name: 'Water the vegetables', emoji: '🥬', where: 'Vegetable garden', stars: 2, place: 'garden', steps: [
     { id: 'garden-1', pos: [13.7, B + 0.35, -13.4], label: 'Water the dalo', seconds: 1.5, needs: 'can' },

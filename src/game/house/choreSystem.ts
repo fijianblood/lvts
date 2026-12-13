@@ -118,6 +118,28 @@ function looks(id: string): { mess?: THREE.Object3D; after?: THREE.Object3D } {
     mess.add(mesh(box(alongX ? 0.9 : 0.004, 0.55, alongX ? 0.004 : 0.9), '#78716c', s[0], s[1], s[2], { opacity: 0.38 }));
     mess.add(mesh(box(alongX ? 0.35 : 0.005, 0.25, alongX ? 0.005 : 0.35), '#57534e', s[0] + (alongX ? 0.2 : 0), s[1] + 0.15, s[2] + (alongX ? 0 : 0.2), { opacity: 0.35 }));
   }
+  // the new chores' messes (Dec 2026): rumpled blankets, toys, leaves, mud on the pickup, a grubby bath and basin
+  const at = () => STEPS.find((x) => x.step.id === id)!.step.pos;
+  if (id.startsWith('bed-')) {
+    const s = at();
+    mess.add(mesh(box(0.7, 0.12, 0.55), '#e8d7b0', s[0] - 0.1, s[1] - 0.02, s[2] + 0.2, { ry: 0.5 }), mesh(box(0.35, 0.1, 0.3), '#f8fafc', s[0] + 0.2, s[1] + 0.02, s[2] - 0.35, { ry: -0.4 }));
+  }
+  if (id.startsWith('toys-')) {
+    const s = at();
+    ['#ef4444', '#3b82f6', '#facc15', '#22c55e'].forEach((c, i) => mess.add(mesh(box(0.12, 0.12, 0.12), c, s[0] + Math.cos(i * 1.7) * 0.25, s[1] - 0.06, s[2] + Math.sin(i * 1.7) * 0.25, { ry: i })));
+  }
+  if (id.startsWith('leaves-')) {
+    const s = at();
+    for (let i = 0; i < 9; i++) mess.add(mesh(box(0.1, 0.012, 0.07), i % 3 ? '#b45309' : '#ca8a04', s[0] + Math.cos(i * 2.3) * 0.45, s[1] - 0.09, s[2] + Math.sin(i * 2.3) * 0.4, { ry: i * 0.8 }));
+  }
+  if (id.startsWith('carwash-') || id.startsWith('bath-')) {
+    const s = at();
+    for (let i = 0; i < 4; i++) mess.add(mesh(new THREE.SphereGeometry(0.09 + (i % 2) * 0.05, 8, 6), '#7c5a3a', s[0] + (i - 1.5) * 0.18, s[1] - 0.15 + (i % 2) * 0.12, s[2], { opacity: 0.6 }));
+  }
+  if (id === 'table') {
+    const s = at();
+    for (let i = 0; i < 4; i++) after.add(mesh(cyl(0.12, 0.015, 14), '#f8fafc', s[0] + (i % 2 ? 0.45 : -0.45), s[1] - 0.06, s[2] + (i < 2 ? 0.35 : -0.35)));
+  }
   if (id.startsWith('plant-') || id.startsWith('garden-')) {
     const s = STEPS.find((x) => x.step.id === id)!.step.pos;
     const wide = id.startsWith('garden-');
@@ -378,6 +400,22 @@ export class ChoreSystem {
         this.gates.get(p.id)!.visible = false;
         this.cb.onUnlock?.(p);
       }
+    }
+    this.refreshMarkers();
+    this.emit();
+  }
+
+  /** Stars earned away from chores (a riddle solved…): kept like chore stars, and they open places the same way. */
+  award(n: number) {
+    if (n <= 0) return;
+    const before = this.unlocked;
+    this.stars += n;
+    this.runStars += n;
+    saveProgress({ stars: this.stars });
+    for (const p of PLACES) {
+      if (before.includes(p.id) || !this.unlocked.includes(p.id)) continue;
+      this.gates.get(p.id)!.visible = false;
+      this.cb.onUnlock?.(p);
     }
     this.refreshMarkers();
     this.emit();

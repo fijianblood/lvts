@@ -8,12 +8,13 @@ export type RideSeat = readonly [number, number, number];
 
 /**
  * The passenger seats, besides the driver's. The blue and red car are open two-seaters (the seat to the left of the driver's), the pickup
- * is a twin cab (the front seat beside the driver and two behind) and the Nasese bus has one by the driver and five rows of two, either
+ * is a twin cab (the front seat beside the driver and two behind, and four more sitting in the tray) and the Nasese bus has one by the driver and five rows of two, either
  * side of the aisle.
  */
 export const RIDE_SEATS: Record<VehicleKind, readonly RideSeat[]> = {
   car: [[-0.42, 0.58, 0.32]],
-  pickup: [[-0.42, 0.76, -0.38], [0.42, 0.76, 0.5], [-0.42, 0.76, 0.5]],
+  // the twin cab (front and two behind), then four in the open tray at the back (the kids, Dec 2026: "hop into the back of the truck")
+  pickup: [[-0.42, 0.76, -0.38], [0.42, 0.76, 0.5], [-0.42, 0.76, 0.5], [-0.45, 0.8, 1.35], [0.45, 0.8, 1.35], [-0.45, 0.8, 2.2], [0.45, 0.8, 2.2]],
   bus: [[-0.6, 1.0, -3.6], ...[-2.2, -0.9, 0.4, 1.7, 3.0].flatMap((z): RideSeat[] => [[0.72, 1.0, z], [-0.72, 1.0, z]])],
 };
 
