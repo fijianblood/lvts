@@ -7,10 +7,11 @@
 // end; a smaller block of shops down the west side. Every shop has a glass
 // door you open with E: BSP (a counter, ATMs, its logo on a green wall), the
 // cinema's lobby (tickets, the candy bar, posters, the doors to the screens),
-// and the shops still to come (empty, a "coming soon" board, boxes, a ladder).
+// and its other shops (newShops.ts: our own names, shelves and a counter).
 //
 // Pure data, no three.js: layout.ts adds the rooms, barriers, props and parked
 // cars; the engine draws the props (logos via `tex: 'logo/…'`).
+import { DC_SHOPS } from './newShops.ts';
 import type { Prim, Barrier, Room, Parked, Door, XZ } from './layout.ts';
 import { SHOP_FRONTS } from './shops.ts';
 import { lvtsPlaque } from './shopInsides.ts';
@@ -70,9 +71,12 @@ export const DAMODAR_PALMS: { x: number; z: number; s: number }[] = [
 ];
 
 /** Damodar City's rooms, barriers, props and parked cars, on ground at height `y` (the road). */
-export function damodarCity(y: number): { rooms: Room[]; barriers: Barrier[]; props: Prim[]; parked: Parked[]; doors: Door[]; promos: PromoSpot[] } {
+/** Where the film shows in Screen 1 (the engine plays it there). */
+export interface CinemaScreen { x0: number; x1: number; y0: number; y1: number; z: number }
+
+export function damodarCity(y: number): { rooms: Room[]; barriers: Barrier[]; props: Prim[]; parked: Parked[]; doors: Door[]; promos: PromoSpot[]; screen: CinemaScreen | null } {
   const P = DAMODAR_CITY;
-  if (!P) return { rooms: [], barriers: [], props: [], parked: [], doors: [], promos: [] };
+  if (!P) return { rooms: [], barriers: [], props: [], parked: [], doors: [], promos: [], screen: null };
   const { x0, x1, in0, in1, road: R, back: K, walk: W, front: F, z1: Z, unitW: uw } = P;
   const ux = (k: number) => x0 + k * uw;
   const cin = ux(P.units);                       // the cinema, from here to x1
@@ -141,6 +145,9 @@ export function damodarCity(y: number): { rooms: Room[]; barriers: Barrier[]; pr
   const glassDoor = (id: string, label: string, hx: number, hz: number, width: number, closed: number, swing: number, extra: Partial<Door> = {}): Door =>
     ({ kind: 'hinged', id, label, hinge: [hx, hz], width, closed, swing, color: '#3b3f44', exterior: true, style: 'glass', height: 2.2, base: y, ...extra } as Door);
   const rooms: Room[] = [];
+  // the cinema's: Screen 1's back wall, and where the film shows
+  let cinemaWall: { PZ: number; ci0: number; ci1: number; gaps: { from: number; to: number }[] } | null = null;
+  let screen: CinemaScreen | null = null;
   const inside = { ceiling: false, outside: false, ground: true, explore: true, area: true, cap: y + 3.45 } as const;
   /**
    * Bondwell (the ICT shop) in unit u..u1: a red fascia, a red back wall with
@@ -259,14 +266,33 @@ export function damodarCity(y: number): { rooms: Room[]; barriers: Barrier[]; pr
     }
     rooms.push({ id: `dc${id}`, name: `${T.name}, Damodar City`, x0: u + 0.075, x1: u1 - 0.075, z0: F, z1: Z - 0.2, floor: 'tile', ...inside });
   };
+  /** A shop that's opened: its name over the door and on the back wall, shelves down both sides in its colours, a counter. */
+  const openShop = (shop: (typeof DC_SHOPS)[number], u: number, u1: number, m: number, id: string) => {
+    add(
+      box(u + 0.25, y + 3.3, F, u1 - 0.25, y + 3.5, F + 0.06, SLATE),
+      box(u + 1.2, y + 2.4, F - 0.05, u1 - 1.2, y + 3.25, F - 0.02, '#ffffff', false, { tex: `ns-${shop.id}:-z` }),
+      box(u + 1.4, y + 1.6, Z - 0.24, u1 - 1.4, y + 2.6, Z - 0.2, '#ffffff', false, { tex: `ns-${shop.id}:-z` }),
+      box(u + 0.2, y, F + 1.2, u + 0.65, y + 2.0, Z - 1.6, shop.bg, true), box(u1 - 0.65, y, F + 1.2, u1 - 0.2, y + 2.0, Z - 1.6, shop.bg, true),
+      box(m - 1.0, y, Z - 1.4, m + 1.0, y + 1.0, Z - 0.8, '#3b3f44', true), box(m - 1.05, y + 1.0, Z - 1.45, m + 1.05, y + 1.06, Z - 0.75, shop.bg),
+      box(m - 0.6, y + 3.44, (F + Z) / 2 - 0.2, m + 0.6, y + 3.48, (F + Z) / 2 + 0.2, '#fffdf5', false, { emissive: true }),
+    );
+    for (const h of [0.5, 1.0, 1.5]) for (const [a, b] of [[u + 0.66, u + 0.7], [u1 - 0.7, u1 - 0.66]]) {
+      add(box(a, y + h, F + 1.3, b, y + h + 0.03, Z - 1.7, '#e5e7eb'));
+      for (let z = F + 1.5; z < Z - 1.8; z += 0.55) add(box(a < m ? b : a - 0.3, y + h + 0.03, z, a < m ? b + 0.3 : a, y + h + 0.3, z + 0.35, shop.shelf));
+    }
+    rooms.push({ id, name: `${shop.name}, Damodar City`, x0: u + 0.075, x1: u1 - 0.075, z0: F, z1: Z - 0.2, floor: 'tile', ...inside });
+  };
+  // the units that said "coming soon" have opened (newShops.ts), in order west to east
+  const free = Array.from({ length: P.units }, (_, k) => k).filter((k) => k !== P.bsp && k !== P.bondwell && k !== P.digicel && k !== P.vodafone);
   for (let k = 0; k < P.units; k++) {
     const u = ux(k), u1 = u + uw, m = (u + u1) / 2;
     // its sign on the balustrade, its upstairs window (a poster in some)
     const telco = k === P.digicel ? TELCO.digicel : k === P.vodafone ? TELCO.vodafone : null;
-    const sign = k === P.bsp ? 'logo/bsp.png' : k === P.bondwell ? 'logo/bondwell.png' : telco ? telco.logo : 'dcsoon';
+    const shop = DC_SHOPS[free.indexOf(k)];
+    const sign = k === P.bsp ? 'logo/bsp.png' : k === P.bondwell ? 'logo/bondwell.png' : telco ? telco.logo : shop ? `ns-${shop.id}` : 'dcsoon';
     add(box(u + 0.9, y + 3.86, W - 0.03, u1 - 0.9, y + 4.62, W, k === P.bsp ? BSP_GREEN : telco ? telco.logoBoard : '#ffffff', false, { tex: `${sign}:-z` }));
     add(box(u + 0.3, y + 3.95, F - 0.04, u1 - 0.3, y + 6.7, F, k % 3 ? DARK_GLASS : '#bfd6e0'));
-    if (k % 2 === 0) add(box(u + 1.5, y + 4.6, F - 0.06, u1 - 1.5, y + 5.6, F - 0.04, '#ffffff', false, { tex: 'dcsoon:-z' }));
+    if (k % 2 === 0) add(box(u + 1.5, y + 4.6, F - 0.06, u1 - 1.5, y + 5.6, F - 0.04, '#ffffff', false, { tex: `${shop ? `ns-${shop.id}` : 'dcsoon'}:-z` }));
     if (k === P.bsp) continue;
     // downstairs: glass either side of a glass door, a "coming soon" poster; inside, waiting for its shop
     shopDoors.push({ x0: m - 0.5, x1: m + 0.5 });
@@ -279,6 +305,7 @@ export function damodarCity(y: number): { rooms: Room[]; barriers: Barrier[]; pr
     if (k === P.bondwell) { bondwell(u, u1, m); continue; }
     if (k === P.digicel) { telcoShop('digicel', u, u1, m); continue; }
     if (k === P.vodafone) { telcoShop('vodafone', u, u1, m); continue; }
+    if (shop) { openShop(shop, u, u1, m, `dcu-${k + 1}`); continue; }
     add(
       box(u + 0.4, y + 1.0, F - 0.03, u + 2.1, y + 1.85, F - 0.01, '#ffffff', false, { tex: 'dcsoon:-z' }),
       box(u + 0.25, y + 3.3, F, u1 - 0.25, y + 3.5, F + 0.06, SLATE),
@@ -323,11 +350,13 @@ export function damodarCity(y: number): { rooms: Room[]; barriers: Barrier[]; pr
   doors.push(glassDoor('dc-cinema-l', 'cinema door', cdoor.x0, F + 0.075, 1.2, 0, HALF_PI, { pair: 'dc-cinema-r', height: 2.4 }));
   doors.push(glassDoor('dc-cinema-r', 'cinema door', cdoor.x1, F + 0.075, 1.2, Math.PI, -HALF_PI, { pair: 'dc-cinema-l', height: 2.4 }));
   const DARK = '#2b2d31', ci0 = cin + 0.075, ci1 = x1 - 0.15, cf = F + 0.15, ck = Z - 0.2;
+  // the lobby at the front; behind its back wall (PZ), Screen 1, as tall as the building, the film on its far wall
+  const PZ = F + 4.8, cmid = (ci0 + ci1) / 2, SD: [number, number][] = [[cmid - 1.0, cmid + 1.0]];   // one wide doorway in the middle, between the ticket desk and the candy bar
   add(
     box(cin, y, F, cdoor.x0, y + 10, F + 0.15, DARK), box(cdoor.x1, y, F, x1, y + 10, F + 0.15, DARK), box(cdoor.x0, y + 2.4, F, cdoor.x1, y + 10, F + 0.15, DARK),
     box(cin, y, ck, x1, y + 10, Z, DARK), box(ci1, y, F, x1, y + 10, Z, DARK), box(cin, y + 3.5, F, cin + 0.075, y + 10, Z, DARK),
     box(cin - 0.1, y + 9.8, F - 0.1, x1 + 0.1, y + 10.3, Z + 0.1, '#1d1f22'),
-    box(ci0, y + 4.5, cf, ci1, y + 4.56, ck, '#3b3f44'),                                            // the lobby's ceiling
+    box(ci0, y + 4.5, cf, ci1, y + 4.56, PZ, '#3b3f44'),                                            // the lobby's ceiling
     box(cdoor.x0 - 1.3, y, F - 0.04, cdoor.x0 - 0.06, y + 2.6, F, '#1e2a30'), box(cdoor.x1 + 0.06, y, F - 0.04, cdoor.x1 + 1.3, y + 2.6, F, '#1e2a30'),
     box(cdoor.x0 - 0.06, y, F - 0.03, cdoor.x0, y + 2.46, F + 0.18, '#9aa0a6'), box(cdoor.x1, y, F - 0.03, cdoor.x1 + 0.06, y + 2.46, F + 0.18, '#9aa0a6'),
     box(cdoor.x0 - 0.06, y + 2.4, F - 0.03, cdoor.x1 + 0.06, y + 2.46, F + 0.18, '#9aa0a6'),
@@ -335,20 +364,31 @@ export function damodarCity(y: number): { rooms: Room[]; barriers: Barrier[]; pr
     box(cin + 1.5, y + 8.1, F - 0.06, x1 - 1.5, y + 9.7, F - 0.02, '#d61f26', false, { tex: 'logo/damodar-cinemas.png@#070707:-z' }),
     lvtsPlaque(x1 - 1.1, y + 1.25, F - 0.005),
     // the lobby: a red carpet, the ticket counter, the candy bar and popcorn, posters, benches, the doors to the screens
-    box(ci0, y + 0.004, cf, ci1, y + 0.016, ck, '#6b1d24'),
+    box(ci0, y + 0.004, cf, ci1, y + 0.016, PZ, '#6b1d24'),
     box(ci0 + 0.5, y, F + 3.0, ci0 + 3.5, y + 1.1, F + 4.0, '#1d1f22', true), box(ci0 + 0.45, y + 1.1, F + 2.95, ci0 + 3.55, y + 1.16, F + 4.05, '#d61f26'),
     box(ci0 + 0.8, y + 1.16, F + 3.6, ci0 + 1.3, y + 1.5, F + 3.65, '#1e2a30'), box(ci0 + 2.6, y + 1.16, F + 3.6, ci0 + 3.1, y + 1.5, F + 3.65, '#1e2a30'),
     box(ci1 - 3.8, y, F + 3.0, ci1 - 0.8, y + 1.0, F + 3.8, '#3b3f44', true), box(ci1 - 3.8, y + 1.0, F + 3.0, ci1 - 0.8, y + 1.3, F + 3.8, '#d6ecf3'),
     box(ci1 - 1.6, y + 1.3, F + 3.15, ci1 - 0.95, y + 2.1, F + 3.65, '#d61f26'), box(ci1 - 1.55, y + 1.45, F + 3.14, ci1 - 1.0, y + 1.95, F + 3.16, '#f7e08a'),
-    ...[F + 5.5, F + 8.0].flatMap((pz) => [box(ci0, y + 1.2, pz, ci0 + 0.04, y + 2.8, pz + 1.6, '#f3d36b'), box(ci1 - 0.04, y + 1.2, pz, ci1, y + 2.8, pz + 1.6, '#f3d36b')]),
-    box(ci0 + 3.5, y + 0.42, F + 7.2, ci1 - 3.5, y + 0.47, F + 7.7, '#8a1c1c', true),
-    ...[[ci0 + 1.0, ci0 + 4.6], [ci1 - 4.6, ci1 - 1.0]].flatMap(([sx0, sx1]) => [
-      box(sx0, y, ck - 0.06, sx1, y + 2.4, ck, '#1d1f22'), box((sx0 + sx1) / 2 - 0.02, y, ck - 0.08, (sx0 + sx1) / 2 + 0.02, y + 2.4, ck - 0.06, '#3b3f44'),
-      box((sx0 + sx1) / 2 - 0.3, y + 2.55, ck - 0.06, (sx0 + sx1) / 2 + 0.3, y + 2.8, ck - 0.04, '#16a34a', false, { emissive: true }),
-    ]),
-    ...[F + 2.0, F + 6.0, F + 9.5].map((lz) => box((ci0 + ci1) / 2 - 1.2, y + 4.44, lz - 0.2, (ci0 + ci1) / 2 + 1.2, y + 4.5, lz + 0.2, '#fffdf5', false, { emissive: true })),
+    ...[F + 0.8].flatMap((pz) => [box(ci0, y + 1.2, pz, ci0 + 0.04, y + 2.8, pz + 1.6, '#f3d36b'), box(ci1 - 0.04, y + 1.2, pz, ci1, y + 2.8, pz + 1.6, '#f3d36b')]),
+    box(cmid - 1.2, y + 4.44, F + 2.0 - 0.2, cmid + 1.2, y + 4.5, F + 2.0 + 0.2, '#fffdf5', false, { emissive: true }),
+    // the lobby's back wall, the doorway into Screen 1 (a red light over it), and the wall above it up to the roof
+    box(ci0, y, PZ - 0.075, SD[0][0], y + 4.5, PZ + 0.075, DARK), box(SD[0][1], y, PZ - 0.075, ci1, y + 4.5, PZ + 0.075, DARK),
+    ...SD.flatMap(([a, b]) => [box(a, y + 2.4, PZ - 0.075, b, y + 4.5, PZ + 0.075, DARK), box((a + b) / 2 - 0.45, y + 2.5, PZ - 0.11, (a + b) / 2 + 0.45, y + 2.78, PZ - 0.075, '#dc2626', false, { emissive: true })]),
+    box(ci0, y + 4.56, PZ - 0.075, ci1, y + 9.8, PZ + 0.075, DARK),
+    // Screen 1: dark blue carpet, three rows of red seats facing the screen (an aisle down the middle and both sides), dim lights
+    box(ci0, y + 0.004, PZ, ci1, y + 0.016, ck, '#1e2a4a'),
+    ...[PZ + 1.4, PZ + 2.8, PZ + 4.2].flatMap((rz) => [[ci0 + 1.0, cmid - 0.7], [cmid + 0.7, ci1 - 1.0]].flatMap(([a, b]) => [
+      box(a, y, rz - 0.25, b, y + 0.45, rz + 0.25, '#b91c1c', true),
+      box(a, y, rz - 0.36, b, y + 1.0, rz - 0.22, '#991b1b', true),
+      ...Array.from({ length: Math.floor((b - a) / 0.6) + 1 }, (_, i) => box(a + i * 0.6 - 0.02, y + 0.45, rz - 0.25, a + i * 0.6 + 0.02, y + 0.7, rz + 0.25, '#1f2937')),
+    ])),
+    box(ci0 + 0.7, y + 1.1, ck - 0.08, ci1 - 0.7, y + 7.9, ck, '#0b0b0c'),
+    ...[PZ + 1.0, ck - 1.5].map((lz) => box(cmid - 0.8, y + 9.7, lz - 0.15, cmid + 0.8, y + 9.76, lz + 0.15, '#fde68a', false, { emissive: true })),
   );
-  rooms.push({ id: 'dccinema', name: 'Damodar Cinemas', x0: ci0, x1: ci1, z0: F, z1: ck, floor: 'concrete', ...inside });
+  rooms.push({ id: 'dccinema', name: 'Damodar Cinemas', x0: ci0, x1: ci1, z0: F, z1: PZ, floor: 'concrete', ...inside });
+  rooms.push({ id: 'dcscreen1', name: 'Screen 1, Damodar Cinemas', x0: ci0, x1: ci1, z0: PZ, z1: ck, floor: 'concrete', ...inside });
+  screen = { x0: ci0 + 0.85, x1: ci1 - 0.85, y0: y + 1.25, y1: y + 7.75, z: ck - 0.09 };
+  cinemaWall = { PZ, ci0, ci1, gaps: SD.map(([from, to]) => ({ from, to })) };
 
   // ── the west wing: two storeys, three shops facing east under a canopy, each with a glass door ──
   const wx1 = P.wing.x1, wz0 = P.wing.z0, wn = 3, wl = (W - wz0) / wn;
@@ -363,6 +403,8 @@ export function damodarCity(y: number): { rooms: Room[]; barriers: Barrier[]; pr
   const wingDoors: { z0: number; z1: number }[] = [];
   for (let i = 0; i < wn; i++) {
     const za = wz0 + i * wl, zb = za + wl, zc = (za + zb) / 2;
+    const wshop = DC_SHOPS[free.length + i];
+    const wtex = wshop ? `ns-${wshop.id}` : 'dcsoon';
     if (i > 0) add(box(x0, y, za - 0.075, wx1, y + 3.5, za + 0.075, WALL));
     wingDoors.push({ z0: zc - 0.5, z1: zc + 0.5 });
     doors.push(glassDoor(`dc-wing-${i + 1}`, 'shop door', wx1 + 0.03, zc - 0.5, 1.0, HALF_PI, HALF_PI));
@@ -370,15 +412,19 @@ export function damodarCity(y: number): { rooms: Room[]; barriers: Barrier[]; pr
       box(wx1, y, za + 0.25, wx1 + 0.06, y + 3.2, zc - 0.5, GLASS), box(wx1, y, zc + 0.5, wx1 + 0.06, y + 3.2, zb - 0.25, GLASS),
       box(wx1, y + 2.2, zc - 0.5, wx1 + 0.06, y + 3.2, zc + 0.5, GLASS),
       box(wx1 - 0.02, y, zc - 0.56, wx1 + 0.08, y + 2.25, zc - 0.5, '#3b3f44'), box(wx1 - 0.02, y, zc + 0.5, wx1 + 0.08, y + 2.25, zc + 0.56, '#3b3f44'),
-      box(wx1 + 0.06, y + 1.0, za + 0.45, wx1 + 0.08, y + 1.85, za + 1.95, '#ffffff', false, { tex: 'dcsoon:+x' }),
+      box(wx1 + 0.06, y + 1.0, za + 0.45, wx1 + 0.08, y + 1.85, za + 1.95, '#ffffff', false, { tex: `${wtex}:+x` }),
       box(wx1, y + 4.0, za + 0.3, wx1 + 0.04, y + 6.6, zb - 0.3, DARK_GLASS),
-      box(wx1 + 1.85, y + 3.72, za + 0.9, wx1 + 1.88, y + 4.4, zb - 0.9, '#ffffff', false, { tex: 'dcsoon:+x' }),
+      box(wx1 + 1.85, y + 3.72, za + 0.9, wx1 + 1.88, y + 4.4, zb - 0.9, '#ffffff', false, { tex: `${wtex}:+x` }),
       cyl(wx1 + 1.6, y, za + 0.3, 0.1, 3.4, WHITE, true, 10),
-      box(x0 + 0.15, y + 1.5, za + 1.6, x0 + 0.19, y + 2.5, zb - 1.6, '#ffffff', false, { tex: 'dcsoon:+x' }),
-      box(x0 + 0.3, y, zb - 1.2, x0 + 1.1, y + 0.6, zb - 0.35, '#b08a5a', true),
+      box(x0 + 0.15, y + 1.5, za + 1.6, x0 + 0.19, y + 2.5, zb - 1.6, '#ffffff', false, { tex: `${wtex}:+x` }),
+      ...(wshop ? [
+        box(x0 + 0.2, y, za + 0.6, x0 + 0.65, y + 1.9, zb - 0.6, wshop.bg, true),
+        box((x0 + wx1) / 2 - 0.4, y, zb - 1.6, (x0 + wx1) / 2 + 0.4, y + 1.0, zb - 0.4, '#3b3f44', true),
+        ...[0.5, 1.0, 1.5].map((h) => box(x0 + 0.65, y + h, za + 0.7, x0 + 0.95, y + h + 0.3, zb - 0.7, wshop.shelf)),
+      ] : [box(x0 + 0.3, y, zb - 1.2, x0 + 1.1, y + 0.6, zb - 0.35, '#b08a5a', true)]),
       box((x0 + wx1) / 2 - 0.6, y + 3.44, zc - 0.2, (x0 + wx1) / 2 + 0.6, y + 3.48, zc + 0.2, '#fffdf5', false, { emissive: true }),
     );
-    rooms.push({ id: `dcw-${i + 1}`, name: 'Coming soon', x0: x0 + 0.15, x1: wx1, z0: i === 0 ? wz0 + 0.15 : za + 0.075, z1: i === wn - 1 ? W - 0.15 : zb - 0.075, floor: 'concrete', ...inside });
+    rooms.push({ id: `dcw-${i + 1}`, name: wshop ? `${wshop.name}, Damodar City` : 'Coming soon', x0: x0 + 0.15, x1: wx1, z0: i === 0 ? wz0 + 0.15 : za + 0.075, z1: i === wn - 1 ? W - 0.15 : zb - 0.075, floor: 'concrete', ...inside });
   }
 
   const wall = (a: XZ, b: XZ): Barrier => ({ a, b, kind: 'facade', h: 3.5, t: 0.15, mode: 'explore' });
@@ -424,5 +470,6 @@ export function damodarCity(y: number): { rooms: Room[]; barriers: Barrier[]; pr
     { x: 34.6, z: W - 2.4, kind: 'suv', color: '#4b5157', facing: 1, across: true },
   ];
 
-  return { rooms, barriers, props, parked, doors, promos };
+  if (cinemaWall) { const w: { PZ: number; ci0: number; ci1: number; gaps: { from: number; to: number }[] } = cinemaWall; barriers.push(...gapped([w.ci0, w.PZ], [w.ci1, w.PZ], w.gaps)); }
+  return { rooms, barriers, props, parked, doors, promos, screen };
 }

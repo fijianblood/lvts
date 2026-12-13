@@ -283,6 +283,7 @@ for (let i = RAIWAI_TREES.length - 1; i >= 0; i--) {
   const t = RAIWAI_TREES[i];
   if (t.x > ZONE.x0 - 2 && t.x < ZONE.x1 + 2 && t.z > ZONE.z0 - 2 && t.z < ZONE.z1 + 2) RAIWAI_TREES.splice(i, 1);
   else if (t.x > ZOO.x0 - 3 && t.x < ZOO.x1 + 3 && t.z > ZOO.z0 - 4 && t.z < ZOO.z1 + 2) RAIWAI_TREES.splice(i, 1);   // and the zoo's
+  else if (t.z > 238 && t.x > -150 && t.x < 226) RAIWAI_TREES.splice(i, 1);   // and Raiwai Beach and the lagoon (swim.ts SEA, BEACH)
 }
 
 /** The arena's doorways (their middles, as angles atan2(dz, dx): east, south, west, north), how wide they and the aisles

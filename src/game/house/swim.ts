@@ -1,5 +1,5 @@
-// Swimming (Yash's idea, Dec 2026): in the public pool across McFarlane Road. (The sea comes later: past the beach the
-// game is the real Suva map, whose streets and houses would stand in the water.)
+// Swimming (Yash's idea, Dec 2026): in the public pool across McFarlane Road, and in the sea at Raiwai Beach, the
+// lagoon inside the reef at the south end of the map (inside the map's edge, so the real Suva map never shows in it).
 // In the water you sink to your shoulders (only your head shows above it), go slower, and can't jump.
 import type { Solid } from './collision.ts';
 import { PLAN, footprint } from './raiwaiPlan.ts';
@@ -14,11 +14,22 @@ export const POOL_GATE = { x0: POOL_PLAN.x - 1.6, x1: POOL_PLAN.x + 1.6 };
 export const SINK = 1.2;
 export const SWIM_SPEED = 0.55;
 
+/** The sea at Raiwai Beach: from the sand out to the reef at the map's edge, west of the arena. */
+export const SEA = { x0: -146, x1: 222, z0: 249, z1: 264, y: ROAD_Y + 0.1 };
+/** The sand above the water line. */
+export const BEACH = { z0: 240, z1: 249 };
+export const inSea = (x: number, z: number) => x > SEA.x0 && x < SEA.x1 && z > SEA.z0 && z < SEA.z1;
+
 /** The water surface you're in at (x, z), or null on dry land. */
 export function waterAt(x: number, z: number): number | null {
   const p = POOL_WATER;
   if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1) return p.y;
+  if (inSea(x, z)) return SEA.y;
   return null;
+}
+/** How far below the surface your feet are: the pool is deep all over; the sea shelves gently off the beach. */
+export function sinkAt(x: number, z: number): number {
+  return inSea(x, z) ? Math.min(SINK, 0.15 + (z - SEA.z0) * 0.3) : SINK;
 }
 
 /** The pool's solid parts instead of its whole lot: the covered stand's three tiers (you can climb them) and the front fence either side of the gate. */

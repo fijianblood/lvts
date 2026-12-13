@@ -407,6 +407,8 @@ UPPER_FLOORS.push(...GC.upper);
 const CAMPUS = uspCampus(ROAD_Y, heightAt);
 /** Damodar City, the shopping centre across the road from the gate (damodarCity.ts). */
 const DC = damodarCity(ROAD_Y);
+/** Screen 1 at Damodar Cinemas: where the engine plays the film. */
+export const CINEMA_SCREEN = DC.screen;
 /** The hidden reward cards in Damodar City's Digicel and Vodafone shops (what they are: promos.ts). */
 export const PROMO_SPOTS = DC.promos;
 /** The shops along McFarlane Road, open to walk into (shopInsides.ts). */

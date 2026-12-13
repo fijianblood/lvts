@@ -372,3 +372,18 @@ export const damodarCitySign = () => canvasTexture(512, 144, (g, w, h) => {
   g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.font = '800 58px "Space Grotesk", Arial, sans-serif'; g.fillText('DAMODAR CITY', w / 2, h / 2 + 2, w - 40);
 });
+
+/** A shop's name board (newShops.ts): its name big, what it sells under it, in the shop's own colours. */
+export function shopNameSign(name: string, sub: string, bg: string, fg: string): THREE.CanvasTexture {
+  return canvasTexture(512, 160, (c, w, h) => {
+    c.fillStyle = bg; c.fillRect(0, 0, w, h);
+    c.strokeStyle = fg; c.globalAlpha = 0.5; c.lineWidth = 6; c.strokeRect(8, 8, w - 16, h - 16); c.globalAlpha = 1;
+    c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle';
+    let size = 64;
+    c.font = `800 ${size}px system-ui, sans-serif`;
+    while (c.measureText(name).width > w - 50 && size > 30) { size -= 4; c.font = `800 ${size}px system-ui, sans-serif`; }
+    c.fillText(name, w / 2, h * 0.42);
+    c.font = '500 28px system-ui, sans-serif';
+    c.fillText(sub, w / 2, h * 0.78);
+  });
+}
