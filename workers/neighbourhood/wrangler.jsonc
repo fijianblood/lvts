@@ -17,7 +17,12 @@
 
   // Builds (builds.ts): Claude turns what a player types into bricks, through
   // Loma's Worker (it already has the Claude key), so this server needs no key of its own.
-  "services": [{ "binding": "BRICKS", "service": "lvts-loma", "entrypoint": "BrickBuilder" }],
+  // Riddles (riddles.ts): Loma's riddle brain writes a new set of Riddle Hunt riddles every day,
+  // the same way. Take the RIDDLES line out and the game goes back to its built-in riddles only.
+  "services": [
+    { "binding": "BRICKS", "service": "lvts-loma", "entrypoint": "BrickBuilder" },
+    { "binding": "RIDDLES", "service": "lvts-loma", "entrypoint": "RiddleMaker" }
+  ],
 
   // Logs you can read in the Cloudflare dashboard (Workers → lvts-neighbourhood → Observability).
   // Free plan: 200,000 log events a day, kept for 3 days.

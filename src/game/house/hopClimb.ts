@@ -4,11 +4,13 @@
 //   Methodist Church. Hop the stepping stones, climb the brick steps, jump the
 //   spinning bar, cross the beam and stand on the gold star's tower. Fall in the
 //   water and you're back at the last checkpoint.
-// - The Riddle Hunt: six "?" posts along McFarlane Road with children's riddles.
+// - The Riddle Hunt: six "?" posts along McFarlane Road with children's riddles,
+//   new ones every day.
 // Every gap can be jumped at a walk, and every step up is at most three bricks,
 // so the youngest players can finish it too.
 import type { Solid } from './collision.ts';
 import { heightAt } from './layout.ts';
+import type { DayRiddle } from '../../../workers/neighbourhood/src/riddles.ts';
 
 const STUD = 0.4, BRICK = 0.48;
 
@@ -78,84 +80,14 @@ export const ARCH = { z: snap(-5.4, 1), x: [snap(138.6, 1), snap(143.4, 1)], bri
 export const inPool = (x: number, z: number) => x > POOL.x0 && x < POOL.x1 && z > POOL.z0 && z < POOL.z1;
 
 // ── the Riddle Hunt ────────────────────────────────────────────────────────
-export interface Riddle { q: string; options: [string, string, string]; answer: 0 | 1 | 2 }
-
-/**
- * Children's riddles: classic ones and plenty from around Fiji. Each post asks one picked at random (not one you've
- * just had), with the answers in a new order every time, and a wrong answer means a new riddle after a short wait,
- * so the answers can't just be learnt or guessed through (the kids, Dec 2026). `answer` is the right one's place in `options`.
- */
-export const RIDDLES: Riddle[] = [
-  { q: 'I have hands but I cannot clap. What am I?', options: ['A glove', 'A clock', 'A tree'], answer: 1 },
-  { q: 'I am green outside and white inside, and you can drink the water inside me. What am I?', options: ['A coconut', 'A banana', 'A rock'], answer: 0 },
-  { q: 'The more of me you take, the more you leave behind. What am I?', options: ['Mangoes', 'Coins', 'Footsteps'], answer: 2 },
-  { q: 'I go up and down, but I never move. What am I?', options: ['Stairs', 'A bird', 'A ball'], answer: 0 },
-  { q: 'I get wetter the more I dry. What am I?', options: ['Rain', 'A towel', 'A fish'], answer: 1 },
-  { q: 'I have a hard shell, I live by the sea, and I walk sideways. What am I?', options: ['A turtle', 'A shark', 'A crab'], answer: 2 },
-  { q: 'What has a neck but no head?', options: ['A bottle', 'A snake', 'A chair'], answer: 0 },
-  { q: 'What has many keys but cannot open a single door?', options: ['A jail', 'A piano', 'A car'], answer: 1 },
-  { q: 'What has one eye but cannot see?', options: ['A needle', 'A pirate', 'A cyclone'], answer: 0 },
-  { q: 'What runs but never walks, and has a mouth but never talks?', options: ['A dog', 'A river', 'A bus'], answer: 1 },
-  { q: 'What gets bigger the more you take away from it?', options: ['A hole', 'A cake', 'A shadow'], answer: 0 },
-  { q: 'What has legs but cannot walk?', options: ['A table', 'A crab', 'A spider'], answer: 0 },
-  { q: 'What can you catch but never throw?', options: ['A ball', 'A cold', 'A fish'], answer: 1 },
-  { q: 'What has a face and two hands but no arms or legs?', options: ['A clock', 'A doll', 'A moon'], answer: 0 },
-  { q: 'What is full of holes but still holds water?', options: ['A net', 'A sponge', 'A basket'], answer: 1 },
-  { q: 'What goes up when the rain comes down?', options: ['An umbrella', 'A kite', 'A rainbow'], answer: 0 },
-  { q: 'What has teeth but cannot bite?', options: ['A comb', 'A shark', 'A baby'], answer: 0 },
-  { q: 'What can travel around the world while staying in a corner?', options: ['A spider', 'A stamp', 'A plane'], answer: 1 },
-  { q: 'I am tall when I am young and short when I am old. What am I?', options: ['A tree', 'A candle', 'A grandpa'], answer: 1 },
-  { q: 'What belongs to you, but your friends use it more than you do?', options: ['Your bike', 'Your name', 'Your bag'], answer: 1 },
-  { q: 'What has a thumb and four fingers but is not alive?', options: ['A glove', 'A crab', 'A fork'], answer: 0 },
-  { q: 'What kind of band never plays music?', options: ['A rubber band', 'A school band', 'A brass band'], answer: 0 },
-  { q: 'What building has the most stories?', options: ['A library', 'A hotel', 'A church'], answer: 0 },
-  { q: 'What month of the year has 28 days?', options: ['Only February', 'All of them', 'None of them'], answer: 1 },
-  { q: 'What can you break without touching it?', options: ['A promise', 'An egg', 'A window'], answer: 0 },
-  { q: 'What has words but never speaks?', options: ['A parrot', 'A book', 'A radio'], answer: 1 },
-  { q: 'What goes all around a house but never moves?', options: ['A cat', 'A fence', 'The wind'], answer: 1 },
-  { q: 'What is always in front of you but cannot be seen?', options: ['The future', 'Your nose', 'The sky'], answer: 0 },
-  { q: 'What do you call a bear with no teeth?', options: ['A gummy bear', 'A teddy bear', 'A polar bear'], answer: 0 },
-  { q: 'What flies without wings?', options: ['A bird', 'Time', 'A bee'], answer: 1 },
-  { q: 'Which word is spelled wrong in every dictionary?', options: ['Wrong', 'Dictionary', 'Spelled'], answer: 0 },
-  { q: 'What has four wheels and flies?', options: ['A plane', 'A rubbish truck', 'A rocket'], answer: 1 },
-  { q: 'What is black when you get it, red when you use it, and grey when you throw it away?', options: ['Charcoal', 'A pen', 'A shoe'], answer: 0 },
-  { q: 'What can fill a room but takes up no space?', options: ['Water', 'Light', 'Balloons'], answer: 1 },
-  { q: 'What do you throw out when you want to use it, and take in when you are done?', options: ['An anchor', 'A ball', 'A fishing net'], answer: 0 },
-  { q: 'I am yellow, I grow in bunches, and monkeys love me. What am I?', options: ['A lemon', 'A banana', 'A pineapple'], answer: 1 },
-  { q: 'I wear a crown but I am not a king. I am sweet and spiky. What am I?', options: ['A pineapple', 'A mango', 'A crown of thorns'], answer: 0 },
-  { q: 'I am a big hut with a thatched roof in a Fijian village. What am I?', options: ['A bure', 'A drua', 'A lovo'], answer: 0 },
-  { q: 'I am a feast cooked in the ground with hot stones. What am I?', options: ['A tanoa', 'A lovo', 'A lali'], answer: 1 },
-  { q: 'I am a wooden drum that calls the village to church. What am I?', options: ['A lali', 'A guitar', 'A bell'], answer: 0 },
-  { q: 'I am the big wooden bowl where kava is mixed. What am I?', options: ['A tanoa', 'A bilo', 'A basket'], answer: 0 },
-  { q: 'I am a double-hulled canoe that sailed the Pacific long ago. What am I?', options: ['A drua', 'A bure', 'A taxi'], answer: 0 },
-  { q: 'I am a root you boil or bake, and Fijians eat me with almost everything. What am I?', options: ['Dalo', 'Rice', 'Bread'], answer: 0 },
-  { q: 'I have eight arms and live in the sea. What am I?', options: ['An octopus', 'A crab', 'A starfish'], answer: 0 },
-  { q: 'I am the biggest animal that lives in the sea. What am I?', options: ['A shark', 'A blue whale', 'A turtle'], answer: 1 },
-  { q: 'I carry my house on my back and I am very slow. What am I?', options: ['A snail', 'A crab', 'A dog'], answer: 0 },
-  { q: 'I am a bird that cannot fly, I am black and white, and I swim in icy seas. What am I?', options: ['A penguin', 'A parrot', 'A duck'], answer: 0 },
-  { q: 'How many colours are there in a rainbow?', options: ['Seven', 'Two', 'Twelve'], answer: 0 },
-  { q: 'How many legs does a spider have?', options: ['Six', 'Eight', 'Ten'], answer: 1 },
-  { q: 'Which is heavier: a kilo of feathers or a kilo of rocks?', options: ['The rocks', 'The feathers', 'They weigh the same'], answer: 2 },
-  { q: 'What is the capital city of Fiji?', options: ['Nadi', 'Suva', 'Lautoka'], answer: 1 },
-  { q: 'What is the biggest island in Fiji?', options: ['Viti Levu', 'Vanua Levu', 'Taveuni'], answer: 0 },
-  { q: 'What do bees make?', options: ['Milk', 'Honey', 'Jam'], answer: 1 },
-  { q: 'What do caterpillars turn into?', options: ['Butterflies', 'Spiders', 'Bees'], answer: 0 },
-  { q: 'What is frozen water called?', options: ['Steam', 'Ice', 'Sand'], answer: 1 },
-  { q: 'Which planet do we live on?', options: ['Mars', 'Earth', 'Jupiter'], answer: 1 },
-  { q: 'What has a bark but no bite?', options: ['A dog', 'A tree', 'A boat'], answer: 1 },
-  { q: 'What room has no doors or windows?', options: ['A mushroom', 'A bathroom', 'A classroom'], answer: 0 },
-  { q: 'I have a tail and a head, but no body. What am I?', options: ['A coin', 'A fish', 'A snake'], answer: 0 },
-  { q: 'What has an eye but no nose, and spins over the sea?', options: ['A cyclone', 'A bird', 'A boat'], answer: 0 },
-  { q: 'What do you call a sleeping bull?', options: ['A bulldozer', 'A cow', 'A buffalo'], answer: 0 },
-  { q: 'What starts with T, ends with T, and has T in it?', options: ['A teapot', 'A tent', 'A toast'], answer: 0 },
-];
-
-/** A riddle not among the last ones asked (`recent`, riddle indexes), at random. */
-export function pickRiddle(recent: readonly number[], rand: () => number = Math.random): number {
-  const fresh = RIDDLES.map((_, i) => i).filter((i) => !recent.includes(i));
-  const from = fresh.length ? fresh : RIDDLES.map((_, i) => i);
-  return from[Math.floor(rand() * from.length) % from.length];
-}
+// A new set of riddles every day in Fiji: Loma's riddle brain writes them on the
+// Neighbourhood server (workers/neighbourhood/src/riddles.ts), and the built-in
+// ones (riddleBank.ts) fill the day when there are none. Every child gets the same
+// riddle at the same post on the same day; a wrong answer shows the answer and the
+// post moves on to its next riddle, and each post gives one star a day.
+export { fijiDay, riddlesForDay, postRiddle, cleanRiddles, type DayRiddle } from '../../../workers/neighbourhood/src/riddles.ts';
+export { RIDDLE_BANK as RIDDLES } from '../../../workers/neighbourhood/src/riddleBank.ts';
+export type Riddle = DayRiddle;
 
 /** A riddle's answers in a new order, and where the right one ended up. */
 export function shuffleAnswers(r: Riddle, rand: () => number = Math.random): { options: string[]; answer: number } {
@@ -164,9 +96,21 @@ export function shuffleAnswers(r: Riddle, rand: () => number = Math.random): { o
   return { options: order.map((k) => r.options[k]), answer: order.indexOf(r.answer) };
 }
 
-/** How long (seconds) a post waits after a wrong answer before it asks a new riddle; how many recent riddles it won't repeat. */
+/** What you've done at the posts today, kept on this device: which posts are solved and how many riddles each has asked. */
+export interface RiddleProgress { day: string; done: number[]; tries: number[] }
+/** Today's progress from what was saved (a new day starts fresh). */
+export function readProgress(raw: string | null, day: string, posts: number): RiddleProgress {
+  const fresh: RiddleProgress = { day, done: [], tries: Array.from({ length: posts }, () => 0) };
+  try {
+    const v = JSON.parse(raw ?? 'null') as Partial<RiddleProgress> | null;
+    if (!v || v.day !== day || !Array.isArray(v.done) || !Array.isArray(v.tries)) return fresh;
+    const ok = (n: unknown, max: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < max;
+    return { day, done: [...new Set(v.done.filter((n) => ok(n, posts)))] as number[], tries: fresh.tries.map((_, i) => (ok(v.tries![i], 1000) ? (v.tries![i] as number) : 0)) };
+  } catch { return fresh; }
+}
+
+/** How long (seconds) a post waits after a wrong answer before it asks its next riddle. */
 export const RIDDLE_WAIT = 15;
-export const RIDDLE_RECENT = 40;
 
 /** The posts, on the verges of McFarlane Road: by the LvTS gate, toward the temple, the side road, the church, and past the lookout. */
 export const RIDDLE_POSTS: { x: number; z: number }[] = [

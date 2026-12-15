@@ -12,7 +12,9 @@
 
   "vars": {
     // The Claude model Loma answers with.
-    "LOMA_MODEL": "claude-haiku-5-5"
+    "LOMA_MODEL": "claude-haiku-5-5",
+    // The Claude model that writes Noqublox's daily riddles (riddles.ts); LOMA_MODEL checks them.
+    "RIDDLE_MODEL": "claude-sonnet-5-5"
   },
 
   // Logs in the Cloudflare dashboard (Workers → lvts-loma → Observability).

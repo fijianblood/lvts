@@ -68,6 +68,30 @@ messages a second while they move, so that's very roughly 100 player-hours of
 moving about a day. Past it, the shared world stops until 00:00 UTC (12 noon in
 Fiji) and the game carries on with everyone exploring on their own.
 
+## Daily riddles (the Riddle Hunt)
+
+- The six "?" posts on McFarlane Road ask **new riddles every day** (Fiji time).
+  Every child gets the same riddle at the same post that day; a wrong answer shows
+  the answer and the post moves on to its next riddle. Each post gives one star a
+  day (kept on the player's device), so stars can't be farmed by reloading.
+- **Loma's riddle brain** (`workers/loma/src/riddles.ts`, service binding `RIDDLES`)
+  writes them: Claude (`RIDDLE_MODEL`) writes about 36, then a second model
+  (`LOMA_MODEL`) answers each one **without being told the answer**. Only riddles it
+  gets right, and says have one clear answer and suit children, are kept. Then
+  `src/riddles.ts` checks every one again (three different short answers, plain
+  text, the chat filter's rude-word and personal-details checks, nothing built in
+  or used in the last 60 days). A day needs at least 12 good ones, and keeps 24.
+- **When:** this server's Durable Object alarm writes tomorrow's set every day at
+  06:00 UTC (6 pm in Fiji), so LvTS can read it on the admin page and take any out
+  before midnight. If a day has none when a player comes, it's written then (at most
+  every 20 minutes, 6 tries a day: each try is a Claude call).
+- **Without them** (brain switched off, Claude busy, server down) the game uses its
+  built-in riddles (`src/riddleBank.ts`), a different 24 each day.
+- `GET /riddles/today` → `{ day, riddles }`. Admin: `GET /admin/riddles`,
+  `DELETE /admin/riddles/:day/:n` (take one out), `POST /admin/riddles/:day/make`
+  (write today's or tomorrow's again). Tests: `tests/house/riddles.test.ts`.
+- **Switch off:** take the `RIDDLES` line out of `wrangler.jsonc`.
+
 ## Builds (the Build Zone)
 
 - Six empty plots behind the house (`src/game/house/buildZone.ts`). Anyone exploring

@@ -161,7 +161,7 @@ const CHAT_WITH_NAME: ((name: string) => string)[] = [
   (p) => `${p}! Have you done your chores yet? Every chore earns you stars.`,
   (p) => `Did you see the big Christmas tree at Damodar City, ${p}? The lights twinkle at night!`,
   (p) => `${p}, have you been swimming at the pool across the road?`,
-  (p) => `Try the riddle posts along McFarlane Road, ${p}. There's a new riddle every time!`,
+  (p) => `Try the riddle posts along McFarlane Road, ${p}. There are new riddles every day!`,
   (p) => `${p}, the Build Zone behind the house is waiting for you. What will you build?`,
   (p) => `Good to see you, ${p}. Don't forget to drink some water, it's hot today.`,
   (p) => `${p}, can you beat the Hop and Climb course by the church?`,

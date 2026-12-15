@@ -1,7 +1,7 @@
 // Hop & Climb and the Riddle Hunt (hopClimb.ts). Run with: node --test tests/house/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COLUMNS, columnRect, columnTop, POOL, GROUND, START, SPINNER, spinnerHits, inPool, RIDDLES, RIDDLE_POSTS, gameSolids, ARCH, pickRiddle, shuffleAnswers } from '../../src/game/house/hopClimb.ts';
+import { COLUMNS, columnRect, columnTop, POOL, GROUND, START, SPINNER, spinnerHits, inPool, RIDDLES, RIDDLE_POSTS, gameSolids, ARCH, shuffleAnswers } from '../../src/game/house/hopClimb.ts';
 import { buildStaticWorld, roamSolids, blocked, JUMP, JUMP_ROAM, jumpSpeed } from '../../src/game/house/collision.ts';
 import { heightAt, roomAtLevel, MCFARLANE } from '../../src/game/house/layout.ts';
 import { RAIWAI_TREES } from '../../src/game/house/raiwaiPlan.ts';
@@ -81,10 +81,7 @@ test('the Riddle Hunt: six posts by the road, lots of riddles (no repeats), each
   for (const p of RIDDLE_POSTS) assert.ok(roam.some((r) => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1));
 });
 
-test('the Riddle Hunt: a riddle you had lately is not asked again, and the answers come in a new order', () => {
-  const recent = RIDDLES.map((_, i) => i).filter((i) => i !== 7);
-  assert.equal(pickRiddle(recent, () => 0.99), 7, 'only one left that you have not had');
-  assert.ok(RIDDLES[pickRiddle(RIDDLES.map((_, i) => i))], 'had them all: any one');
+test('the Riddle Hunt: the answers come in a new order', () => {
   let seed = 1;
   const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const places = new Set<number>();

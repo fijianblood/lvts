@@ -4,6 +4,8 @@
 
 import { cleanBricks, cleanBuildName, cleanPrompt, mergeBricks, GRID, MAX_ADD, PLOT_COUNT, type AddTo, type Build, type BrickReply } from './builds.ts';
 import { cleanLook, cleanName, type VisitorCharacter, type VisitorLook } from './rules.ts';
+import { RIDDLE_DAY, addDays, cleanRiddles, fijiDay, riddleKey, type DayRiddle, type RiddleReply } from './riddles.ts';
+import { RIDDLE_BANK } from './riddleBank.ts';
 
 export type Status = 'pending' | 'approved';
 export interface Row { id: string; name: string; look: VisitorLook; status: Status; createdAt: string; keyHash: string }
@@ -11,6 +13,8 @@ export interface Row { id: string; name: string; look: VisitorLook; status: Stat
 export interface ReportRow { id: string; createdAt: string; reporter: string; target: string; label: string; family?: string; why: string; lines: { at: string; text: string }[] }
 /** A visitor kept out of the shared world until `until` (ISO time). */
 export interface BanRow { visitor: string; until: string; reason: string; createdAt: string }
+/** One Fiji day's riddles for the Riddle Hunt (riddles.ts), written by Loma's riddle brain. */
+export interface RiddleDayRow { day: string; riddles: DayRiddle[]; madeAt: string }
 
 export interface Store {
   insert(row: Row): void;
@@ -38,6 +42,16 @@ export interface Store {
   /** Approve a build: it replaces the approved build on its plot. */
   approveBuild(id: string): boolean;
   removeBuild(id: string): boolean;
+  // riddles (riddles.ts): one set per Fiji day
+  getRiddleDay(day: string): RiddleDayRow | undefined;
+  putRiddleDay(r: RiddleDayRow): void;
+  /** The newest days first. */
+  listRiddleDays(limit: number): RiddleDayRow[];
+  removeRiddleDay(day: string): boolean;
+  /** Forget days (and their tries) before `day`. */
+  dropRiddleDays(before: string): void;
+  /** How many times a day's riddles have been asked for; bumps the count. */
+  riddleTry(day: string): number;
 }
 
 export interface BuildRow extends Build { status: Status; visitor: string }
@@ -85,6 +99,34 @@ export interface Ctx {
   makeBricks?: (prompt: string, add?: AddTo) => Promise<BrickReply>;
   /** Tell everyone in the shared world something changed (a build was approved or removed). */
   announce?: (msg: unknown) => void;
+  /** Today's riddles aren't there yet: write them in the background (the server spaces out its tries). */
+  wantRiddles?: (day: string) => void;
+  /** Write a day's riddles now (LvTS on the admin page). */
+  remakeRiddles?: (day: string) => Promise<boolean>;
+}
+
+/** Loma's riddle brain: writes `count` riddles for `day`, avoiding the riddles in `avoid`. */
+export type MakeRiddles = (day: string, count: number, avoid: string[]) => Promise<RiddleReply>;
+
+/**
+ * Write and keep a day's riddles, unless it has them already. Only riddles that pass cleanRiddles (and aren't
+ * built in or used in the last RIDDLE_DAY.keepDays days) are kept, and at least RIDDLE_DAY.minKeep of them.
+ * At most RIDDLE_DAY.maxTries tries a day, unless `force` (LvTS asked). True if the day has riddles now.
+ */
+export async function makeRiddleDay(store: Store, make: MakeRiddles, day: string, now: Date, force = false): Promise<boolean> {
+  if (store.getRiddleDay(day)) return true;
+  if (store.riddleTry(day) > RIDDLE_DAY.maxTries && !force) return false;
+  const earlier = store.listRiddleDays(RIDDLE_DAY.keepDays).filter((d) => d.day !== day).flatMap((d) => d.riddles.map((r) => r.q));
+  const avoid = [...RIDDLE_BANK.map((r) => r.q), ...earlier.slice(0, RIDDLE_DAY.avoid)];
+  let reply: RiddleReply;
+  try { reply = await make(day, RIDDLE_DAY.ask, avoid); } catch { reply = { ok: false, why: 'failed' }; }
+  if (!reply.ok) return false;
+  const riddles = cleanRiddles(reply.riddles, [...RIDDLE_BANK.map((r) => r.q), ...earlier].map(riddleKey));
+  if (riddles.length < RIDDLE_DAY.minKeep) return false;
+  if (store.getRiddleDay(day)) return true;
+  store.putRiddleDay({ day, riddles, madeAt: now.toISOString() });
+  store.dropRiddleDays(addDays(day, -RIDDLE_DAY.keepDays));
+  return true;
 }
 
 /** The name of a visitor's own character, if the id and secret key match and LvTS has approved it. */
@@ -165,6 +207,14 @@ export async function handle(method: string, path: string, body: unknown, c: Ctx
     return ok({ build: pubBuild(row), status: 'pending' }, 201);
   }
 
+  // the Riddle Hunt: today's riddles in Fiji (none yet: the game uses its built-in ones, and the brain is asked for some)
+  if (method === 'GET' && path === '/riddles/today') {
+    const day = fijiDay(c.now);
+    const row = c.store.getRiddleDay(day);
+    if (!row) c.wantRiddles?.(day);
+    return ok({ day, riddles: row?.riddles ?? [] });
+  }
+
   // the creator checks on, changes or deletes their own character (with the secret key they were given)
   if (parts[0] === 'characters' && parts.length === 2) {
     const row = c.store.get(parts[1]);
@@ -205,6 +255,25 @@ export async function handle(method: string, path: string, body: unknown, c: Ctx
         return ok({ removed: id });
       }
     }
+    // riddles: today's and tomorrow's (written at 6 pm Fiji time), so LvTS can take any out, or write a day again
+    if (method === 'GET' && path === '/admin/riddles') return ok({ today: fijiDay(c.now), days: c.store.listRiddleDays(4) });
+    if (parts[1] === 'riddles' && parts.length >= 3 && /^\d{4}-\d{2}-\d{2}$/.test(parts[2])) {
+      const day = parts[2];
+      if (method === 'DELETE' && parts.length === 4) {
+        const row = c.store.getRiddleDay(day), n = Number(parts[3]);
+        if (!row || !Number.isInteger(n) || n < 0 || n >= row.riddles.length) return err(404, 'Not found.');
+        const riddles = row.riddles.filter((_, i) => i !== n);
+        c.store.putRiddleDay({ ...row, riddles });
+        return ok({ removed: n, left: riddles.length });
+      }
+      if (method === 'POST' && parts[3] === 'make' && parts.length === 4) {
+        if (!c.remakeRiddles) return err(503, 'The riddle brain is not switched on yet.');
+        if (day < fijiDay(c.now) || day > addDays(fijiDay(c.now))) return err(400, "Only today's or tomorrow's riddles can be written again.");
+        c.store.removeRiddleDay(day);
+        const made = await c.remakeRiddles(day);
+        return made ? ok({ day: c.store.getRiddleDay(day) }) : err(503, "The riddle brain couldn't write them just now. The game is using its built-in riddles; try again in a few minutes.");
+      }
+    }
     // the shared world: reports, bans, and who's in it now
     if (method === 'GET' && path === '/admin/reports') return ok({ reports: c.store.listReports(200) });
     if (method === 'DELETE' && parts[1] === 'reports' && parts.length === 3) return c.store.removeReport(parts[2]) ? ok({ dismissed: parts[2] }) : err(404, 'Not found.');
@@ -236,6 +305,8 @@ export function memoryStore(): Store {
   const reports = new Map<string, ReportRow>();
   const bans = new Map<string, BanRow>();
   const builds = new Map<string, BuildRow>();
+  const riddleDays = new Map<string, RiddleDayRow>();
+  const riddleTries = new Map<string, number>();
   const buildsBy = (s: Status) => [...builds.values()].filter((b) => b.status === s).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const byNewest = (s: Status) => [...rows.values()].filter((r) => r.status === s).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return {
@@ -266,5 +337,11 @@ export function memoryStore(): Store {
       return true;
     },
     removeBuild: (id) => builds.delete(id),
+    getRiddleDay: (day) => riddleDays.get(day),
+    putRiddleDay: (r) => { riddleDays.set(r.day, { ...r, riddles: [...r.riddles] }); },
+    listRiddleDays: (n) => [...riddleDays.values()].sort((a, b) => b.day.localeCompare(a.day)).slice(0, n),
+    removeRiddleDay: (day) => riddleDays.delete(day),
+    dropRiddleDays: (before) => { for (const d of [...riddleDays.keys(), ...riddleTries.keys()]) if (d < before) { riddleDays.delete(d); riddleTries.delete(d); } },
+    riddleTry: (day) => { const n = (riddleTries.get(day) ?? 0) + 1; riddleTries.set(day, n); return n; },
   };
 }
