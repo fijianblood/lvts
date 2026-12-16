@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildStaticWorld, roamSolids, doorOBB, bodyOBB, blocked, PLAYER_R, JUMP_ROAM, type OBB, type StaticWorld } from '../../src/game/house/collision.ts';
-import { DOORS, SPAWN, RAMPS, ROOMS, PROPS, BARRIERS, PROMO_SPOTS, heightAt, floorAt, roomAtLevel, jumpTop, PARKED, MASJID, MASJID_YARD, MCFARLANE, TEMPLE, TEMPLE_GATE, WORLD_EDGE, LOOKOUT_TOP, LOOKOUT_START, UPPER_REACH, ROAD_Y, type GameMode } from '../../src/game/house/layout.ts';
+import { DOORS, SPAWN, EXPLORE_SPAWN, RAMPS, ROOMS, PROPS, BARRIERS, PROMO_SPOTS, heightAt, floorAt, roomAtLevel, jumpTop, PARKED, MASJID, MASJID_YARD, MCFARLANE, TEMPLE, TEMPLE_GATE, WORLD_EDGE, LOOKOUT_TOP, LOOKOUT_START, UPPER_REACH, ROAD_Y, type GameMode } from '../../src/game/house/layout.ts';
 import { LOOKOUT, climbBox } from '../../src/game/house/towers.ts';
 import { PLACES, lockOBB } from '../../src/game/house/chores.ts';
 import { SHOP_INSIDES } from '../../src/game/house/shopInsides.ts';
@@ -448,12 +448,20 @@ test('the LvTS plaque: once on each shop, centre, cinema and USP block, small, a
   }
 });
 
-test('visitors stand on the footpath, clear of everything, without blocking the shops', () => {
-  const world = buildStaticWorld({ mode: 'explore' });
-  for (const p of VISITOR_SPOTS) {
-    assert.ok(p[0] > STREET.x0 && p[0] < STREET.x1 && p[2] > 29 && p[2] < SHOP_LINE, `visitor spot ${p} is off the footpath`);
-    assert.equal(blocked([p[0], p[2]], 0.2, world, []), false, `visitor spot ${p} is inside something`);
+test('visitors stand in the compound (the front garden) like guests who came, clear of everything, room to walk between; you arrive there too', () => {
+  for (const mode of ['explore', 'hunt'] as const) {
+    const world = buildStaticWorld({ mode });
+    for (const p of VISITOR_SPOTS) {
+      assert.equal(roomAtLevel(p[0], p[2], p[1])?.id, 'frontyard', `visitor spot ${p} is out of the front garden`);
+      assert.ok(Math.abs(p[1] - heightAt(p[0], p[2])) < 1e-9, `visitor spot ${p} isn't on the ground`);
+      assert.equal(blocked([p[0], p[2]], 0.5, world, []), false, `visitor spot ${p} is inside something (${mode})`);
+    }
   }
+  for (let i = 0; i < VISITOR_SPOTS.length; i++) for (let j = i + 1; j < VISITOR_SPOTS.length; j++) assert.ok(Math.hypot(VISITOR_SPOTS[i][0] - VISITOR_SPOTS[j][0], VISITOR_SPOTS[i][2] - VISITOR_SPOTS[j][2]) >= 1.49, 'two visitors too close to walk between');
+  assert.ok(VISITOR_SPOTS.length >= 24, 'room for as many visitors as before');
+  // exploring, you start just inside the front gate on the driveway, like a visitor arriving
+  assert.equal(roomAtLevel(EXPLORE_SPAWN.pos[0], EXPLORE_SPAWN.pos[2], heightAt(EXPLORE_SPAWN.pos[0], EXPLORE_SPAWN.pos[2]))?.id, 'driveway');
+  assert.equal(blocked([EXPLORE_SPAWN.pos[0], EXPLORE_SPAWN.pos[2]], 0.4, buildStaticWorld({ mode: 'explore' }), visitors), false);
   for (let i = 1; i < SHOP_SPOTS.length; i++) assert.ok(SHOP_SPOTS[i].x0 >= SHOP_SPOTS[i - 1].x1, 'shops overlap');
 });
 

@@ -1079,37 +1079,42 @@ PROPS.push(
 // ── The family: where each one is when you play as someone else ─────────────
 export type NpcPose = 'stand' | 'sit' | 'lie' | 'ipad' | 'floor';
 export interface NpcSpot { pos: XYZ; yaw: number; pose: NpcPose; seat?: number; collide?: boolean }
-/** Keyed by character id (see characters.ts). Yaw 0 faces north (-z). */
+/**
+ * Keyed by character id (see characters.ts). Yaw 0 faces north (-z).
+ * Everyone is at home, inside the house (Josese, Dec 2026): in the lounge watching the TV (the LvTS logo is on), round
+ * the dining table, and a few standing in the kitchen and dining room. Only visitors arrive in the compound.
+ */
+/** Facing the lounge TV (on the east wall) from (x, z). */
+const toTv = (x: number, z: number) => Math.atan2(-(10.77 - x), -(8.2 - z));
 export const NPC_SPOTS: Record<string, NpcSpot> = {
-  hussein: { pos: [5.2, 0, 14.92], yaw: 0, pose: 'sit', seat: 0.5 },          // on the veranda sofa
-  josese: { pos: [1.36, 0, 9.8], yaw: HALF_PI, pose: 'sit', seat: 0.5 },      // at the office desk
-  ronlyn: { pos: [7.6, 0, 7.3], yaw: -HALF_PI, pose: 'sit', seat: 0.42 },     // on the lounge sofa, next to the baby
-  zane: { pos: [10.55, 0, 10.0], yaw: HALF_PI, pose: 'sit', seat: 0.42 },     // in the orange armchair
-  mahala: { pos: [3.3, 0, 14.1], yaw: -HALF_PI, pose: 'ipad', collide: true }, // on the veranda with her iPad
+  // the lounge: the long sofa faces the TV, the grey sofa and the orange armchair beside it, the little ones on the rug
+  ronlyn: { pos: [7.6, 0, 7.3], yaw: -HALF_PI, pose: 'sit', seat: 0.42 },     // on the sofa, next to the baby
   aisha: { pos: [7.8, 0.45, 6.1], yaw: HALF_PI, pose: 'lie' },                // in the bassinet by the sofa
-
-  // aunties: round the dining table, and one at the kitchen counter
-  nancy: { pos: [1.98, 0, 10.8], yaw: -HALF_PI, pose: 'sit', seat: 0.5 },
-  louzanne: { pos: [3.92, 0, 9.9], yaw: HALF_PI, pose: 'sit', seat: 0.5 },
-  alicia: { pos: [3.92, 0, 11.6], yaw: HALF_PI, pose: 'sit', seat: 0.5 },
-  maria: { pos: [4.6, 0, 7.3], yaw: -HALF_PI, pose: 'stand', collide: true },     // by the kettle on the peninsula
-  zoya: { pos: [7.5, 0, 15.02], yaw: 0, pose: 'sit', seat: 0.5 },                // on the veranda bench
-  // uncles: in the carport with the Ranger, and out in the back yard
-  mira: { pos: [15.33, BACK_Y, -0.5], yaw: HALF_PI, pose: 'sit', seat: 0.45 },  // on the carport bench
-  fawzia: { pos: [15.33, BACK_Y, 0.08], yaw: HALF_PI, pose: 'sit', seat: 0.45 }, // beside Mira, her husband
-  altaaf: { pos: [13.3, BACK_Y, -5.75], yaw: Math.PI, pose: 'stand', collide: true }, // looking under the Ranger's bonnet
-  ravi: { pos: [10.0, BACK_Y, -11.0], yaw: HALF_PI, pose: 'stand', collide: true },
-  hakeem: { pos: [9.0, BACK_Y, -11.0], yaw: -HALF_PI, pose: 'stand', collide: true },
-  malvin: { pos: [5.3, groundY(17.4), 17.4], yaw: Math.PI / 2 + 0.5, pose: 'stand', collide: true },  // in the front garden, looking up at the treehouse
-  // cousins: playing out the back and in the front garden, one on the lounge sofa, one with Mahala
-  mikhyle: { pos: [6.8, BACK_Y, -10.9], yaw: HALF_PI, pose: 'stand', collide: true },
-  sarah: { pos: [5.6, BACK_Y, -10.9], yaw: -HALF_PI, pose: 'stand', collide: true },
-  nabeeha: { pos: [2.85, BACK_Y + 0.02, -11.45], yaw: Math.PI, pose: 'floor', collide: true },   // on the blue tarp
-  emaana: { pos: [3.6, BACK_Y + 0.02, -11.45], yaw: Math.PI, pose: 'floor', collide: true },
-  rohan: { pos: [8.2, groundY(18.2), 18.2], yaw: HALF_PI, pose: 'stand', collide: true },
-  kahaani: { pos: [6.4, groundY(18.6), 18.6], yaw: -HALF_PI, pose: 'stand', collide: true },
-  yash: { pos: [9.3, 0, 11.15], yaw: 0, pose: 'sit', seat: 0.42 },               // on the grey sofa
-  maanvi: { pos: [3.3, 0, 14.62], yaw: -HALF_PI, pose: 'stand', collide: true }, // next to Mahala and her iPad
+  hussein: { pos: [7.6, 0, 8.15], yaw: -HALF_PI, pose: 'sit', seat: 0.42 },   // Grandpa, in the middle of the sofa
+  zoya: { pos: [7.6, 0, 9.0], yaw: -HALF_PI, pose: 'sit', seat: 0.42 },
+  mira: { pos: [8.6, 0, 11.15], yaw: -0.3, pose: 'sit', seat: 0.42 },         // on the grey sofa
+  yash: { pos: [9.45, 0, 11.15], yaw: -0.3, pose: 'sit', seat: 0.42 },
+  zane: { pos: [10.55, 0, 10.0], yaw: HALF_PI, pose: 'sit', seat: 0.42 },     // in the orange armchair
+  nabeeha: { pos: [8.75, 0.01, 7.0], yaw: toTv(8.75, 7.0), pose: 'floor', collide: true },   // on the rug in front of the TV
+  emaana: { pos: [8.75, 0.01, 9.45], yaw: toTv(8.75, 9.45), pose: 'floor', collide: true },
+  kahaani: { pos: [9.95, 0.01, 6.95], yaw: toTv(9.95, 6.95), pose: 'floor', collide: true },
+  maanvi: { pos: [9.75, 0.01, 9.35], yaw: toTv(9.75, 9.35), pose: 'floor', collide: true },
+  mahala: { pos: [7.0, 0, 11.0], yaw: toTv(7.0, 11.0), pose: 'ipad', collide: true },        // behind the sofa with her iPad, one eye on the TV
+  mikhyle: { pos: [8.0, 0, 4.9], yaw: toTv(8.0, 4.9), pose: 'stand', collide: true },        // standing at the back, watching
+  rohan: { pos: [8.9, 0, 4.9], yaw: toTv(8.9, 4.9), pose: 'stand', collide: true },
+  sarah: { pos: [9.8, 0, 5.0], yaw: toTv(9.8, 5.0), pose: 'stand', collide: true },
+  // the dining room: everyone round the long table, and Dad at the office desk
+  nancy: { pos: [1.98, 0, 9.9], yaw: -HALF_PI, pose: 'sit', seat: 0.5 },
+  louzanne: { pos: [1.98, 0, 10.8], yaw: -HALF_PI, pose: 'sit', seat: 0.5 },
+  alicia: { pos: [1.98, 0, 11.6], yaw: -HALF_PI, pose: 'sit', seat: 0.5 },
+  malvin: { pos: [3.92, 0, 9.9], yaw: HALF_PI, pose: 'sit', seat: 0.5 },
+  ravi: { pos: [3.92, 0, 10.8], yaw: HALF_PI, pose: 'sit', seat: 0.5 },
+  hakeem: { pos: [3.92, 0, 11.6], yaw: HALF_PI, pose: 'sit', seat: 0.5 },
+  josese: { pos: [1.36, 0, 9.8], yaw: HALF_PI, pose: 'sit', seat: 0.5 },      // at the office desk
+  // standing: in the kitchen by the kettle and the counter, and in the dining room
+  maria: { pos: [4.6, 0, 7.3], yaw: -HALF_PI, pose: 'stand', collide: true },
+  altaaf: { pos: [3.2, 0, 7.7], yaw: Math.PI, pose: 'stand', collide: true },
+  fawzia: { pos: [5.2, 0, 9.0], yaw: HALF_PI, pose: 'stand', collide: true },
 };
 export const CAT_SPOT = { pos: [5.95, BACK_Y, -8.5] as XYZ, yaw: 0.6 };
 
@@ -1146,6 +1151,8 @@ export const GOLDEN_SPOTS: { pos: XYZ; room: string }[] = [
 ];
 
 export const SPAWN = { pos: [9.45, 0, 14.3] as XYZ, yaw: 0 };   // on the veranda, in front of the sliding half of the door (yaw 0 looks north, -z)
+/** Exploring, you arrive like a visitor: just inside the front gate, on the driveway, looking up at the house. */
+export const EXPLORE_SPAWN = { pos: [13.9, 0, 20.6] as XYZ, yaw: 0 };
 
 /** Step out of the front gate onto the road and the run is won. */
 export const EXIT_ZONE = { x0: 12.5, x1: 15.45, z0: 22.4, z1: 23.7 };
