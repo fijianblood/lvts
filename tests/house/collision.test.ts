@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildStaticWorld, doorOBB, bodyOBB, moveAndSlide, blocked, resolve, PLAYER_R, type OBB } from '../../src/game/house/collision.ts';
-import { DOORS, COLLECTIBLES, GOLDEN_SPOTS, SPAWN, EXIT_ZONE, PROPS, NPC_SPOTS, RAMPS, heightAt, type XZ } from '../../src/game/house/layout.ts';
+import { DOORS, COLLECTIBLES, GOLDEN_SPOTS, SPAWN, EXIT_ZONE, PROPS, NPC_SPOTS, RAMPS, heightAt, roomAtLevel, type XZ } from '../../src/game/house/layout.ts';
 import { CHARACTERS } from '../../src/game/house/characters.ts';
 
 const world = buildStaticWorld();
@@ -263,4 +263,19 @@ test('exploring, a run and a jump clears the compound fence; in the hunt it neve
   };
   assert.ok(run('explore') < -4, 'exploring, a running jump should clear the side fence');
   assert.ok(run('hunt') > -2.7, 'in the hunt the side fence should stop you');
+});
+
+test('the family are all at home, inside the house: in the lounge watching the TV, round the dining table, standing in the kitchen and dining room', () => {
+  const inside = new Set(['lounge', 'kitchen', 'dining']);
+  for (const c of CHARACTERS) {
+    const s = NPC_SPOTS[c.id];
+    const room = roomAtLevel(s.pos[0], s.pos[2], s.pos[1]);
+    assert.ok(room && inside.has(room.id), `${c.name} is in ${room?.id ?? 'nowhere'}, not inside the house`);
+  }
+  // the ones in the lounge who aren't on a seat face the TV (on the east wall)
+  for (const [id, s] of Object.entries(NPC_SPOTS)) {
+    if (roomAtLevel(s.pos[0], s.pos[2], s.pos[1])?.id !== 'lounge' || s.pose === 'sit' || s.pose === 'lie') continue;
+    const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), tx = 10.77 - s.pos[0], tz = 8.2 - s.pos[2];
+    assert.ok((fx * tx + fz * tz) / Math.hypot(tx, tz) > 0.95, `${id} isn't watching the TV`);
+  }
 });

@@ -6,7 +6,7 @@
 // LvTS approves it. Until the server is set up, a visitor's character is kept
 // on their own device and the street shows only the family.
 
-import { ROAD_Y, MCFARLANE, type XYZ } from './layout.ts';
+import { ROAD_Y, MCFARLANE, heightAt, type XYZ } from './layout.ts';
 import { SHOPS, SHOP_FRONTS, type ShopKind } from './shops.ts';
 import type { Character, Look } from './characters.ts';
 import { cleanLook, cleanName, type VisitorCharacter, type VisitorLook } from '../../../workers/neighbourhood/src/rules.ts';
@@ -95,8 +95,14 @@ export function unlocked(o: Offer, s: { stars: number; golden: boolean }) {
 }
 
 /** Where visitors' characters stand: along the footpath, facing the road. */
-export const VISITOR_SPOTS: XYZ[] = [];
-for (let x = -10.2; x <= 30.5; x += 1.75) VISITOR_SPOTS.push([Math.round(x * 100) / 100, ROAD_Y, 30.55]);
+// in the compound, like visitors who've come to the house (Dec 2026: the family are all inside): the front garden,
+// 1.5 m apart so you can walk between them, clear of the treehouse and its ladder
+export const VISITOR_SPOTS: XYZ[] = ([
+  [-2.1, 16.2], [-0.6, 16.2], [0.9, 16.2], [2.4, 16.2], [3.9, 16.2], [5.4, 16.2], [6.9, 16.2], [8.4, 16.2], [9.9, 16.2],
+  [-0.6, 17.7], [0.9, 17.7], [5.4, 17.7], [8.4, 17.7], [9.9, 17.7],
+  [-2.1, 19.2], [-0.6, 19.2], [5.4, 19.2], [6.9, 19.2], [8.4, 19.2],
+  [-2.1, 20.7], [-0.6, 20.7], [0.9, 20.7], [5.4, 20.7], [8.4, 20.7], [9.9, 20.7],
+] as const).map(([x, z]) => [x, heightAt(x, z), z] as XYZ);
 
 // ── Turning a visitor's look into a 3D character ───────────────────────────
 const HEIGHT = { kid: 1.25, teen: 1.58, adult: 1.74 } as const;

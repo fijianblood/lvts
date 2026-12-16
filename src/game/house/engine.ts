@@ -11,7 +11,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
-  C, ROOMS, WALLS, DOORS, WINDOWS, PROPS, COLLECTIBLES, GOLDEN_SPOTS, SPAWN, EXIT_ZONE, POSTER, PROMO_SPOTS, SEATS, SWINGS,
+  C, ROOMS, WALLS, DOORS, WINDOWS, PROPS, COLLECTIBLES, GOLDEN_SPOTS, SPAWN, EXPLORE_SPAWN, EXIT_ZONE, POSTER, PROMO_SPOTS, SEATS, SWINGS,
   BARRIERS, TREES, NEIGHBOURS, RAMPS, NPC_SPOTS, CAT_SPOT, BACK_Y, ROAD_Y, GROUND_BREAKS, PARKED, MCFARLANE,
   WALL_H, CEIL_H, DOOR_TOP, HOUSE, WORLD_EDGE, CINEMA_SCREEN, WEST_EXIT, beyondEdge, roomAt, roomAtLevel, groundY, heightAt, floorAt,
   type GameMode, type WallRun, type Prim, type Door, type HingedDoor, type WindowSpec, type Room, type XYZ, type Barrier, type NpcSpot,
@@ -1120,8 +1120,21 @@ export class HouseEngine {
     }
     let tex: THREE.Texture;
     if (name === 'tv') {
-      tex = this.tex(new THREE.TextureLoader().load(`${this.opts.baseUrl}logo.jpg`));
-      tex.colorSpace = THREE.SRGBColorSpace;
+      // the LvTS logo on the TV (what the family watch), at its own shape on a white screen
+      const c = document.createElement('canvas');
+      c.width = 768; c.height = 405;
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
+      const ct = new THREE.CanvasTexture(c);
+      ct.colorSpace = THREE.SRGBColorSpace;
+      tex = this.tex(ct);
+      const img = new Image();
+      img.onload = () => {
+        const w = c.width * 0.86, h = (w * img.naturalHeight) / img.naturalWidth;
+        g.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h);
+        ct.needsUpdate = true;
+      };
+      img.src = `${this.opts.baseUrl}logo.jpg`;
     } else if (name === 'rug') tex = this.tex(T.rug());
     else if (name === 'welcome') tex = this.tex(T.welcomeSign());
     else if (name === 'exit') tex = this.tex(T.exitSign());
@@ -3342,12 +3355,14 @@ export class HouseEngine {
     this.sliding = false;
     this.applyMyPose();
     for (const rig of this.swingRigs) if (rig.rider === 'me') rig.rider = null;
-    this.pos = [SPAWN.pos[0], SPAWN.pos[2]];
+    // the hunt starts on the veranda; exploring, you arrive in the compound like a visitor (the family are all inside)
+    const start = this.mode === 'explore' ? EXPLORE_SPAWN : SPAWN;
+    this.pos = [start.pos[0], start.pos[2]];
     this.floorY = heightAt(this.pos[0], this.pos[1]);
     this.air = false;
     this.vy = 0;
     this.vel = [0, 0];
-    this.yaw = SPAWN.yaw;
+    this.yaw = start.yaw;
     this.pitch = -0.05;
     this.elapsed = 0;
     this.started = false;
