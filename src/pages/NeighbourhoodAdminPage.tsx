@@ -28,6 +28,8 @@ export default function NeighbourhoodAdminPage() {
   const [bans, setBans] = useState<BanRow[] | null>(null);
   const [builds, setBuilds] = useState<{ pending: Build[]; approved: Build[] } | null>(null);
   const [photos, setPhotos] = useState<Record<string, string>>({});
+  const [tower, setTower] = useState<{ floors: number; loads: number; pallets: number } | null>(null);
+  const [towerSet, setTowerSet] = useState('');
   const [riddleDays, setRiddleDays] = useState<{ today: string; days: RiddleDayRow[] } | null>(null);
   const [writing, setWriting] = useState('');
 
@@ -49,6 +51,7 @@ export default function NeighbourhoodAdminPage() {
       const [p, a, o, r, b, bu] = await Promise.all([call('GET', '/admin/pending'), call('GET', '/admin/approved'), call('GET', '/admin/online'), call('GET', '/admin/reports'), call('GET', '/admin/bans'), call('GET', '/admin/builds').catch(() => null)]);
       setBuilds(bu ? { pending: bu.pending, approved: bu.approved } : null);
       setRiddleDays(await call('GET', '/admin/riddles').catch(() => null));
+      setTower((await call('GET', '/tower').catch(() => null))?.tower ?? null);
       setPending(p.characters); setApproved(a.characters); setOnline(o.players); setReports(r.reports); setBans(b.bans); if (!keepMessage) setMsg('');
       try { sessionStorage.setItem(KEY, key); } catch { /* fine */ }
     } catch (e) { setMsg((e as Error).message === 'Failed to fetch' ? "The neighbourhood server can't be reached. Is it deployed?" : (e as Error).message); setPending(null); setApproved(null); setBuilds(null); setRiddleDays(null); setOnline(null); setReports(null); setBans(null); }
@@ -134,6 +137,16 @@ export default function NeighbourhoodAdminPage() {
               );
             })}
           </ul>
+        </>
+      )}
+      {tower && (
+        <>
+          <h2 style={h2}>Noqu Tower</h2>
+          <div style={{ ...row, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <b style={{ flex: 1 }}>Floor {tower.floors} of 50 · {tower.loads} of 3 loads · {tower.pallets} pallets waiting</b>
+            <input value={towerSet} onChange={(e) => setTowerSet(e.target.value.replace(/\D/g, '').slice(0, 2))} placeholder="floors" inputMode="numeric" style={{ width: 70, padding: '6px 8px', borderRadius: 8, border: '1px solid #cbd5e1' }} aria-label="Set the floors" />
+            {btn('Set floors', () => { const n = Number(towerSet); if (towerSet && window.confirm(`Set Noqu Tower to ${n} floors for everyone?`)) void act('/admin/tower', 'POST', `Noqu Tower is at floor ${n} now.`, { floors: n, loads: 0, pallets: 0 }); }, '#b45309')}
+          </div>
         </>
       )}
       {riddleDays && (() => {

@@ -17,6 +17,10 @@ export const RIDE_SEATS: Record<VehicleKind, readonly RideSeat[]> = {
   // the twin cab (front and two behind), then four in the open tray at the back (the kids, Dec 2026: "hop into the back of the truck")
   pickup: [[-0.42, 0.76, -0.38], [0.42, 0.76, 0.5], [-0.42, 0.76, 0.5], [-0.45, 0.8, 1.35], [0.45, 0.8, 1.35], [-0.45, 0.8, 2.2], [0.45, 0.8, 2.2]],
   bus: [[-0.6, 1.0, -3.6], ...[-2.2, -0.9, 0.4, 1.7, 3.0].flatMap((z): RideSeat[] => [[0.72, 1.0, z], [-0.72, 1.0, z]])],
+  // the site machines: one seat in the excavator and the loader; the dump truck has one beside the driver
+  excavator: [],
+  backhoe: [],
+  dumper: [[-0.45, 1.75, -2.5]],
 };
 
 /** A spot in a vehicle's own frame as a spot in the world, for a vehicle at (x, z) facing yaw (forward is -z at yaw 0, right is +x). */

@@ -12,9 +12,10 @@ import { promoById, promoState, promoSteps, promoTitle, promoBy, type PromoId } 
 import { COLLECTIBLES } from './layout.ts';
 import { CHARACTERS, GROUPS, characterById, firstName, setMine, getMine, type CharacterGroup } from './characters.ts';
 import {
-  SKIN, HAIR, CLOTHES, SIZES, DEFAULT_LOOK, cleanName, visitorCharacter, loadMine, shareMine, checkMine, deleteMine, fetchNeighbours, fetchRiddles,
+  SKIN, HAIR, CLOTHES, SIZES, DEFAULT_LOOK, cleanName, visitorCharacter, loadMine, shareMine, checkMine, deleteMine, fetchNeighbours, fetchRiddles, fetchTower, towerCall,
   offerLive, unlocked as offerUnlocked, API, type Mine, type Sharing, type ShopSpot, type VisitorLook,
 } from './neighbourhood.ts';
+import { deliver as towerDeliver, lift as towerLift, cleanTower, TOWER_WHY, FLOORS_MAX, type TowerState } from './towerSite.ts';
 import { useSharedWorld, SHARED, SHARED_CSS, CHAT_MAX, BUILDS_CHANGED, type JoinWho } from './useSharedWorld.ts';
 import { loadMyBuilds, storeMyBuilds, type Build } from './buildZone.ts';
 import { WorldPill, ChatFeed, ChatPanel } from './SharedWorld.tsx';
@@ -235,6 +236,10 @@ function TouchControls({ engine, onPause, onMap, onView, rotated, canJump }: { e
   );
 }
 
+/** This device's own Noqu Tower count, when the server can't be reached. */
+const TOWER_LOCAL = 'noqublox-tower-local';
+const WORK_LABEL: Record<'excavator' | 'backhoe' | 'dumper' | 'crane', string> = { excavator: '⛏️ Dig', backhoe: '🪣 Scoop', dumper: '⬆️ Tip', crane: '🪝 Hook' };
+
 export default function HouseGame() {
   const wrapRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -286,6 +291,9 @@ export default function HouseGame() {
   const [shop, setShop] = useState<ShopSpot | null>(null);
   const [wardrobe, setWardrobe] = useState<Wardrobe>(() => loadWardrobe());
   const [inCar, setInCar] = useState(false);
+  /** The site machine (or the tower crane) you're working, for its work button; and how far Noqu Tower has got. */
+  const [machine, setMachine] = useState<'excavator' | 'backhoe' | 'dumper' | 'crane' | null>(null);
+  const [tower, setTower] = useState<TowerState | null>(null);
   const [radioName, setRadioName] = useState<string | null>(() => STATIONS[savedStation()]?.name ?? null);
   const changeWardrobe = (w: Wardrobe | null) => { if (!w) return; saveWardrobe(w); setWardrobe(w); engineRef.current?.setWorn(w.worn); };
   // a star shop's panel has buttons: free the mouse while it's open, and give it back after
@@ -423,6 +431,12 @@ export default function HouseGame() {
     window.addEventListener(BUILDS_CHANGED, get);
     return () => { alive = false; window.clearInterval(t); window.removeEventListener(BUILDS_CHANGED, get); };
   }, [mode, phase]);
+  // Noqu Tower, now and then while you explore (the shared world also sends news straight away)
+  useEffect(() => {
+    if (mode !== 'explore' || phase !== 'playing' || !API) return;
+    const t = window.setInterval(() => { void fetchTower().then((s) => { if (s) engineRef.current?.setTower(s); }); }, 90_000);
+    return () => window.clearInterval(t);
+  }, [mode, phase]);
   const closeBuild = useCallback(() => {
     setBuildPlot(null);
     setBuildBusy(false);
@@ -511,6 +525,20 @@ export default function HouseGame() {
           onRiddles: (n, t) => setRiddles([n, t]),
           onHop: (h) => setHop(h),
           onBuildHere: (plot, parent, at) => { setShop(null); setPromo(null); setKiosk(false); setBuildMsg(''); setBuildOn({ parent, at }); setBuildPlot(plot); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); },
+          onMachine: (k) => setMachine(k),
+          onTower: (t) => setTower(t),
+          onTowerWork: async (what) => {
+            const r = await towerCall(what);
+            if (r.status !== 0) { if (r.tower) setTower(r.tower); return { ok: r.ok, tower: r.tower, error: r.error, made: r.made }; }
+            // offline (or sharing switched off): this device keeps its own count
+            let cur: TowerState;
+            try { cur = cleanTower(JSON.parse(localStorage.getItem(TOWER_LOCAL) ?? 'null')); } catch { cur = cleanTower(null); }
+            const step = what === 'deliver' ? towerDeliver(cur) : towerLift(cur);
+            if (!step.ok) return { ok: false, tower: cur, error: TOWER_WHY[step.why] };
+            try { localStorage.setItem(TOWER_LOCAL, JSON.stringify(step.state)); } catch { /* fine */ }
+            setTower(step.state);
+            return { ok: true, tower: step.state, made: step.made };
+          },
           onBuildPlot: (plot) => { setShop(null); setPromo(null); setKiosk(false); setBuildMsg(''); setBuildOn(null); setBuildPlot(plot); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); },
           onSleep: (on) => setAsleep(on),
           onKiosk: () => { setShop(null); setPromo(null); setKiosk(true); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); },
@@ -539,6 +567,13 @@ export default function HouseGame() {
     void fetchNeighbours().then((list) => { if (engineRef.current === engine) engine.setNeighbours(list); });
     // today's riddles from Loma's riddle brain (until they come, or without them, the posts use the built-in ones for today)
     void fetchRiddles().then((t) => { if (t && engineRef.current === engine) engine.setRiddles(t.day, t.riddles); });
+    // how far Noqu Tower has got (the shared world sends news as it grows; offline, this device's own count)
+    void fetchTower().then((t) => {
+      if (engineRef.current !== engine) return;
+      let got = t;
+      if (!got) { try { got = cleanTower(JSON.parse(localStorage.getItem(TOWER_LOCAL) ?? 'null')); } catch { got = null; } }
+      if (got) { engine.setTower(got); setTower(got); }
+    });
     if (import.meta.env.DEV) (window as unknown as { __house?: unknown }).__house = engine.debug();
     return () => { engine.dispose(); engineRef.current = null; };
     // the engine is created once; `muted` is applied through its own effect below
@@ -801,6 +836,7 @@ export default function HouseGame() {
           <span className="hh-pill" title="Areas explored, inside and out"><span aria-hidden>🧭</span> {rooms[0]}/{rooms[1]}</span>
           {mode === 'explore' && street && <span className="hh-pill hh-street" title="The street you are on, and the suburb (OpenStreetMap)" aria-live="polite">📍 <b>{street.street ?? 'No named road here'}</b>{street.suburb ? ` · ${street.suburb}` : ''}</span>}
           {mode === 'explore' && <span className="hh-pill" title="Riddle posts solved today (the purple ? posts along McFarlane Road; new riddles every day)">❓ {riddles[0]}/{riddles[1]}</span>}
+          {mode === 'explore' && tower && <span className="hh-pill" title="Noqu Tower: floors built by everyone (the building site just past the west end of McFarlane Road)">🏗️ {tower.floors}/{FLOORS_MAX}</span>}
           {mode === 'explore' && hop.time !== null && <span className="hh-pill hh-stars" title={`Hop & Climb${hop.best !== null ? ` · best ${hop.best.toFixed(1)} s` : ''}`}>🧗 {hop.time.toFixed(1)} s</span>}
           {perk && <span className={`hh-pill hh-perk hh-perk-${perk.tone}`} title={perk.title} aria-live="polite">{perk.text}</span>}
           {chores && !chores.baby && (
@@ -826,10 +862,11 @@ export default function HouseGame() {
             <div className="hh-work-bar"><i style={{ width: `${Math.round(work.progress * 100)}%` }} /></div>
           </div>
         )}
+        {phase === 'playing' && machine && <button type="button" className="hh-machine-work" onPointerDown={(e) => { e.stopPropagation(); engineRef.current?.work(); }} aria-label={`${WORK_LABEL[machine]} (Q on a keyboard)`}>{WORK_LABEL[machine]}{!touch && <kbd>Q</kbd>}</button>}
         <div className="hh-corner">
           {phase === 'playing' && <button type="button" className="hh-icon hh-quit" onClick={askQuit} aria-label="Quit the game" title="Quit the game">✕</button>}
           {phase === 'playing' && inWorld && world.status === 'online' && <button type="button" className={`hh-icon${chatOpen ? ' on' : ''}`} onClick={() => (chatOpen ? closeChat() : openChat())} aria-label={chatOpen ? 'Close the chat' : 'Chat with other players'} title="Chat (T)">💬</button>}
-          {phase === 'playing' && inCar && <button type="button" className="hh-icon" onClick={() => engineRef.current?.radioNext()} aria-label={`Car radio: ${radioName ?? 'off'}. Tap for the next station (R on a keyboard)`} title={`Radio: ${radioName ?? 'off'} (R)`}>📻</button>}
+                    {phase === 'playing' && inCar && <button type="button" className="hh-icon" onClick={() => engineRef.current?.radioNext()} aria-label={`Car radio: ${radioName ?? 'off'}. Tap for the next station (R on a keyboard)`} title={`Radio: ${radioName ?? 'off'} (R)`}>📻</button>}
           {phase === 'playing' && mode === 'explore' && <button type="button" className="hh-icon" onClick={() => engineRef.current?.unstick()} aria-label="Get me out: stuck in a building? Go to the nearest clear spot (with your car)" title="Stuck? Get me out">🆘</button>}
           <button type="button" className={`hh-icon${showChores ? ' on' : ''}`} onClick={() => setShowChores((v) => !v)} aria-label="Chores and rewards" title="Chores and rewards (C)">📋</button>
           <button type="button" className="hh-icon" onClick={toggleView} aria-label={third ? 'First-person view' : 'Third-person view'} title="Switch view (V)">{third ? '👁' : '🎥'}</button>
@@ -1471,6 +1508,8 @@ a.hh-riddle-a { justify-content: center; text-decoration: none; }
 .hh-stick-knob { position: absolute; width: 44px; height: 44px; border-radius: 50%; background: rgba(37,99,235,0.85); border: 2px solid #fff; box-shadow: 0 4px 12px rgba(15,23,42,0.3); pointer-events: none; }
 .hh-touch-buttons { position: absolute; right: 12px; bottom: 16px; display: grid; grid-template-columns: repeat(2, 52px); gap: 8px; z-index: 2; }
 .hh-touch-buttons .hh-tbtn:last-child:nth-child(odd) { grid-column: span 2; width: 112px; }
+.hh-machine-work { position: absolute; right: 14px; bottom: 132px; z-index: 6; display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-radius: 16px; border: 2px solid #fff; background: #f59e0b; color: #1f2937; font: 800 1.05rem system-ui, sans-serif; box-shadow: 0 6px 18px rgba(0,0,0,0.3); cursor: pointer; touch-action: none; }
+.hh-machine-work kbd { font-size: 0.75rem; background: rgba(255,255,255,0.7); border-radius: 6px; padding: 1px 6px; }
 .hh-tbtn { width: 52px; height: 52px; border-radius: 16px; border: 2px solid rgba(255,255,255,0.7); background: rgba(15,23,42,0.6); font-size: 1.35rem; color: #fff; touch-action: none; }
 .hh-tbtn.on { background: rgba(37,99,235,0.85); }
 .hh-tbtn-use { grid-column: span 2; width: 112px; background: linear-gradient(135deg,#2563eb,#7c3aed); }

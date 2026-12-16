@@ -11,6 +11,7 @@ import { SHOPS, SHOP_FRONTS, type ShopKind } from './shops.ts';
 import type { Character, Look } from './characters.ts';
 import { cleanLook, cleanName, type VisitorCharacter, type VisitorLook } from '../../../workers/neighbourhood/src/rules.ts';
 
+import { cleanTower, type TowerState } from './towerSite.ts';
 export { SKIN, HAIR, CLOTHES, SIZES, cleanName, cleanLook, type VisitorLook, type VisitorCharacter } from '../../../workers/neighbourhood/src/rules.ts';
 
 declare const __NEIGHBOURHOOD_API__: string | undefined;
@@ -159,6 +160,19 @@ export async function fetchNeighbours(): Promise<VisitorCharacter[]> {
   const r = await call<{ characters: VisitorCharacter[] }>('GET', '/characters');
   if (!r.ok || !('characters' in r.data)) return [];
   return r.data.characters.filter((c) => cleanName(c.name) && cleanLook(c.look));
+}
+
+/** How far Noqu Tower has got (null if the server can't be reached). */
+export async function fetchTower(): Promise<TowerState | null> {
+  const r = await call<{ tower: unknown }>('GET', '/tower');
+  return r.ok && 'tower' in r.data ? cleanTower(r.data.tower) : null;
+}
+
+/** A truckload tipped at the tower, or a pallet the crane put on top. `status` 0: the server couldn't be reached. */
+export async function towerCall(what: 'deliver' | 'lift'): Promise<{ ok: boolean; status: number; tower?: TowerState; error?: string; made?: string }> {
+  const r = await call<{ tower: unknown; made?: string; error?: string }>('POST', `/tower/${what}`);
+  const d = r.data as { tower?: unknown; made?: string; error?: string };
+  return { ok: r.ok, status: r.status, tower: d.tower ? cleanTower(d.tower) : undefined, error: d.error, made: d.made };
 }
 
 /** Today's riddles from Loma's riddle brain (none if it hasn't written any yet, null if the server can't be reached). */

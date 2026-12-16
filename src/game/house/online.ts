@@ -33,6 +33,8 @@ export interface LinkEvents {
   notice(text: string, why?: string): void;
   /** LvTS approved or removed a build: fetch the builds again. */
   builds?(): void;
+  /** Noqu Tower moved on (someone tipped a load or lifted a pallet): how far it has got now. */
+  tower?(t: unknown): void;
 }
 
 /** Is there a shared world to join in this build? */
@@ -166,6 +168,7 @@ export class WorldLink {
       case 'c': this.on.chat(String(m.id), String(m.text)); break;
       case 'no': this.on.notice(String(m.text), typeof m.why === 'string' ? m.why : undefined); break;
       case 'builds': this.on.builds?.(); break;
+      case 'tower': this.on.tower?.(m); break;
       case 'muted': this.on.notice(`You can't chat for a while (until ${new Date(Number(m.until)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}) after several blocked messages.`); break;
       case 'reported': this.on.notice('Thanks. Your report went to LvTS, who will look at it.'); break;
     }

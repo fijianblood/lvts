@@ -17,6 +17,7 @@
 // GET    /admin/builds   GET /admin/builds/:id/photo   POST /admin/builds/:id/approve | /reject   DELETE /admin/builds/:id
 // GET    /riddles/today              today's riddles in Fiji, written by Loma's riddle brain (riddles.ts); [] until there are some
 // GET    /admin/riddles   DELETE /admin/riddles/:day/:n   POST /admin/riddles/:day/make
+// GET    /tower   POST /tower/deliver | /tower/lift   POST /admin/tower { floors, loads, pallets }   Noqu Tower (tower.ts)
 // GET    /world   (WebSocket)  the shared world: see world.ts for the messages
 
 import { DurableObject } from 'cloudflare:workers';
@@ -85,6 +86,7 @@ export default {
     }
     const res = await stub.call(req.method, url.pathname, body, visitor, req.headers.get('Authorization'));
     if (req.method === 'GET' && (url.pathname === '/characters' || url.pathname === '/builds') && res.status === 200) headers['Cache-Control'] = 'public, max-age=30';
+    if (req.method === 'GET' && url.pathname === '/tower') headers['Cache-Control'] = 'no-store';
     // today's riddles change once a day (sooner when there are none yet)
     if (req.method === 'GET' && url.pathname === '/riddles/today' && res.status === 200) headers['Cache-Control'] = `public, max-age=${res.json.includes('"q"') ? 300 : 60}`;
     return new Response(res.json, { status: res.status, headers });
@@ -131,6 +133,8 @@ export class Registry extends DurableObject<Env> {
     // the Riddle Hunt: one set of riddles per Fiji day, and how many times each day was asked for
     sql.exec('CREATE TABLE IF NOT EXISTS riddle_days (day TEXT PRIMARY KEY, riddles TEXT NOT NULL, made_at TEXT NOT NULL)');
     sql.exec('CREATE TABLE IF NOT EXISTS riddle_tries (day TEXT PRIMARY KEY, n INTEGER NOT NULL)');
+    // Noqu Tower: one row, how far everyone has got
+    sql.exec('CREATE TABLE IF NOT EXISTS tower (id INTEGER PRIMARY KEY, floors INTEGER NOT NULL, loads INTEGER NOT NULL, pallets INTEGER NOT NULL)');
     const toRiddleDay = (r: Record<string, SqlStorageValue>): RiddleDayRow => ({ day: String(r.day), riddles: JSON.parse(String(r.riddles)), madeAt: String(r.made_at) });
     const toRow = (r: Record<string, SqlStorageValue>): Row => ({
       id: String(r.id), name: String(r.name), look: JSON.parse(String(r.look)), status: String(r.status) as Status, createdAt: String(r.created_at), keyHash: String(r.key_hash),
@@ -174,6 +178,8 @@ export class Registry extends DurableObject<Env> {
       listRiddleDays: (n) => sql.exec('SELECT * FROM riddle_days ORDER BY day DESC LIMIT ?', n).toArray().map(toRiddleDay),
       removeRiddleDay: (day) => sql.exec('DELETE FROM riddle_days WHERE day = ?', day).rowsWritten > 0,
       dropRiddleDays: (before) => { sql.exec('DELETE FROM riddle_days WHERE day < ?', before); sql.exec('DELETE FROM riddle_tries WHERE day < ?', before); },
+      getTower: () => { const rows = sql.exec('SELECT floors, loads, pallets FROM tower WHERE id = 1').toArray(); return rows.length ? { floors: Number(rows[0].floors), loads: Number(rows[0].loads), pallets: Number(rows[0].pallets) } : undefined; },
+      putTower: (t) => { sql.exec('INSERT INTO tower (id, floors, loads, pallets) VALUES (1, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET floors = excluded.floors, loads = excluded.loads, pallets = excluded.pallets', t.floors, t.loads, t.pallets); },
       riddleTry: (day) => {
         sql.exec('INSERT INTO riddle_tries (day, n) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET n = n + 1', day);
         return Number(sql.exec('SELECT n FROM riddle_tries WHERE day = ?', day).one().n);

@@ -50,14 +50,14 @@ export type ReportWhy = (typeof REPORT_WHY)[number];
 /** A player as everyone else sees them. `f` is the family member they play as; `l` their own character's look. */
 /** A position: x, y, z, facing, and how they're posed when they aren't standing (POSES). */
 export type Pos = [number, number, number, number] | [number, number, number, number, number];
-/** The poses a player can be in besides standing: sitting on a seat, sitting on the ground, on a swing, and driving the blue car, the red car, the LvTS pickup, the Nasese bus, the white pickup or the Fiji truck (4 to 9). */
-export const POSES = 11;
-/** The pose of the first vehicle: poses 4 to POSES are the vehicles (the blue car, the red car, the pickup, the Nasese bus, the white pickup, the Fiji truck, the two supercars), vehicle 0 to 7. */
+/** The poses a player can be in besides standing: sitting on a seat, sitting on the ground, on a swing, and driving a vehicle (4 to POSES). */
+export const POSES = 14;
+/** The pose of the first vehicle: poses 4 to POSES are the vehicles (the blue car, the red car, the pickup, the Nasese bus, the white pickup, the Fiji truck, the two supercars, and the excavator, backhoe loader and dump truck at the Noqu Tower site), vehicle 0 to 10. */
 export const DRIVE_FIRST = 4;
 /** The vehicle (0 to 5) a pose is driving, or -1 if it isn't one. */
 export const vehicleOf = (pose: number | undefined): number => (pose !== undefined && pose >= DRIVE_FIRST && pose <= POSES ? pose - DRIVE_FIRST : -1);
-/** Passenger seats in each vehicle, besides the driver's: the car, the red car, the pickup (front, two behind and four in the tray), the bus, and the two new pickups (the same). A test checks these against the seats the game draws (vehicles.ts). */
-export const PASSENGER_SEATS: readonly number[] = [1, 1, 7, 11, 7, 7, 1, 1];
+/** Passenger seats in each vehicle, besides the driver's: the car, the red car, the pickup (front, two behind and four in the tray), the bus, the two new pickups (the same), the supercars, and the site machines (only the dump truck has a seat beside the driver). A test checks these against the seats the game draws (vehicles.ts). */
+export const PASSENGER_SEATS: readonly number[] = [1, 1, 7, 11, 7, 7, 1, 1, 0, 0, 1];
 /** How near (m, between the middles) a player must be to the vehicle they get into. */
 export const RIDE_REACH = 9;
 export interface Pub { id: string; n: string; f?: string; l?: VisitorLook; p: Pos; /** Riding as a passenger: the driver's id and the seat. */ r?: [string, number] }

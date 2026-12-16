@@ -6,6 +6,7 @@ import { cleanBricks, cleanBuildName, cleanPhoto, cleanPrompt, mergeBricks, GRID
 import { cleanLook, cleanName, type VisitorCharacter, type VisitorLook } from './rules.ts';
 import { RIDDLE_DAY, addDays, cleanRiddles, fijiDay, riddleKey, type DayRiddle, type RiddleReply } from './riddles.ts';
 import { RIDDLE_BANK } from './riddleBank.ts';
+import { TOWER, TOWER_WHY, EMPTY_TOWER, cleanTower, deliver, lift, type TowerState } from './tower.ts';
 
 export type Status = 'pending' | 'approved';
 export interface Row { id: string; name: string; look: VisitorLook; status: Status; createdAt: string; keyHash: string }
@@ -54,6 +55,9 @@ export interface Store {
   dropRiddleDays(before: string): void;
   /** How many times a day's riddles have been asked for; bumps the count. */
   riddleTry(day: string): number;
+  // Noqu Tower (tower.ts): one shared count
+  getTower(): TowerState | undefined;
+  putTower(s: TowerState): void;
 }
 
 /** `photo`: the photo it was built from (a data URL), kept only while it waits for LvTS. */
@@ -151,6 +155,9 @@ function sameText(a: string, b: string) {
 
 const isAdmin = (c: Ctx) => !!c.adminToken && c.adminToken.length >= 16 && !!c.authorization && sameText(c.authorization, `Bearer ${c.adminToken}`);
 
+/** When each player last delivered or lifted (`deliver:visitor`), to space them out. In memory: a fresh start after the server sleeps is fine. */
+const towerLast = new Map<string, number>();
+
 /** Handle one API call. `path` is like "/characters" or "/admin/abc123/approve". */
 export async function handle(method: string, path: string, body: unknown, c: Ctx): Promise<Result> {
   const parts = path.split('/').filter(Boolean);
@@ -222,6 +229,23 @@ export async function handle(method: string, path: string, body: unknown, c: Ctx
     const row = c.store.getRiddleDay(day);
     if (!row) c.wantRiddles?.(day);
     return ok({ day, riddles: row?.riddles ?? [] });
+  }
+
+  // Noqu Tower: how far everyone has got, a truckload tipped at it, and a pallet the crane put on top
+  if (method === 'GET' && path === '/tower') return ok({ tower: c.store.getTower() ?? EMPTY_TOWER });
+  if (method === 'POST' && (path === '/tower/deliver' || path === '/tower/lift')) {
+    const what = path === '/tower/deliver' ? 'deliver' : 'lift';
+    const now = c.now.getTime(), key = `${what}:${c.visitor}`;
+    const state = c.store.getTower() ?? EMPTY_TOWER;
+    if (now - (towerLast.get(key) ?? -Infinity) < (what === 'deliver' ? TOWER.deliverGapMs : TOWER.liftGapMs)) return { status: 429, body: { error: TOWER_WHY.soon, tower: state } };
+    const step = what === 'deliver' ? deliver(state) : lift(state);
+    if (!step.ok) return { status: 409, body: { error: TOWER_WHY[step.why], why: step.why, tower: state } };
+    if (c.store.bump(`t${what[0]}:${c.visitor}`, c.now.toISOString().slice(0, 10)) > TOWER.perDay) return { status: 429, body: { error: TOWER_WHY.today, tower: state } };
+    towerLast.set(key, now);
+    if (towerLast.size > 5000) towerLast.clear();
+    c.store.putTower(step.state);
+    c.announce?.({ t: 'tower', ...step.state });
+    return ok({ tower: step.state, ...(step.made ? { made: step.made } : {}) });
   }
 
   // the creator checks on, changes or deletes their own character (with the secret key they were given)
@@ -303,6 +327,13 @@ export async function handle(method: string, path: string, body: unknown, c: Ctx
     }
     if (method === 'DELETE' && parts[1] === 'bans' && parts.length === 3) return c.store.unban(parts[2]) ? ok({ unbanned: parts[2] }) : err(404, 'Not found.');
     if (method === 'GET' && path === '/admin/online') return ok({ players: c.online?.() ?? [] });
+    // Noqu Tower: LvTS can set how far it has got (to start again, or fix a mistake)
+    if (method === 'POST' && path === '/admin/tower') {
+      const t = cleanTower(body);
+      c.store.putTower(t);
+      c.announce?.({ t: 'tower', ...t });
+      return ok({ tower: t });
+    }
     if ((method === 'POST' && parts.length === 3 && parts[2] === 'reject') || (method === 'DELETE' && parts.length === 2)) return c.store.remove(parts[1]) ? ok({ removed: parts[1] }) : err(404, 'Not found.');
   }
 
@@ -318,6 +349,7 @@ export function memoryStore(): Store {
   const builds = new Map<string, BuildRow>();
   const riddleDays = new Map<string, RiddleDayRow>();
   const riddleTries = new Map<string, number>();
+  let tower: TowerState | undefined;
   const buildsBy = (s: Status) => [...builds.values()].filter((b) => b.status === s).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const byNewest = (s: Status) => [...rows.values()].filter((r) => r.status === s).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return {
@@ -356,5 +388,7 @@ export function memoryStore(): Store {
     removeRiddleDay: (day) => riddleDays.delete(day),
     dropRiddleDays: (before) => { for (const d of [...riddleDays.keys(), ...riddleTries.keys()]) if (d < before) { riddleDays.delete(d); riddleTries.delete(d); } },
     riddleTry: (day) => { const n = (riddleTries.get(day) ?? 0) + 1; riddleTries.set(day, n); return n; },
+    getTower: () => (tower ? { ...tower } : undefined),
+    putTower: (t) => { tower = { ...t }; },
   };
 }
