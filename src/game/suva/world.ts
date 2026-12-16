@@ -113,11 +113,11 @@ function buildingColors(b: Building): { wall: THREE.Color; roof: THREE.Color } {
 }
 
 /** All of a tile's buildings as one mesh: walls and flat roofs, coloured per building. Fills the collider as it goes. */
-function buildingsMesh(tile: LoadedTile, key: string, collider: Collider, exclude: Ring[]): THREE.Mesh | null {
+function buildingsMesh(tile: LoadedTile, key: string, collider: Collider, exclude: Ring[], keep?: (b: Building) => boolean): THREE.Mesh | null {
   const pos: number[] = [], nor: number[] = [], col: number[] = [];
   for (const b of tile.buildings) {
     const ring = b.p, n = ring.length / 2;
-    if (n < 3) continue;
+    if (n < 3 || (keep && !keep(b))) continue;
     if (exclude.some((e) => ringsOverlap(ring, e))) continue;
     const a2 = ringArea2(ring), area = Math.abs(a2) / 2;
     const h = defaultHeight(b, area);
@@ -220,6 +220,8 @@ export class SuvaWorld {
   private disposed = false;
   /** Areas where the real buildings are left out (the car wash lot stands where they'd be). Set before the tiles load. */
   readonly exclude: Ring[] = [];
+  /** Which of the map's buildings are drawn (and solid); all of them if not set. Set before the tiles load. */
+  keep?: (b: Building) => boolean;
   /** Spots where nothing standing is put: no street sign, post, beacon or name tag (the hand-built Raiwai is there instead). Map metres. Set before the tiles load. */
   mask?: (x: number, z: number) => boolean;
   /** Called when a tile is built or let go (the map and the HUD redraw). */
@@ -358,7 +360,7 @@ export class SuvaWorld {
       mesh.renderOrder = order++ * 0.1 - 5;
     }
     // buildings
-    const bm = buildingsMesh(tile, key, this.collider, this.exclude);
+    const bm = buildingsMesh(tile, key, this.collider, this.exclude, this.keep);
     if (bm) keep(bm);
 
     // street signs: a green sign on a post by each named road, once per road

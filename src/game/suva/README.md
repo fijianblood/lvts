@@ -106,6 +106,14 @@ The tests are `tests/house/suva.test.ts`, `tests/house/buses.test.ts`,
 **Is Raiwai inside Suva?** Yes: OpenStreetMap lists Raiwai as a suburb of Suva and
 puts McFarlane Road in it ("McFarlane Road, Raiwai, Suva").
 
+**Most of the map's buildings made way for build plots (Dec 2026).** In Explore mode only
+the buildings OpenStreetMap gives a name (about 430 of 26,800: banks, malls, hotels,
+schools, churches…) are drawn and solid (`SuvaWorld.keep`). The roads, signs and places
+are all still there. In their place stand 24 build plots by the roads, spread from
+McFarlane Road to the city centre (`../house/suvaPlots.ts`, picked by
+`tools/osm/suva-plots.ts`), where players build by typing or by sending a photo of a
+house or shop. The separate Drive Suva screen still shows every building.
+
 **One scene.** In Explore mode the Noqublox engine (`../house/engine.ts`) streams this
 map's OpenStreetMap tiles (`world.ts`, the same code as Drive Suva) into the hand-built
 Raiwai scene. You walk, drive the blue car or the Nasese bus with the same keys and the

@@ -100,6 +100,15 @@ Fiji) and the game carries on with everyone exploring on their own.
 - Claude is reached through Loma's Worker (`workers/loma/src/bricks.ts`), with a
   service binding called `BRICKS`, so this server needs no Claude key of its own
   and the brick builder has no web address anyone else can call.
+- **Plots:** the six in the Build Zone, then 24 out in the real Suva by the roads
+  (plot numbers 7 to 30; most of the map's buildings were left out to make room).
+- **From a photo:** a player can send a photo of a house or shop instead of (or as
+  well as) typing. The game makes it a JPEG at most 1024 px across; this server
+  takes only a real JPEG, PNG or WebP up to 450 KB (`cleanPhoto`), and Loma's builder
+  is told to build that building as close as bricks allow, leaving out people,
+  cars, signs and writing. The photo is kept with the waiting build only so LvTS can
+  compare it on the admin page (`GET /admin/builds/:id/photo`), and deleted when the
+  build is approved or rejected. Players never get it back.
 - Every build waits for LvTS to approve it on the admin page; until then only the
   player who made it sees it. Approving one puts it on its plot for everyone
   online (it replaces what was there). At most 10 builds per visitor per day.

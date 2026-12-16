@@ -310,6 +310,9 @@ export default function HouseGame() {
   const [buildText, setBuildText] = useState('');
   const [buildBusy, setBuildBusy] = useState(false);
   const [buildMsg, setBuildMsg] = useState('');
+  /** A photo of a house or shop to build from (a JPEG data URL, made small in the browser: buildPhoto.ts). */
+  const [buildPic, setBuildPic] = useState<string | null>(null);
+  const picInput = useRef<HTMLInputElement>(null);
   const [confirmQuit, setConfirmQuit] = useState(false);
   const [result, setResult] = useState<RunResult | null>(null);
   const [best, setBest] = useState<number | null>(() => readBest());
@@ -423,6 +426,7 @@ export default function HouseGame() {
   const closeBuild = useCallback(() => {
     setBuildPlot(null);
     setBuildBusy(false);
+    setBuildPic(null);
     engineRef.current?.setUiOpen(false);
     if (!touch && engineRef.current?.state === 'playing') engineRef.current.requestLock();
   }, [touch]);
@@ -430,12 +434,13 @@ export default function HouseGame() {
   const submitBuild = useCallback(async (text: string) => {
     if (buildPlot === null || buildBusy) return;
     const prompt = text.trim();
-    if (prompt.length < 3) { setBuildMsg('Type what you want to build first.'); return; }
+    const pic = buildOn ? null : buildPic;
+    if (prompt.length < 3 && !pic) { setBuildMsg('Type what you want to build first, or send a photo of a house or shop.'); return; }
     if (!API) { setBuildMsg('Building needs the online server, which is off in this version of the site.'); return; }
     setBuildBusy(true);
-    setBuildMsg(buildOn ? 'Building… this takes about half a minute.' : 'Building… a good build takes about a minute.');
+    setBuildMsg(buildOn ? 'Building… this takes about half a minute.' : pic ? 'Building it from your photo… this takes about a minute.' : 'Building… a good build takes about a minute.');
     try {
-      const body = buildOn ? { prompt, plot: buildPlot, parent: buildOn.parent.id, at: buildOn.at } : { prompt, plot: buildPlot };
+      const body = buildOn ? { prompt, plot: buildPlot, parent: buildOn.parent.id, at: buildOn.at } : { prompt, plot: buildPlot, ...(pic ? { photo: pic } : {}) };
       const res = await fetch(`${API}/builds`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.build) { setBuildMsg(data.error ?? "The builder couldn't be reached. Try again soon."); setBuildBusy(false); return; }
@@ -449,7 +454,19 @@ export default function HouseGame() {
       setBuildMsg("The builder couldn't be reached. Check your internet and try again.");
       setBuildBusy(false);
     }
-  }, [buildPlot, buildBusy, buildOn, closeBuild, showToast]);
+  }, [buildPlot, buildBusy, buildOn, buildPic, closeBuild, showToast]);
+  /** A photo picked (or taken) for a build: made small enough to send. */
+  const pickPhoto = useCallback(async (file: File | undefined) => {
+    if (!file) return;
+    setBuildMsg('Getting your photo ready…');
+    try {
+      const { photoForBuild } = await import('./buildPhoto.ts');
+      setBuildPic(await photoForBuild(file));
+      setBuildMsg('');
+    } catch {
+      setBuildMsg("That photo couldn't be used. Try another photo (JPEG or PNG).");
+    }
+  }, []);
   // a riddle closes when you stop playing
   useEffect(() => { if (riddle && phase !== 'playing') closeRiddle(); }, [riddle, phase, closeRiddle]);
   const showSay = useCallback((lines: Say[]) => {
@@ -833,19 +850,28 @@ export default function HouseGame() {
             <b>🧱 {buildOn ? `Add to ${buildOn.parent.name}` : `Build plot ${buildPlot + 1}`}</b>
             <button type="button" className="hh-talk-x" onPointerDown={(e) => { e.stopPropagation(); closeBuild(); }} aria-label="Close">✕</button>
           </div>
-          <p className="hh-riddle-q">{buildOn ? 'What should go right here?' : 'What should we build?'}</p>
+          <p className="hh-riddle-q">{buildOn ? 'What should go right here?' : 'What should we build? Type it, or send a photo of a house or shop.'}</p>
+          {!buildOn && (
+            <div className="hh-build-pic">
+              <input ref={picInput} type="file" accept="image/*" hidden onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+              {buildPic
+                ? <><img src={buildPic} alt="The photo to build" /><button type="button" disabled={buildBusy} onClick={() => setBuildPic(null)}>✕ Remove photo</button></>
+                : <button type="button" disabled={buildBusy} onClick={() => picInput.current?.click()}>📷 Send a photo of a house or shop</button>}
+            </div>
+          )}
           <form onSubmit={(e) => { e.preventDefault(); void submitBuild(buildText); }}>
-            <input className="hh-build-in" value={buildText} maxLength={120} autoFocus disabled={buildBusy} placeholder={buildOn ? 'a bed with a pillow' : 'a bure with a coconut tree'}
+            <input className="hh-build-in" value={buildText} maxLength={120} autoFocus disabled={buildBusy} placeholder={buildOn ? 'a bed with a pillow' : buildPic ? 'anything to add? (you can leave this empty)' : 'a bure with a coconut tree'}
               onChange={(e) => setBuildText(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') closeBuild(); }} aria-label="What to build" />
-            <div className="hh-build-ideas">
+            {!buildPic && <div className="hh-build-ideas">
               {(buildOn ? ['a bed with a pillow', 'a table and two chairs', 'a wardrobe', 'a TV on a stand', 'a tanoa kava bowl'] : ['a house with a big door', 'a bure with a coconut tree', 'a red fishing boat', 'a lighthouse']).map((t) => (
                 <button key={t} type="button" disabled={buildBusy} onClick={() => setBuildText(t)}>{t}</button>
               ))}
-            </div>
+            </div>}
             <button type="submit" className="hh-riddle-a" disabled={buildBusy}>{buildBusy ? 'Building…' : 'Build it! 🧱'}</button>
           </form>
           {buildMsg && <p className="hh-kiosk-note" role="status">{buildMsg}</p>}
           <p className="hh-kiosk-note">{buildOn ? 'Tip: stand where you want it, inside the house. ' : 'Houses are big enough to walk in: go inside and press E to add furniture. '}Everyone sees it after LvTS checks it. 10 builds a day.</p>
+          {!buildOn && <p className="hh-kiosk-note">Photos: only a house or shop you're allowed to share (your own, or a shop seen from the street), with no people in it. LvTS sees the photo to check the build, then it's deleted.</p>}
         </div>
       )}
 
@@ -1377,6 +1403,9 @@ body.hh-playing .dock, body.hh-playing .lvts-chat-bubble { opacity: 0 !important
 .hh-build-ideas { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .hh-build-ideas button { font: inherit; font-size: 0.78rem; padding: 4px 9px; border-radius: 999px; border: 1px solid #ddd6fe; background: #f5f3ff; color: #4c1d95; cursor: pointer; }
 .hh-build button[type=submit] { width: 100%; }
+.hh-build-pic { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.hh-build-pic img { width: 72px; height: 54px; object-fit: cover; border-radius: 8px; border: 1.5px solid #c4b5fd; }
+.hh-build-pic button { font: inherit; font-size: 0.82rem; font-weight: 700; padding: 7px 11px; border-radius: 10px; border: 1.5px dashed #a78bfa; background: #f5f3ff; color: #4c1d95; cursor: pointer; }
 .hh-sleep { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; background: rgba(5,8,20,0.92); color: #e0e7ff; font-size: 1.6rem; font-weight: 800; animation: hh-sleep 2.6s ease-in-out; pointer-events: none; }
 @keyframes hh-sleep { 0% { opacity: 0; } 20% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
 .hh-kiosk-note { font-size: 0.82rem; line-height: 1.4; margin: 0 2px 8px; opacity: 0.9; }

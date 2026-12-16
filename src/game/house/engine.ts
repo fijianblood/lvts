@@ -40,7 +40,7 @@ import * as R from './raiwai.ts';
 import { raiwaiArrival, type Side } from '../suva/raiwaiLink.ts';
 import { SuvaWorld } from '../suva/world.ts';
 import type { SuvaData } from '../suva/data.ts';
-import { drawMap } from '../suva/mapDraw.ts';
+import { drawMap, type MapSpot } from '../suva/mapDraw.ts';
 import { frame, groupPlacement, toMap, toRaiwai, vecToRaiwai, worldRing, insideEdge, ROAD_OUT, ROAD_OUT_WIDTH, type Frame } from '../suva/raiwaiPlace.ts';
 import { skyAt, hourOf, isDiwali, type Sky } from './daynight.ts';
 import * as D from './diwali.ts';
@@ -49,7 +49,9 @@ import { tagBricks, setPlasticCoat } from './bricks.ts';
 import { VEHICLES, DIMS, vehicleModel, nextSpeed, steerFor, drive, bumpers, outline, poseForVehicle, vehicleForPose, type VehicleModel, type VehicleSpec, type VehicleKind } from './vehicles.ts';
 import { RIDE_SEATS, inVehicle, pickSeat, alightSpot } from './rides.ts';
 import { vehicleBody, walkerBody } from './crowd.ts';
-import { PLOTS, ZONE, ZONE_Y, PLATE, PLOT_SIZE, CELL, GRID, brickBox, brickColor, buildObstacles, type Build } from './buildZone.ts';
+import { PLOTS, ZONE_Y, PLATE, PLOT_SIZE, PLOT_COUNT, ZONE_PLOT_COUNT, CELL, GRID, localBrickBox, toPlot, onPlot, plotMiddle, brickColor, buildObstacles, type Build, type Plot } from './buildZone.ts';
+import { placeSuvaPlots } from './suvaBuild.ts';
+import { SUVA_PLOTS } from './suvaPlots.ts';
 import { waterAt, sinkAt, inSea, SEA, BEACH, SWIM_SPEED } from './swim.ts';
 import { isFestive, TREE, TREE_H, TREE_R, ARCH as XMAS_ARCH, GATE_LIGHTS, PALMS as XMAS_PALMS } from './christmas.ts';
 import { sunsetWeight, sunsetHour, ARCH_X, RINGS, RING_R, NEON, KIOSK } from './sunsetDrive.ts';
@@ -553,7 +555,11 @@ export class HouseEngine {
   private xmasStar: THREE.Object3D | null = null;
   /** The Build Zone (buildZone.ts): the plots, and what's built on each (approved builds, or the player's own one waiting for LvTS). */
   private zone = new THREE.Group();
-  private plotBuilds: ({ build: Build; mine: boolean; group: THREE.Group; obbs: OBB[] } | null)[] = PLOTS.map(() => null);
+  /** Every build plot: the Build Zone's six, then (once the real Suva has loaded) the ones out in Suva (suvaBuild.ts). */
+  private plots: Plot[] = [...PLOTS];
+  private plotBuilds: ({ build: Build; mine: boolean; group: THREE.Group; obbs: OBB[] } | null)[] = Array.from({ length: PLOT_COUNT }, () => null);
+  /** The Suva plots on the map (map metres). */
+  private plotSpots: MapSpot[] = [];
   private approvedBuilds: Build[] = [];
   private myBuilds: Build[] = [];
   private run = { next: 0, t: 0, best: null as number | null, resetAt: -1 };
@@ -2615,35 +2621,42 @@ export class HouseEngine {
   // ── the Build Zone (buildZone.ts) ───────────────────────────────────────
   private buildZone() {
     const g = this.zone;
-    const b: Buckets = new Map();
-    const post = paint('#13254a', { finish: 'gloss' });
-    PLOTS.forEach((p, i) => {
-      // a grey baseplate (the brick look puts the studs on it)
-      push(b, '#c9ccd0', boxGeo(p.x0, ZONE_Y - 0.05, p.z0, p.x0 + PLOT_SIZE, ZONE_Y + PLATE, p.z0 + PLOT_SIZE));
-      // its sign: what to do, in big friendly letters
-      const tex = this.tex(T.canvasTexture(256, 160, (c, w, h) => {
-        c.fillStyle = '#ffd23f'; c.fillRect(0, 0, w, h);
-        c.fillStyle = '#13254a'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.font = 'bold 34px system-ui, sans-serif'; c.fillText(`Build plot ${i + 1}`, w / 2, 48);
-        c.font = '600 24px system-ui, sans-serif'; c.fillText('Type it, we build it!', w / 2, 104);
-      }));
-      const face = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 });
-      const board = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.8, 0.08), [post, post, post, post, face, face]);
-      board.position.set(p.sign.x, ZONE_Y + 1.35, p.sign.z);
-      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.0, 0.1), post);
-      pole.position.set(p.sign.x, ZONE_Y + 0.5, p.sign.z);
-      board.castShadow = pole.castShadow = true;
-      g.add(board, pole);
-    });
-    this.flush(b, g);
+    PLOTS.forEach((p, i) => this.plotMarker(p, i, g));
     g.visible = this.mode === 'explore';
     this.scene.add(g);
+  }
+
+  /** A plot's grey baseplate and its sign (what to do, in big friendly letters), in the plot's own frame. */
+  private plotMarker(p: Plot, i: number, parent: THREE.Object3D) {
+    const g = new THREE.Group();
+    g.position.set(p.x0, p.y ?? ZONE_Y, p.z0);
+    g.rotation.y = p.rot ?? 0;
+    const b: Buckets = new Map();
+    const post = paint('#13254a', { finish: 'gloss' });
+    // a grey baseplate (the brick look puts the studs on it)
+    push(b, '#c9ccd0', boxGeo(0, -0.05, 0, PLOT_SIZE, PLATE, PLOT_SIZE));
+    const tex = this.tex(T.canvasTexture(256, 160, (c, w, h) => {
+      c.fillStyle = '#ffd23f'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#13254a'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = 'bold 34px system-ui, sans-serif'; c.fillText(`Build plot ${i + 1}`, w / 2, 44);
+      c.font = '600 22px system-ui, sans-serif'; c.fillText('Type it or send a', w / 2, 92);
+      c.fillText('photo: we build it!', w / 2, 122);
+    }));
+    const face = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 });
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.8, 0.08), [post, post, post, post, face, face]);
+    board.position.set(PLOT_SIZE / 2, 1.35, PLOT_SIZE + 0.55);
+    const pole = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.0, 0.1), post);
+    pole.position.set(PLOT_SIZE / 2, 0.5, PLOT_SIZE + 0.55);
+    board.castShadow = pole.castShadow = true;
+    g.add(board, pole);
+    this.flush(b, g);
+    parent.add(g);
   }
 
   /** The plot you're standing on, if it has a build on it (−1 if not). */
   private plotHere(): number {
     const [x, z] = this.pos;
-    return PLOTS.findIndex((p, i) => !!this.plotBuilds[i] && x > p.x0 && x < p.x0 + PLOT_SIZE && z > p.z0 && z < p.z0 + PLOT_SIZE);
+    return this.plots.findIndex((p, i) => !!this.plotBuilds[i] && onPlot(p, x, z));
   }
 
   /** The approved builds (one per plot) from the server. */
@@ -2661,7 +2674,7 @@ export class HouseEngine {
   }
 
   private refreshPlots() {
-    PLOTS.forEach((p, i) => {
+    this.plots.forEach((p, i) => {
       // your newest waiting build on a plot wins over the approved one (for you)
       const mine = [...this.myBuilds].reverse().find((m) => m.plot === i);
       const want = mine ?? this.approvedBuilds.find((a) => a.plot === i) ?? null;
@@ -2669,11 +2682,14 @@ export class HouseEngine {
       if (cur?.build.id === want?.id) return;
       if (cur) { this.zone.remove(cur.group); cur.group.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); }
       if (!want) { this.plotBuilds[i] = null; return; }
+      // in the plot's own frame (the plots out in Suva are turned to face their road)
       const group = new THREE.Group();
+      group.position.set(p.x0, p.y ?? ZONE_Y, p.z0);
+      group.rotation.y = p.rot ?? 0;
       const b: Buckets = new Map();
       const gap = 0.004;
       for (const brick of want.bricks) {
-        const r = brickBox(p, brick);
+        const r = localBrickBox(brick);
         // a faint glow of their own colour keeps bricks readable inside a house and at night
         const hex = brickColor(brick[5]);
         const glow = new THREE.Color(hex).multiplyScalar(0.2).getHexString();
@@ -3110,7 +3126,7 @@ export class HouseEngine {
     if (this.remotes.size) list.push(...this.remoteBodies());
     // builds in the Build Zone, only when you're near it
     const [x, z] = this.pos;
-    if (this.mode === 'explore' && x > ZONE.x0 - 3 && x < ZONE.x1 + 3 && z > ZONE.z0 - 3 && z < ZONE.z1 + 3) for (const b of this.plotBuilds) if (b) list.push(...b.obbs);
+    if (this.mode === 'explore') this.plotBuilds.forEach((b, i) => { if (b && this.plots[i] && onPlot(this.plots[i], x, z, 3)) list.push(...b.obbs); });
     return list;
   }
 
@@ -3343,9 +3359,10 @@ export class HouseEngine {
     }
     if (f.kind === 'plot') { this.cb.onBuildPlot?.(f.index); this.sfx.pickup(); return; }
     if (f.kind === 'buildhere') {
-      const b = this.plotBuilds[f.index], p = PLOTS[f.index];
-      if (!b) return;
-      const at: [number, number] = [Math.min(GRID - 1, Math.max(0, Math.floor((this.pos[0] - p.x0) / CELL))), Math.min(GRID - 1, Math.max(0, Math.floor((this.pos[1] - p.z0) / CELL)))];
+      const b = this.plotBuilds[f.index], p = this.plots[f.index];
+      if (!b || !p) return;
+      const [u, v] = toPlot(p, this.pos[0], this.pos[1]);
+      const at: [number, number] = [Math.min(GRID - 1, Math.max(0, Math.floor(u / CELL))), Math.min(GRID - 1, Math.max(0, Math.floor(v / CELL)))];
       this.cb.onBuildHere?.(f.index, b.build, at);
       this.sfx.pickup();
       return;
@@ -3803,7 +3820,7 @@ export class HouseEngine {
       // the course is only drawn within sight of it
       this.course.visible = Math.hypot(this.pos[0] - (POOL.x0 + POOL.x1) / 2, this.pos[1] - (POOL.z0 + POOL.z1) / 2) < 120;
       // builds can be big (up to 1,200 bricks a plot): drawn only when you're near the Build Zone
-      { const near = Math.hypot(this.pos[0] - (ZONE.x0 + ZONE.x1) / 2, this.pos[1] - (ZONE.z0 + ZONE.z1) / 2) < 110; for (const b of this.plotBuilds) if (b) b.group.visible = near; }
+      this.plotBuilds.forEach((b, i) => { if (b && this.plots[i]) { const [mx, mz] = plotMiddle(this.plots[i]); b.group.visible = Math.hypot(this.pos[0] - mx, this.pos[1] - mz) < 110; } });
       this.spinBar.rotation.y = spinnerAngle(this.time);
       if (this.hopStar) this.hopStar.rotation.y += dt * 1.5;
       this.riddleSigns.forEach((m, i) => { m.rotation.y += dt * (this.riddleDone[i] ? 1.6 : 0.5); });
@@ -3971,7 +3988,7 @@ export class HouseEngine {
     }
     // the beds at home, at night: sleep till morning
     if (this.driving < 0 && !this.riding && isNight(this.hourNow) && this.sleepUntil < 0) BEDS.forEach(([bx, bz], i) => consider('bed', i, bx, bz, 2.1, 1.2));   // at night sleeping comes before making the bed
-    if (this.mode === 'explore' && this.driving < 0) PLOTS.forEach((p, i) => consider('plot', i, p.sign.x, p.sign.z, 2.4, 0.4));
+    if (this.mode === 'explore' && this.driving < 0) this.plots.forEach((p, i) => consider('plot', i, p.sign.x, p.sign.z, 2.4, 0.4));
     // standing on a plot with a build (inside a house…): add something right here
     const onPlot = this.mode === 'explore' && this.driving < 0 ? this.plotHere() : -1;
     if (onPlot >= 0) consider('buildhere', onPlot, this.pos[0], this.pos[1], 1, 0);
@@ -4064,6 +4081,8 @@ export class HouseEngine {
     const f = frame(data.index.origin);
     const world = new SuvaWorld(data, this.opts.touch ? { loadR: 700, dropR: 1100 } : { loadR: 900, dropR: 1400 });
     world.exclude.push(worldRing(f, 2));
+    // most of the map's buildings made way for build plots (Dec 2026): only the ones OpenStreetMap names stay (the landmarks)
+    world.keep = (b) => !!b.n;
     // the sister's house on Ratu Sukuna Road (number 123): nothing from the map on its lot
     const hx0 = SISTER_HOUSE.x - SISTER_HOUSE.w / 2 - 1, hx1 = SISTER_HOUSE.x + SISTER_HOUSE.w / 2 + 5, hz0 = SISTER_HOUSE.z - SISTER_HOUSE.d / 2 - 1.5, hz1 = SISTER_HOUSE.z + SISTER_HOUSE.d / 2 + 1.5;
     world.exclude.push([hx0, hz0, hx1, hz0, hx1, hz1, hx0, hz1]);
@@ -4075,6 +4094,15 @@ export class HouseEngine {
     world.root.visible = this.mode === 'explore';
     this.scene.add(world.root);
     this.suva = { world, data, f, since: 9, streetAt: 0, street: undefined };
+    // the build plots out in Suva: their baseplates and signs, any builds on them, and pins on the map
+    const out = placeSuvaPlots(f);
+    this.plots = [...PLOTS, ...out];
+    out.forEach((p, k) => this.plotMarker(p, ZONE_PLOT_COUNT + k, this.zone));
+    this.plotSpots = SUVA_PLOTS.map((sp, k) => {
+      const h = PLOT_SIZE / 2;
+      return { id: `plot${ZONE_PLOT_COUNT + k}`, name: `Build plot ${ZONE_PLOT_COUNT + k + 1}`, emoji: '🧱', x: sp.x + h * (Math.cos(sp.rot) + Math.sin(sp.rot)), z: sp.z + h * (Math.cos(sp.rot) - Math.sin(sp.rot)) };
+    });
+    this.refreshPlots();
     this.kick();
   }
 
@@ -4102,7 +4130,7 @@ export class HouseEngine {
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     const yaw = Math.atan2(-(fx * s.f.c - fz * s.f.s), -(fx * s.f.s + fz * s.f.c));
     const big = this.minimap.expanded;
-    drawMap(g, c.width, c.height, { cx: mx, cz: mz, mpp: (big ? 2.2 : 1.1) / dpr, rot: 0 }, s.data, null, { car: { x: mx, z: mz, yaw }, spots: [], stays: [], names: big, tiles: true, small: !big });
+    drawMap(g, c.width, c.height, { cx: mx, cz: mz, mpp: (big ? 2.2 : 1.1) / dpr, rot: 0 }, s.data, null, { car: { x: mx, z: mz, yaw }, spots: this.plotSpots, stays: [], names: big, tiles: true, small: !big });
   }
 
   /** Every frame: load the streets round you, show their signs, and say which street you're on. */
@@ -4322,6 +4350,8 @@ export class HouseEngine {
       use: () => this.interact(),
       moveCar: (i: number, x: number, z: number, yaw: number) => { const c = this.cars[i]; c.x = x; c.z = z; c.yaw = yaw; c.y = floorAt(x, z, heightAt(x, z) + 0.3); this.placeCar(c, 0); },
       sunsetRun: () => ({ ...this.run }),
+      /** Where each build plot's sign stands and how the plot is turned (tests: walk up to a plot out in Suva). */
+      plotSigns: () => this.plots.map((p) => ({ x: p.sign.x, z: p.sign.z, rot: p.rot ?? 0, road: p.road ?? null })),
       plots: () => this.plotBuilds.map((b) => (b ? { id: b.build.id, name: b.build.name, mine: b.mine, bricks: b.build.bricks.length } : null)),
       games: () => ({ hop: { ...this.hop }, riddles: [...this.riddleDone], spinner: spinnerAngle(this.time) }),
       riding: () => (this.riding ? { ...this.riding } : null),

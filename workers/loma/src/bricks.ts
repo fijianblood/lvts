@@ -1,5 +1,6 @@
 // The Noqublox brick builder: turns what a player typed ("a bure with a coconut
-// tree") into a list of bricks for a build plot. Claude answers with data only
+// tree"), or a photo of a house or shop they sent, into a list of bricks for a
+// build plot. The photo is only read, never kept here. Claude answers with data only
 // (bricks with a place and a colour), never code, so nothing an AI wrote ever
 // runs in a child's browser. Only the Neighbourhood server can call this (a
 // service binding: it has no web address of its own); that server checks what
@@ -7,7 +8,7 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { GRID, LAYERS, MAX_ADD, MAX_BRICKS, MAX_SIZE, MAX_TOTAL, PALETTE, cleanBricks, floorPlan, salvage, type AddTo, type BrickReply } from '../../neighbourhood/src/builds.ts';
+import { GRID, LAYERS, MAX_ADD, MAX_BRICKS, MAX_SIZE, MAX_TOTAL, PALETTE, cleanBricks, cleanPhoto, floorPlan, salvage, type AddTo, type BrickReply, type BuildPhoto } from '../../neighbourhood/src/builds.ts';
 
 interface Env { ANTHROPIC_API_KEY: string; LOMA_MODEL?: string }
 
@@ -41,6 +42,15 @@ Make a new build of what the player asks for. Take care: this is shown to everyo
 - Add details that make it come alive: steps or a path to the door, plants, a fence, a garden, a tree, things that belong with it.
 - name: 1 to 4 plain words for the build, like "Bure with coconut tree".`;
 
+const FROM_PHOTO = `
+
+The player sent a photo of a real building, a house or a shop, to build. Build THAT building, as close to the photo as bricks allow:
+- the same shape and proportions (how wide, how deep, how tall), the same number of floors, the same roof shape (flat, gable, hip) and roof colour
+- the same wall colours, and doors, windows, verandahs, steps, railings, awnings, fences and plants where the photo has them
+- the closest colours from the colour list; if the photo shows only the front, make the sides and back plain and matching
+- still big enough to walk inside, with the doorway at the front, as above (scale it up a little if the real one is smaller)
+Leave out people, animals, cars, signs, writing, logos and number plates. If the photo doesn't show a building (a person, a screen, a document, something rude or scary), set refused to true.`;
+
 const ADD_TO = `${BASICS}
 
 The player is standing inside or next to a build on this plot and wants to add something there (like a bed, a table and chairs, a wardrobe, a TV, a kava bowl). Answer with ONLY the new bricks for that thing.
@@ -63,7 +73,7 @@ const SCHEMA = {
 };
 
 /** Ask Claude for a build. Always answers (never throws): a refusal or a failure is part of the reply. */
-export async function makeBricks(env: Env, prompt: string, add?: AddTo): Promise<BrickReply> {
+export async function makeBricks(env: Env, prompt: string, add?: AddTo, photo?: BuildPhoto): Promise<BrickReply> {
   if (!env.ANTHROPIC_API_KEY) return { ok: false, why: 'failed' };
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   try {
@@ -74,8 +84,15 @@ export async function makeBricks(env: Env, prompt: string, add?: AddTo): Promise
       max_tokens: add ? 8000 : 24000,
       // a new build is seen by everyone: medium effort for a detailed, well made build
       output_config: { effort: add ? 'low' : 'medium', format: { type: 'json_schema', schema: SCHEMA } },
-      system: add ? ADD_TO : NEW_BUILD,
-      messages: [{ role: 'user', content: add ? `The build on the plot now, seen from above:\n${floorPlan(add.bricks, add.at)}\n\nAdd this where the player is standing: ${prompt}` : `Build this: ${prompt}` }],
+      system: add ? ADD_TO : photo ? NEW_BUILD + FROM_PHOTO : NEW_BUILD,
+      messages: [{
+        role: 'user',
+        content: add
+          ? `The build on the plot now, seen from above:\n${floorPlan(add.bricks, add.at)}\n\nAdd this where the player is standing: ${prompt}`
+          : photo
+            ? [{ type: 'image', source: { type: 'base64', media_type: photo.type, data: photo.data } }, { type: 'text', text: `Build the building in this photo. The player says: ${prompt}` }]
+            : `Build this: ${prompt}`,
+      }],
     }).finalMessage();
     if (res.stop_reason === 'refusal') return { ok: false, why: 'refused' };
     const text = res.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
@@ -92,10 +109,12 @@ export async function makeBricks(env: Env, prompt: string, add?: AddTo): Promise
 
 /** What the Neighbourhood server calls through its BRICKS service binding. */
 export class BrickBuilder extends WorkerEntrypoint<Env> {
-  async build(prompt: string, add?: AddTo): Promise<BrickReply> {
+  async build(prompt: string, add?: AddTo, photo?: BuildPhoto): Promise<BrickReply> {
     // what the server sent is checked again here before it goes into the request
     const bricks = add ? cleanBricks(add.bricks, MAX_TOTAL) : null;
     const at = add && Array.isArray(add.at) ? add.at.map((v) => (Number.isInteger(v) ? Math.min(GRID - 1, Math.max(0, v)) : 0)) as [number, number] : ([0, 0] as [number, number]);
-    return makeBricks(this.env, String(prompt).slice(0, 200), bricks ? { bricks, at } : undefined);
+    const pic = photo && !bricks ? cleanPhoto(`data:${photo.type};base64,${photo.data}`) : null;
+    if (pic && !pic.ok) return { ok: false, why: 'failed' };
+    return makeBricks(this.env, String(prompt).slice(0, 200), bricks ? { bricks, at } : undefined, pic?.ok ? { type: pic.type, data: pic.data } : undefined);
   }
 }
