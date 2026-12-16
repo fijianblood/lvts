@@ -82,14 +82,14 @@ const squeeze = (w: string) => w.replace(/([a-z])\1+/g, '$1');
 
 const hasPhrase = (hay: string, list: readonly string[]) => list.some((w) => hay.includes(` ${w} `));
 
-function looksRude(text: string): boolean {
+export function looksRude(text: string): boolean {
   const w = words(text);
   if (hasPhrase(w, RUDE_WORDS) || hasPhrase(squeeze(w), RUDE_WORDS)) return true;
   const solid = squeeze(w.replace(/ /g, ''));
   return RUDE_ANYWHERE.some((x) => solid.includes(squeeze(x)));
 }
 
-function looksPersonal(text: string): boolean {
+export function looksPersonal(text: string): boolean {
   const lower = text.toLowerCase();
   // a phone number or any long number: 6 or more digits, even with spaces, dots or dashes between them
   if (/(?:\d[\s.\-()_/]*){6,}/.test(lower)) return true;

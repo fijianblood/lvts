@@ -12,7 +12,7 @@ import { promoById, promoState, promoSteps, promoTitle, promoBy, type PromoId } 
 import { COLLECTIBLES } from './layout.ts';
 import { CHARACTERS, GROUPS, characterById, firstName, setMine, getMine, type CharacterGroup } from './characters.ts';
 import {
-  SKIN, HAIR, CLOTHES, SIZES, DEFAULT_LOOK, cleanName, visitorCharacter, loadMine, shareMine, checkMine, deleteMine, fetchNeighbours,
+  SKIN, HAIR, CLOTHES, SIZES, DEFAULT_LOOK, cleanName, visitorCharacter, loadMine, shareMine, checkMine, deleteMine, fetchNeighbours, fetchRiddles,
   offerLive, unlocked as offerUnlocked, API, type Mine, type Sharing, type ShopSpot, type VisitorLook,
 } from './neighbourhood.ts';
 import { useSharedWorld, SHARED, SHARED_CSS, CHAT_MAX, BUILDS_CHANGED, type JoinWho } from './useSharedWorld.ts';
@@ -380,8 +380,8 @@ export default function HouseGame() {
     if (!res) { closeRiddle(); return; }
     if (res.ok) {
       const [n, t] = [riddles[0] + 1, riddles[1]];
-      showToast(n >= t ? `🎉 Vinaka! You solved every riddle! +1 ⭐` : `✅ Correct! It's ${res.answer.toLowerCase()}. +1 ⭐ (${n}/${t} posts)`, 'star');
-    } else showToast(`🤔 Not quite: it was ${res.answer.toLowerCase()}. This post will have a new riddle soon.`, 'info');
+      showToast(n >= t ? `🎉 Vinaka! You solved every riddle today! +1 ⭐ Come back tomorrow for new ones.` : `✅ Correct! It's ${res.answer.toLowerCase()}. +1 ⭐ (${n}/${t} posts today)`, 'star');
+    } else showToast(`🤔 Not quite: it was ${res.answer.toLowerCase()}. This post will ask a new riddle soon.`, 'info');
     closeRiddle();
   }, [riddle, riddles, showToast, closeRiddle]);
   // 1, 2 or 3 picks an answer; Esc closes the riddle
@@ -520,6 +520,8 @@ export default function HouseGame() {
     void SuvaData.open(`${BASE}osm/suva/`).then((d) => { if (engineRef.current === engine) engine.attachSuva(d); }).catch(() => { /* Raiwai still works without it */ });
     // the neighbours: everyone's approved characters, on the street across the road
     void fetchNeighbours().then((list) => { if (engineRef.current === engine) engine.setNeighbours(list); });
+    // today's riddles from Loma's riddle brain (until they come, or without them, the posts use the built-in ones for today)
+    void fetchRiddles().then((t) => { if (t && engineRef.current === engine) engine.setRiddles(t.day, t.riddles); });
     if (import.meta.env.DEV) (window as unknown as { __house?: unknown }).__house = engine.debug();
     return () => { engine.dispose(); engineRef.current = null; };
     // the engine is created once; `muted` is applied through its own effect below
@@ -781,7 +783,7 @@ export default function HouseGame() {
           {mode === 'hunt' ? <span className="hh-pill" title="Tech parts found"><span aria-hidden>🔧</span> {count}/{total}</span> : <span className="hh-pill hh-explore-pill" title="Exploring the neighbourhood">🏘️ Exploring</span>}
           <span className="hh-pill" title="Areas explored, inside and out"><span aria-hidden>🧭</span> {rooms[0]}/{rooms[1]}</span>
           {mode === 'explore' && street && <span className="hh-pill hh-street" title="The street you are on, and the suburb (OpenStreetMap)" aria-live="polite">📍 <b>{street.street ?? 'No named road here'}</b>{street.suburb ? ` · ${street.suburb}` : ''}</span>}
-          {mode === 'explore' && <span className="hh-pill" title="Riddle posts solved (the purple ? posts along McFarlane Road)">❓ {riddles[0]}/{riddles[1]}</span>}
+          {mode === 'explore' && <span className="hh-pill" title="Riddle posts solved today (the purple ? posts along McFarlane Road; new riddles every day)">❓ {riddles[0]}/{riddles[1]}</span>}
           {mode === 'explore' && hop.time !== null && <span className="hh-pill hh-stars" title={`Hop & Climb${hop.best !== null ? ` · best ${hop.best.toFixed(1)} s` : ''}`}>🧗 {hop.time.toFixed(1)} s</span>}
           {perk && <span className={`hh-pill hh-perk hh-perk-${perk.tone}`} title={perk.title} aria-live="polite">{perk.text}</span>}
           {chores && !chores.baby && (
@@ -867,7 +869,7 @@ export default function HouseGame() {
       {phase === 'playing' && riddle && !talk && (
         <div className="hh-shop hh-riddle" role="dialog" aria-label="Riddle">
           <div className="hh-chores-head">
-            <b>❓ Riddle {riddles[0]}/{riddles[1]} solved</b>
+            <b>❓ Today's riddles: {riddles[0]}/{riddles[1]} solved</b>
             <button type="button" className="hh-talk-x" onPointerDown={(e) => { e.stopPropagation(); closeRiddle(); }} aria-label="Close">✕</button>
           </div>
           <p className="hh-riddle-q">{riddle.q}</p>

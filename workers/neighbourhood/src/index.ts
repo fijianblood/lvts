@@ -15,11 +15,14 @@
 // GET    /builds                     the approved builds (one per build plot)
 // POST   /builds                     { prompt, plot } -> Claude makes the bricks (via Loma) -> { build, status: 'pending' }
 // GET    /admin/builds   POST /admin/builds/:id/approve | /reject   DELETE /admin/builds/:id
+// GET    /riddles/today              today's riddles in Fiji, written by Loma's riddle brain (riddles.ts); [] until there are some
+// GET    /admin/riddles   DELETE /admin/riddles/:day/:n   POST /admin/riddles/:day/make
 // GET    /world   (WebSocket)  the shared world: see world.ts for the messages
 
 import { DurableObject } from 'cloudflare:workers';
-import { approvedName, handle, isBanned, LIMITS, type BanRow, type BuildRow, type ReportRow, type Row, type Status, type Store } from './registry.ts';
+import { approvedName, handle, isBanned, LIMITS, makeRiddleDay, type BanRow, type BuildRow, type ReportRow, type RiddleDayRow, type Row, type Status, type Store } from './registry.ts';
 import type { AddTo, BrickReply } from './builds.ts';
+import { RIDDLE_DAY, addDays, fijiDay, nextMakeTime, type RiddleReply } from './riddles.ts';
 import { World, type Conn, type Saved } from './world.ts';
 
 export interface Env {
@@ -31,6 +34,8 @@ export interface Env {
   VISITOR_SALT?: string;
   /** Loma's brick builder (a service binding to the lvts-loma Worker's BrickBuilder). */
   BRICKS?: { build(prompt: string, add?: AddTo): Promise<BrickReply> };
+  /** Loma's riddle brain (a service binding to the lvts-loma Worker's RiddleMaker). Without it, the game uses its built-in riddles. */
+  RIDDLES?: { make(day: string, count: number, avoid: string[]): Promise<RiddleReply> };
 }
 
 // The site's two homes (GitHub Pages and the "lvts" Worker on Cloudflare), plus local testing.
@@ -78,6 +83,8 @@ export default {
     }
     const res = await stub.call(req.method, url.pathname, body, visitor, req.headers.get('Authorization'));
     if (req.method === 'GET' && (url.pathname === '/characters' || url.pathname === '/builds') && res.status === 200) headers['Cache-Control'] = 'public, max-age=30';
+    // today's riddles change once a day (sooner when there are none yet)
+    if (req.method === 'GET' && url.pathname === '/riddles/today' && res.status === 200) headers['Cache-Control'] = `public, max-age=${res.json.includes('"q"') ? 300 : 60}`;
     return new Response(res.json, { status: res.status, headers });
   },
 } satisfies ExportedHandler<Env>;
@@ -117,6 +124,10 @@ export class Registry extends DurableObject<Env> {
       status: String(r.status) as Status, visitor: String(r.visitor), createdAt: String(r.created_at),
       ...(r.parent ? { parent: String(r.parent), added: Number(r.added ?? 0) } : {}),
     });
+    // the Riddle Hunt: one set of riddles per Fiji day, and how many times each day was asked for
+    sql.exec('CREATE TABLE IF NOT EXISTS riddle_days (day TEXT PRIMARY KEY, riddles TEXT NOT NULL, made_at TEXT NOT NULL)');
+    sql.exec('CREATE TABLE IF NOT EXISTS riddle_tries (day TEXT PRIMARY KEY, n INTEGER NOT NULL)');
+    const toRiddleDay = (r: Record<string, SqlStorageValue>): RiddleDayRow => ({ day: String(r.day), riddles: JSON.parse(String(r.riddles)), madeAt: String(r.made_at) });
     const toRow = (r: Record<string, SqlStorageValue>): Row => ({
       id: String(r.id), name: String(r.name), look: JSON.parse(String(r.look)), status: String(r.status) as Status, createdAt: String(r.created_at), keyHash: String(r.key_hash),
     });
@@ -152,7 +163,23 @@ export class Registry extends DurableObject<Env> {
         return true;
       },
       removeBuild: (id) => sql.exec('DELETE FROM builds WHERE id = ?', id).rowsWritten > 0,
+      getRiddleDay: (day) => { const rows = sql.exec('SELECT * FROM riddle_days WHERE day = ?', day).toArray(); return rows.length ? toRiddleDay(rows[0]) : undefined; },
+      putRiddleDay: (r) => { sql.exec('INSERT INTO riddle_days (day, riddles, made_at) VALUES (?, ?, ?) ON CONFLICT (day) DO UPDATE SET riddles = excluded.riddles, made_at = excluded.made_at', r.day, JSON.stringify(r.riddles), r.madeAt); },
+      listRiddleDays: (n) => sql.exec('SELECT * FROM riddle_days ORDER BY day DESC LIMIT ?', n).toArray().map(toRiddleDay),
+      removeRiddleDay: (day) => sql.exec('DELETE FROM riddle_days WHERE day = ?', day).rowsWritten > 0,
+      dropRiddleDays: (before) => { sql.exec('DELETE FROM riddle_days WHERE day < ?', before); sql.exec('DELETE FROM riddle_tries WHERE day < ?', before); },
+      riddleTry: (day) => {
+        sql.exec('INSERT INTO riddle_tries (day, n) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET n = n + 1', day);
+        return Number(sql.exec('SELECT n FROM riddle_tries WHERE day = ?', day).one().n);
+      },
     };
+
+    // the riddle brain's daily alarm (see alarm()): set the first one when this server first wakes up with the brain switched on
+    if (env.RIDDLES) {
+      void ctx.blockConcurrencyWhile(async () => {
+        try { if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(Date.now() + 60_000); } catch (e) { console.error('riddle alarm:', (e as Error).message); }
+      });
+    }
 
     // the shared world; "ping" gets "pong" from the platform, without waking it up
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
@@ -187,6 +214,35 @@ export class Registry extends DurableObject<Env> {
     return c;
   }
 
+  private riddleBusy = new Map<string, Promise<boolean>>();
+  private riddleLast = new Map<string, number>();
+
+  /**
+   * Write a day's riddles with Loma's brain, one try at a time. 'game' (a player came and there were none): not more
+   * often than RIDDLE_DAY.retryMs; 'alarm': straight away; both stop after RIDDLE_DAY.maxTries a day. 'admin': LvTS asked.
+   */
+  private riddlesFor(day: string, why: 'game' | 'alarm' | 'admin'): Promise<boolean> {
+    const brain = this.env.RIDDLES;
+    if (!brain) return Promise.resolve(false);
+    const busy = this.riddleBusy.get(day);
+    if (busy) return busy;
+    if (why === 'game' && Date.now() - (this.riddleLast.get(day) ?? 0) < RIDDLE_DAY.retryMs) return Promise.resolve(false);
+    this.riddleLast.set(day, Date.now());
+    const p = makeRiddleDay(this.store, (d, n, a) => brain.make(d, n, a), day, new Date(), why === 'admin')
+      .catch((e) => { console.error('riddles:', (e as Error).message); return false; })
+      .finally(() => this.riddleBusy.delete(day));
+    this.riddleBusy.set(day, p);
+    return p;
+  }
+
+  /** Every day at 6 pm in Fiji: write tomorrow's riddles (and today's, if they're missing). Not made: try again in an hour. */
+  async alarm() {
+    const now = Date.now(), today = fijiDay(new Date(now));
+    await this.riddlesFor(today, 'alarm');
+    const ok = await this.riddlesFor(addDays(today), 'alarm');
+    await this.ctx.storage.setAlarm(ok ? nextMakeTime(now) : Math.min(now + 3600_000, nextMakeTime(now)));
+  }
+
   /** A player arriving (the Worker has checked it's a WebSocket from the site, and added the hashed visitor id). */
   async fetch(req: Request): Promise<Response> {
     const visitor = req.headers.get('X-Visitor') ?? '';
@@ -216,6 +272,8 @@ export class Registry extends DurableObject<Env> {
       online: () => this.world.online(), onBan: (v) => this.world.kick(v),
       makeBricks: this.env.BRICKS ? (prompt, add) => this.env.BRICKS!.build(prompt, add) : undefined,
       announce: (msg) => this.world.announce(msg),
+      wantRiddles: (day) => { void this.riddlesFor(day, 'game'); },
+      remakeRiddles: this.env.RIDDLES ? (day) => this.riddlesFor(day, 'admin') : undefined,
     });
     return { status: res.status, json: JSON.stringify(res.body) };
   }

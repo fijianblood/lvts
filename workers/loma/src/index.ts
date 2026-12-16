@@ -15,12 +15,15 @@
 //   ANTHROPIC_API_KEY
 // Setting (wrangler.jsonc "vars"):
 //   LOMA_MODEL - the Claude model Loma uses
-// Also: BrickBuilder (bricks.ts), which turns what a Noqublox player types into bricks.
+// Also: BrickBuilder (bricks.ts), which turns what a Noqublox player types into bricks,
+// and RiddleMaker (riddles.ts), which writes each day's new riddles for the Riddle Hunt.
 
 import Anthropic, { toFile } from '@anthropic-ai/sdk';
 import { LIMITS, allowedOrigin, checkUpload, cleanKnowledge, cleanMessages } from './validate.ts';
 // The Noqublox brick builder, for the Neighbourhood server only (a service binding, no web address).
 export { BrickBuilder } from './bricks.ts';
+// Noqublox's riddle brain, also for the Neighbourhood server only.
+export { RiddleMaker } from './riddles.ts';
 
 interface Env {
   ANTHROPIC_API_KEY: string;

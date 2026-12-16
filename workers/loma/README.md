@@ -20,6 +20,10 @@ Claude.
 - **Who can call it:** only the site's two addresses (GitHub Pages and the
   Cloudflare copy).
 - **Model:** `LOMA_MODEL` in `wrangler.jsonc`.
+- **Noqublox riddle brain** (`src/riddles.ts`, entrypoint `RiddleMaker`, for the
+  Neighbourhood server only): once a day `RIDDLE_MODEL` writes children's riddles
+  and `LOMA_MODEL` answers each one blind; only those it gets right and passes are
+  kept. See the Neighbourhood server's README, "Daily riddles".
 - **Key:** the Worker secret `ANTHROPIC_API_KEY` (Cloudflare dashboard → Workers →
   lvts-loma → Settings → Variables and Secrets). Deploying new code keeps it.
 

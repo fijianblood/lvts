@@ -161,6 +161,13 @@ export async function fetchNeighbours(): Promise<VisitorCharacter[]> {
   return r.data.characters.filter((c) => cleanName(c.name) && cleanLook(c.look));
 }
 
+/** Today's riddles from Loma's riddle brain (none if it hasn't written any yet, null if the server can't be reached). */
+export async function fetchRiddles(): Promise<{ day: string; riddles: unknown[] } | null> {
+  const r = await call<{ day: string; riddles: unknown[] }>('GET', '/riddles/today');
+  if (!r.ok || !('day' in r.data) || typeof r.data.day !== 'string' || !Array.isArray(r.data.riddles)) return null;
+  return { day: r.data.day, riddles: r.data.riddles };
+}
+
 /** Save your character: on this device straight away, and on the server for approval. */
 export async function shareMine(m: Mine): Promise<{ mine: Mine; sharing: Sharing; message?: string }> {
   storeMine(m);

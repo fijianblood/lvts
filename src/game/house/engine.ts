@@ -53,14 +53,14 @@ import { PLOTS, ZONE, ZONE_Y, PLATE, PLOT_SIZE, CELL, GRID, brickBox, brickColor
 import { waterAt, sinkAt, inSea, SEA, BEACH, SWIM_SPEED } from './swim.ts';
 import { isFestive, TREE, TREE_H, TREE_R, ARCH as XMAS_ARCH, GATE_LIGHTS, PALMS as XMAS_PALMS } from './christmas.ts';
 import { sunsetWeight, sunsetHour, ARCH_X, RINGS, RING_R, NEON, KIOSK } from './sunsetDrive.ts';
-import { COLUMNS, columnTop, columnRect, START, SPINNER, spinnerAngle, spinnerHits, ARCH, inPool, POOL, GROUND, RIDDLES, RIDDLE_POSTS, POST_BRICKS, RIDDLE_WAIT, RIDDLE_RECENT, pickRiddle, shuffleAnswers, HARD_STARS, type Column } from './hopClimb.ts';
+import { COLUMNS, columnTop, columnRect, START, SPINNER, spinnerAngle, spinnerHits, ARCH, inPool, POOL, GROUND, RIDDLES, RIDDLE_POSTS, POST_BRICKS, RIDDLE_WAIT, shuffleAnswers, fijiDay, riddlesForDay, postRiddle, cleanRiddles, readProgress, HARD_STARS, type Column, type Riddle } from './hopClimb.ts';
 /** The beds at home (layout.ts bed()): the kids' two, bedroom 3's and the main bedroom's (x, z of the mattress's middle). */
 const BEDS: [number, number][] = [[6.95, 0.15], [8.85, 0.15], [9.9, -2.45], [8.0, -6.45]];
 /** Night: when the beds offer sleep; and the hour you wake up. */
 const isNight = (h: number) => h >= 18.75 || h < 5.5;
 const WAKE_HOUR = 7;
-/** The riddles you've had lately on this device (hopClimb.ts pickRiddle won't ask them again yet). */
-const RIDDLES_SEEN = 'noqublox-riddles-seen';
+/** Today's Riddle Hunt on this device: the posts solved and how many riddles each has asked (hopClimb.ts readProgress). */
+const RIDDLES_TODAY = 'noqublox-riddles-today';
 import { partModel, goldenChip, palm, bushTree, banana, breadfruit, van, paint, type Finish, type Detail } from './models.ts';
 
 export type GameState = 'intro' | 'playing' | 'paused' | 'won';
@@ -569,8 +569,13 @@ export class HouseEngine {
   private sleepUntil = -1;
   private riddleDone: boolean[] = RIDDLE_POSTS.map(() => false);
   /** The riddle each post is asking now (picked when you walk up, kept until it's answered), and when a post asks again after a wrong answer. */
-  private riddleNow: ({ r: number; options: string[]; answer: number } | null)[] = RIDDLE_POSTS.map(() => null);
+  private riddleNow: ({ r: Riddle; options: string[]; answer: number } | null)[] = RIDDLE_POSTS.map(() => null);
   private riddleWait: number[] = RIDDLE_POSTS.map(() => -1);
+  /** The day the riddles are for (Fiji), Loma's new ones for it (setRiddles), that day's whole list, and how many each post has asked. */
+  private riddleDay = '';
+  private riddleFresh: Riddle[] = [];
+  private riddleList: Riddle[] = [];
+  private riddleTries: number[] = RIDDLE_POSTS.map(() => 0);
   private askMat: THREE.Material[] = [];
   private solvedMat: THREE.Material[] = [];
   private hop = { check: [START.x, columnTop(START), START.z] as XYZ, onStart: false, time: -1, best: null as number | null, told: -1 };
@@ -2313,12 +2318,39 @@ export class HouseEngine {
     this.hop.time = -1;
     this.hop.told = -1;
     try { const v = Number(localStorage.getItem(HOP_BEST)); this.hop.best = v > 0 ? v : null; } catch { this.hop.best = null; }
-    this.riddleDone = RIDDLE_POSTS.map(() => false);
+    this.loadRiddleDay(fijiDay(new Date()));
+    this.cb.onHop?.({ time: null, best: this.hop.best });
+  }
+
+  /** Today's riddles for the posts, and what you've already done at them today (a new day starts afresh). */
+  private loadRiddleDay(day: string) {
+    if (day !== this.riddleDay) this.riddleFresh = [];
+    this.riddleDay = day;
+    this.riddleList = riddlesForDay(day, this.riddleFresh, RIDDLES);
+    let saved: string | null = null;
+    try { saved = localStorage.getItem(RIDDLES_TODAY); } catch { /* none kept */ }
+    const p = readProgress(saved, day, RIDDLE_POSTS.length);
+    this.riddleDone = RIDDLE_POSTS.map((_, i) => p.done.includes(i));
+    this.riddleTries = p.tries;
     this.riddleNow = RIDDLE_POSTS.map(() => null);
     this.riddleWait = RIDDLE_POSTS.map(() => -1);
-    for (const m of this.riddleSigns) m.material = this.askMat;
-    this.cb.onRiddles?.(0, RIDDLE_POSTS.length);
-    this.cb.onHop?.({ time: null, best: this.hop.best });
+    this.riddleSigns.forEach((m, i) => { m.material = this.riddleDone[i] ? this.solvedMat : this.askMat; });
+    this.cb.onRiddles?.(this.riddleDone.filter(Boolean).length, RIDDLE_POSTS.length);
+  }
+  private saveRiddleDay() {
+    const p = { day: this.riddleDay, done: this.riddleDone.flatMap((d, i) => (d ? [i] : [])), tries: this.riddleTries };
+    try { localStorage.setItem(RIDDLES_TODAY, JSON.stringify(p)); } catch { /* fine */ }
+  }
+
+  /** Today's new riddles from Loma's riddle brain (the Neighbourhood server), checked again here; [] keeps the built-in ones. */
+  setRiddles(day: string, fresh: unknown) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+    this.riddleFresh = cleanRiddles(fresh);
+    this.riddleDay = day;
+    // a riddle someone is reading now stays as it is
+    const open = this.riddleNow;
+    this.loadRiddleDay(day);
+    this.riddleNow = this.riddleNow.map((_, i) => (this.riddleDone[i] ? null : open[i] ?? null));
   }
 
   /**
@@ -2330,12 +2362,15 @@ export class HouseEngine {
     if (i < 0 || i >= RIDDLE_POSTS.length || this.riddleDone[i] || !now) return null;
     const answer = now.options[now.answer];
     this.riddleNow[i] = null;
+    this.riddleTries[i]++;
     if (choice !== now.answer) {
       this.riddleWait[i] = this.time + RIDDLE_WAIT;
+      this.saveRiddleDay();
       this.sfx.boing();
       return { ok: false, answer };
     }
     this.riddleDone[i] = true;
+    this.saveRiddleDay();
     this.chores.award(1);
     this.riddleSigns[i].material = this.solvedMat;
     this.sfx.golden();
@@ -3318,16 +3353,15 @@ export class HouseEngine {
     if (f.kind === 'riddle') {
       const i = f.index;
       if (this.time < this.riddleWait[i]) { this.cb.onHint?.(`🤔 This post is thinking of a new riddle… back in ${Math.ceil(this.riddleWait[i] - this.time)} s`); return; }
-      // a new riddle each time (not one you've had lately), the answers in a new order
+      // past midnight in Fiji: a new day's riddles
+      if (fijiDay(new Date()) !== this.riddleDay) { this.loadRiddleDay(fijiDay(new Date())); if (this.riddleDone[i]) return; }
+      // today's riddle for this post (the same for everyone), the answers in a new order
       if (!this.riddleNow[i]) {
-        let recent: number[] = [];
-        try { const v = JSON.parse(localStorage.getItem(RIDDLES_SEEN) ?? '[]'); if (Array.isArray(v)) recent = v.filter((n) => Number.isInteger(n)); } catch { /* none kept */ }
-        const r = pickRiddle([...recent, ...this.riddleNow.flatMap((x) => (x ? [x.r] : []))]);
-        try { localStorage.setItem(RIDDLES_SEEN, JSON.stringify([...recent, r].slice(-RIDDLE_RECENT))); } catch { /* fine */ }
-        this.riddleNow[i] = { r, ...shuffleAnswers(RIDDLES[r]) };
+        const r = postRiddle(this.riddleList, i, this.riddleTries[i], RIDDLE_POSTS.length);
+        this.riddleNow[i] = { r, ...shuffleAnswers(r) };
       }
       const now = this.riddleNow[i]!;
-      this.cb.onRiddle?.({ index: i, q: RIDDLES[now.r].q, options: [...now.options] });
+      this.cb.onRiddle?.({ index: i, q: now.r.q, options: [...now.options] });
       this.sfx.pickup();
       return;
     }

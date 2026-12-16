@@ -8,7 +8,7 @@ import { Portrait } from '../game/house/portrait.tsx';
 import { BuildPreview } from '../game/house/BuildPreview.tsx';
 import type { Build } from '../game/house/buildZone.ts';
 import { characterById } from '../game/house/characters.ts';
-import type { BanRow, ReportRow } from '../../workers/neighbourhood/src/registry.ts';
+import type { BanRow, ReportRow, RiddleDayRow } from '../../workers/neighbourhood/src/registry.ts';
 
 interface OnlineRow { label: string; family?: string; visitor: string; since: string }
 const WHY: Record<string, string> = { rude: 'Rude or mean', personal: 'Personal details', spam: 'Spamming', other: 'Something else' };
@@ -27,6 +27,8 @@ export default function NeighbourhoodAdminPage() {
   const [reports, setReports] = useState<ReportRow[] | null>(null);
   const [bans, setBans] = useState<BanRow[] | null>(null);
   const [builds, setBuilds] = useState<{ pending: Build[]; approved: Build[] } | null>(null);
+  const [riddleDays, setRiddleDays] = useState<{ today: string; days: RiddleDayRow[] } | null>(null);
+  const [writing, setWriting] = useState('');
 
   const call = useCallback(async (method: string, path: string, body?: unknown) => {
     const res = await fetch(API + path, {
@@ -45,9 +47,10 @@ export default function NeighbourhoodAdminPage() {
     try {
       const [p, a, o, r, b, bu] = await Promise.all([call('GET', '/admin/pending'), call('GET', '/admin/approved'), call('GET', '/admin/online'), call('GET', '/admin/reports'), call('GET', '/admin/bans'), call('GET', '/admin/builds').catch(() => null)]);
       setBuilds(bu ? { pending: bu.pending, approved: bu.approved } : null);
+      setRiddleDays(await call('GET', '/admin/riddles').catch(() => null));
       setPending(p.characters); setApproved(a.characters); setOnline(o.players); setReports(r.reports); setBans(b.bans); if (!keepMessage) setMsg('');
       try { sessionStorage.setItem(KEY, key); } catch { /* fine */ }
-    } catch (e) { setMsg((e as Error).message === 'Failed to fetch' ? "The neighbourhood server can't be reached. Is it deployed?" : (e as Error).message); setPending(null); setApproved(null); setBuilds(null); setOnline(null); setReports(null); setBans(null); }
+    } catch (e) { setMsg((e as Error).message === 'Failed to fetch' ? "The neighbourhood server can't be reached. Is it deployed?" : (e as Error).message); setPending(null); setApproved(null); setBuilds(null); setRiddleDays(null); setOnline(null); setReports(null); setBans(null); }
   }, [call, key]);
 
   // with a key kept from earlier in this tab, load straight away (after the first paint)
@@ -129,6 +132,44 @@ export default function NeighbourhoodAdminPage() {
           </ul>
         </>
       )}
+      {riddleDays && (() => {
+        const tomorrow = new Date(Date.parse(`${riddleDays.today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+        const shown = [tomorrow, riddleDays.today].map((day) => ({ day, set: riddleDays.days.find((d) => d.day === day) }));
+        const write = async (day: string) => {
+          setWriting(day); setMsg('Writing new riddles… this takes about a minute.');
+          await act(`/admin/riddles/${day}/make`, 'POST', `New riddles written for ${day}.`);
+          setWriting('');
+        };
+        return (
+          <>
+            <h2 style={h2}>Riddle Hunt: the daily riddles</h2>
+            <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: 8 }}>Loma's riddle brain writes tomorrow's riddles at 6 pm Fiji time, and a second AI checks every one. Read them here and take out any you don't like before midnight. With none for a day, the game uses its built-in riddles.</p>
+            {shown.map(({ day, set }) => (
+              <div key={day} style={{ ...row, marginBottom: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                  <b style={{ flex: 1 }}>{day === riddleDays.today ? 'Today' : 'Tomorrow'} ({day}): {set ? `${set.riddles.length} riddles` : 'none yet'}</b>
+                  {btn(writing === day ? 'Writing…' : set ? 'Write new ones' : 'Write them now', () => { if (!writing && (!set || window.confirm(`Replace all of ${day}'s riddles with new ones?`))) void write(day); }, '#7c3aed')}
+                </div>
+                {set && (
+                  <ol style={{ margin: 0, paddingLeft: 22, display: 'grid', gap: 6 }}>
+                    {set.riddles.map((r, n) => (
+                      <li key={`${day}-${n}-${r.q}`}>
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                          <div style={{ flex: 1 }}>
+                            <div>{r.q}</div>
+                            <div style={{ color: '#64748b', fontSize: '0.85rem' }}>{r.options.map((o, i) => (i === r.answer ? <b key={o} style={{ color: '#15803d' }}>✓ {o}</b> : <span key={o}>{o}</span>)).reduce<React.ReactNode[]>((a, x, i) => (i ? [...a, ' · ', x] : [x]), [])}</div>
+                          </div>
+                          {btn('Take out', () => { if (window.confirm(`Take out "${r.q}"?`)) void act(`/admin/riddles/${day}/${n}`, 'DELETE', 'Riddle taken out.'); }, '#dc2626')}
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            ))}
+          </>
+        );
+      })()}
       {approved && (
         <>
           <h2 style={{ fontWeight: 800, fontSize: '1.2rem', margin: '22px 0 10px' }}>In the neighbourhood ({approved.length})</h2>
