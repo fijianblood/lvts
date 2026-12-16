@@ -92,6 +92,22 @@ Fiji) and the game carries on with everyone exploring on their own.
   (write today's or tomorrow's again). Tests: `tests/house/riddles.test.ts`.
 - **Switch off:** take the `RIDDLES` line out of `wrangler.jsonc`.
 
+## Noqu Tower (the building site)
+
+- A construction site on the first block of Suva past Raiwai's west end (the game's
+  `towerSite.ts`), where everyone builds one 50-storey tower together: the excavator
+  digs soil and the backhoe loader scoops gravel into the dump truck (3 scoops), the
+  truck tips its load in the tipping bay, every 3 loads make a pallet, and the tower
+  crane lifts a pallet onto the top: a new floor, for everyone.
+- This server keeps the one count (`src/tower.ts`): `GET /tower`,
+  `POST /tower/deliver`, `POST /tower/lift`. Each player must wait 30 s between
+  deliveries and 15 s between lifts, and can do each at most 60 times a day. At most
+  3 pallets wait at once. Every change goes to everyone in the shared world
+  (`{ t: 'tower', floors, loads, pallets }`).
+- LvTS can set the count on the admin page (`POST /admin/tower`).
+- The machines are shared vehicles (vehicles 8–10, one driver each, the dump truck
+  has a passenger seat). How full the truck is stays on each player's own device.
+
 ## Builds (the Build Zone)
 
 - Six empty plots behind the house (`src/game/house/buildZone.ts`). Anyone exploring

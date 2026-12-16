@@ -46,11 +46,13 @@ import { skyAt, hourOf, isDiwali, type Sky } from './daynight.ts';
 import * as D from './diwali.ts';
 import { PLAN, SIGNS, RAIWAI_TREES, POLE_RUNS, FACE_ANGLE, footprint, houseSpec, rng, type PlanItem } from './raiwaiPlan.ts';
 import { tagBricks, setPlasticCoat } from './bricks.ts';
-import { VEHICLES, DIMS, vehicleModel, nextSpeed, steerFor, drive, bumpers, outline, poseForVehicle, vehicleForPose, type VehicleModel, type VehicleSpec, type VehicleKind } from './vehicles.ts';
+import { VEHICLES, DIMS, MACHINE_KINDS, vehicleModel, nextSpeed, steerFor, drive, bumpers, outline, poseForVehicle, vehicleForPose, rigPose, applyRig, type VehicleModel, type VehicleSpec, type VehicleKind } from './vehicles.ts';
 import { RIDE_SEATS, inVehicle, pickSeat, alightSpot } from './rides.ts';
 import { vehicleBody, walkerBody } from './crowd.ts';
 import { PLOTS, ZONE_Y, PLATE, PLOT_SIZE, PLOT_COUNT, ZONE_PLOT_COUNT, CELL, GRID, localBrickBox, toPlot, onPlot, plotMiddle, brickColor, buildObstacles, type Build, type Plot } from './buildZone.ts';
 import { placeSuvaPlots } from './suvaBuild.ts';
+import { TowerScene, hookRest } from './towerScene.ts';
+import { SITE, SITE_Y, CRANE, CRANE_BOX, TIP_BAY, SOIL, GRAVEL, SCOOPS, LOAD_REACH, EMPTY_TOWER, FLOORS_MAX, TOWER, inRect, nearHeap, hookSpot, palletUnder, overTower, swingTo, towerTop, type TowerState } from './towerSite.ts';
 import { SUVA_PLOTS } from './suvaPlots.ts';
 import { waterAt, sinkAt, inSea, SEA, BEACH, SWIM_SPEED } from './swim.ts';
 import { isFestive, TREE, TREE_H, TREE_R, ARCH as XMAS_ARCH, GATE_LIGHTS, PALMS as XMAS_PALMS } from './christmas.ts';
@@ -118,6 +120,12 @@ export interface EngineCallbacks extends ChoreCallbacks {
   onSleep?: (asleep: boolean) => void;
   /** You pressed E at a Build Zone plot's sign. */
   onBuildPlot?: (plot: number) => void;
+  /** You got into (or out of) a site machine or the tower crane: the game shows its work button (Q). */
+  onMachine?: (kind: 'excavator' | 'backhoe' | 'dumper' | 'crane' | null) => void;
+  /** Noqu Tower: a truckload tipped, or a pallet put on top. The game tells the server (or keeps count itself offline). */
+  onTowerWork?: (what: 'deliver' | 'lift') => Promise<{ ok: boolean; tower?: TowerState; error?: string; made?: string }>;
+  /** Noqu Tower's count changed (for the HUD). */
+  onTower?: (t: TowerState) => void;
   /** You pressed E standing on a plot with a build (inside a house…): add something where you stand. */
   onBuildHere?: (plot: number, parent: Build, at: [number, number]) => void;
   /** Out in the real Suva (past the edge of the hand-built map): the street you're on and the suburb, from OpenStreetMap; null again when you're back in Raiwai. */
@@ -508,7 +516,7 @@ interface Item {
   golden: boolean; taken: boolean; seen: boolean; phase: number; base: number;
 }
 interface Burst { mesh: THREE.InstancedMesh; vel: THREE.Vector3[]; t: number }
-type FocusKind = 'door' | 'window' | 'poster' | 'npc' | 'cat' | 'shop' | 'promo' | 'seat' | 'vehicle' | 'ride' | 'riddle' | 'kiosk' | 'plot' | 'buildhere' | 'bed' | 'fix' | 'generator' | 'pet' | ChoreFocus;
+type FocusKind = 'door' | 'window' | 'poster' | 'npc' | 'cat' | 'shop' | 'promo' | 'seat' | 'vehicle' | 'ride' | 'riddle' | 'kiosk' | 'plot' | 'buildhere' | 'bed' | 'fix' | 'generator' | 'pet' | 'crane' | ChoreFocus;
 
 const HOP_BEST = 'noqublox-hop-best';
 
@@ -555,6 +563,16 @@ export class HouseEngine {
   private xmasStar: THREE.Object3D | null = null;
   /** The Build Zone (buildZone.ts): the plots, and what's built on each (approved builds, or the player's own one waiting for LvTS). */
   private zone = new THREE.Group();
+  // ── the Noqu Tower site (towerSite.ts, towerScene.ts) ──
+  private site = new TowerScene();
+  private towerState: TowerState = EMPTY_TOWER;
+  /** Scoops in the dump truck (SCOOPS is a truckload): kept on this device. */
+  private truckLoad = 0;
+  /** A machine at work: digging, scooping or tipping (`t0` in game time, `swing`: how far the excavator turns to the truck). */
+  private job: { car: number; kind: 'excavator' | 'backhoe' | 'dumper'; t0: number; dur: number; swing: number; done: () => void } | null = null;
+  /** Working the tower crane: where the jib points, the trolley's reach, the hook's height, whether it carries a pallet, and the hook going down or up. */
+  private craneOn = false;
+  private craneS = { slew: Math.PI * 0.62, reach: 14, hookY: 0, carrying: false, move: null as null | { t0: number; dur: number; from: number; to: number; then: () => void } };
   /** Every build plot: the Build Zone's six, then (once the real Suva has loaded) the ones out in Suva (suvaBuild.ts). */
   private plots: Plot[] = [...PLOTS];
   private plotBuilds: ({ build: Build; mine: boolean; group: THREE.Group; obbs: OBB[] } | null)[] = Array.from({ length: PLOT_COUNT }, () => null);
@@ -791,6 +809,10 @@ export class HouseEngine {
     }
     this.scene.add(this.animals.group);
     this.buildZone();
+    this.site.root.visible = this.mode === 'explore';
+    this.scene.add(this.site.root);
+    this.craneS.hookY = hookRest(0);
+    this.site.setCrane(this.craneS.slew, this.craneS.reach, this.craneS.hookY, 0);
     this.buildItems();
     this.chores = new ChoreSystem(this.scene, {
       onChores: (s) => this.cb.onChores?.(s),
@@ -2045,6 +2067,8 @@ export class HouseEngine {
     this.sunset.visible = explore;
     this.xmas.visible = explore;
     this.zone.visible = explore;
+    this.site.root.visible = explore;
+    if (!explore && this.craneOn) this.leaveCrane();
   }
   get gameMode(): GameMode { return this.mode; }
 
@@ -2703,6 +2727,148 @@ export class HouseEngine {
     });
   }
 
+
+  // ── the Noqu Tower site (towerSite.ts) ─────────────────────────────────
+  /** How far Noqu Tower has got, from the server (or this device's own count offline). */
+  setTower(t: TowerState) {
+    this.towerState = t;
+    this.cb.onTower?.(t);
+    this.site.setTower(t, this.craneS.carrying);
+    if (!this.craneS.move) this.craneS.hookY = Math.min(this.craneS.hookY, hookRest(t.floors));
+    this.site.setCrane(this.craneS.slew, this.craneS.reach, this.craneS.hookY, t.floors);
+  }
+  get tower(): TowerState { return this.towerState; }
+
+  private hint(text: string) { this.cb.onHint?.(text); }
+
+  /** The work button (Q): dig, scoop or tip in a site machine, or hook and let go of a pallet with the tower crane. */
+  work() {
+    if (this.state !== 'playing' || this.mode !== 'explore') return;
+    if (this.craneOn) { this.craneHook(); return; }
+    if (this.driving < 0 || this.job) return;
+    const i = this.driving, c = this.cars[i], kind = c.spec.kind;
+    if (kind !== 'excavator' && kind !== 'backhoe' && kind !== 'dumper') return;
+    if (Math.abs(c.speed) > 0.6) { this.hint('Stop first, then press Q.'); return; }
+    if (this.towerState.floors >= FLOORS_MAX) { this.hint('🎉 Noqu Tower is finished: all 50 floors! Thanks for building it.'); return; }
+    if (kind === 'dumper') {
+      if (!inRect(TIP_BAY, c.x, c.z, 1.5)) { this.hint('⬆️ Drive into the tipping bay by the tower (the yellow lines), then press Q to tip.'); return; }
+      if (this.truckLoad < SCOOPS) { this.hint(`🚚 The truck has ${this.truckLoad} of ${SCOOPS} scoops. Fill it with the excavator or the loader first.`); return; }
+      const room = Math.min(TOWER.maxPallets, FLOORS_MAX - this.towerState.floors) - this.towerState.pallets;
+      if (room <= 0) { this.hint('📦 Three pallets are waiting already. Lift them up with the tower crane first!'); return; }
+      this.sfx.door(true);
+      this.job = { car: i, kind, t0: this.time, dur: 3.6, swing: 0, done: () => {
+        const had = this.truckLoad;
+        this.truckLoad = 0;
+        void this.towerWork('deliver').then((ok) => { if (!ok) this.truckLoad = had; });
+      } };
+      return;
+    }
+    const heap = kind === 'excavator' ? SOIL : GRAVEL, verb = kind === 'excavator' ? 'dig' : 'scoop';
+    if (!nearHeap(heap, c.x, c.z)) { this.hint(kind === 'excavator' ? '⛏️ Drive up to the brown soil heap, then press Q to dig.' : '🪣 Drive up to the grey gravel heap, then press Q to scoop.'); return; }
+    const t = this.cars.find((o) => o.spec.kind === 'dumper');
+    if (!t || t.hidden || Math.hypot(t.x - c.x, t.z - c.z) > LOAD_REACH) { this.hint(`🚚 Park the dump truck right next to the ${c.spec.name} first, then ${verb}.`); return; }
+    if (this.truckLoad >= SCOOPS) { this.hint('🚚 The truck is full! Drive it to the tipping bay by the tower and press Q.'); return; }
+    this.job = { car: i, kind, t0: this.time, dur: kind === 'excavator' ? 3.4 : 3.0, swing: kind === 'excavator' ? swingTo(c.x, c.z, c.yaw, t.x, t.z) : 0, done: () => {
+      this.truckLoad = Math.min(SCOOPS, this.truckLoad + 1);
+      this.sfx.pickup();
+      this.hint(this.truckLoad >= SCOOPS ? '🚚 The truck is full! Drive it to the tipping bay by the tower and press Q to tip.' : `🚚 ${this.truckLoad} of ${SCOOPS} scoops in the truck. Again!`);
+    } };
+  }
+
+  /** Tell the site office (the server) about a truckload or a pallet, and show what happened. */
+  private async towerWork(what: 'deliver' | 'lift'): Promise<boolean> {
+    const r = this.cb.onTowerWork ? await this.cb.onTowerWork(what).catch(() => null) : null;
+    if (!r) { this.hint("The site office can't be reached right now. Try again in a moment."); return false; }
+    if (r.tower) this.setTower(r.tower);
+    if (!r.ok) { this.hint(r.error ?? 'That didn\'t work. Try again.'); return false; }
+    const t = this.towerState;
+    if (r.made === 'finished') { this.sfx.golden(); this.hint('🎉 The last floor! Noqu Tower is finished: 50 floors, built by everyone!'); }
+    else if (r.made === 'floor') { this.sfx.golden(); this.hint(`🏗️ Floor ${t.floors} is up! ${FLOORS_MAX - t.floors} to go.`); }
+    else if (r.made === 'pallet') { this.sfx.golden(); this.hint('📦 A pallet of materials is ready by the crane! Work the tower crane (its control box at the foot) to lift it up.'); }
+    else this.hint(`🚚 Delivered! ${t.loads} of ${TOWER.loadsPerFloor} loads for the next pallet.`);
+    return true;
+  }
+
+  private enterCrane() {
+    if (this.seat) this.standUp();
+    this.craneOn = true;
+    this.vel = [0, 0];
+    this.cb.onMachine?.('crane');
+    this.hint('🏗️ Tower crane: A and D (or the stick) turn it, W and S move the hook in and out, Q hooks a pallet or sets it down on the tower. E to step away.');
+  }
+  private leaveCrane() {
+    this.craneOn = false;
+    this.cb.onMachine?.(null);
+  }
+
+  /** Move the hook down to `to`, then do `then` and bring it back up to where it hangs. */
+  private craneLower(to: number, then: () => void) {
+    const s = this.craneS;
+    const up = () => { s.move = { t0: this.time, dur: Math.max(1.2, Math.abs(hookRest(this.towerState.floors) - s.hookY) / 22), from: s.hookY, to: hookRest(this.towerState.floors), then: () => {} }; };
+    s.move = { t0: this.time, dur: Math.max(1.2, Math.abs(s.hookY - to) / 22), from: s.hookY, to, then: () => { then(); up(); } };
+  }
+
+  /** Q at the crane: hook the pallet under the hook, or set the one it carries down on top of the tower. */
+  private craneHook() {
+    const s = this.craneS;
+    if (s.move) return;
+    const h = hookSpot(s.slew, s.reach);
+    if (!s.carrying) {
+      const p = palletUnder(h, this.towerState.pallets);
+      if (p < 0) { this.hint(this.towerState.pallets ? '🪝 Move the hook over a pallet first (the stacks of blocks by the crane).' : 'No pallet yet: tip three truckloads at the tower to make one.'); return; }
+      this.craneLower(SITE_Y + 2.6, () => { s.carrying = true; this.site.setTower(this.towerState, true); this.sfx.pickup(); this.hint('🪝 Got it! Now swing it over the tower and press Q to set it down.'); });
+      return;
+    }
+    if (!overTower(h)) { this.hint('🪝 Swing the pallet over the top of the tower, then press Q to set it down.'); return; }
+    this.craneLower(towerTop(this.towerState.floors) + 3.2, () => {
+      s.carrying = false;
+      this.site.setTower(this.towerState, false);
+      void this.towerWork('lift');
+    });
+  }
+
+  private stepCrane(dt: number, fwd: number, side: number) {
+    const s = this.craneS;
+    if (!s.move) {
+      s.slew += Math.max(-1, Math.min(1, side)) * dt * 0.5;
+      s.reach = Math.max(CRANE.reachMin, Math.min(CRANE.reachMax, s.reach + Math.max(-1, Math.min(1, fwd)) * dt * 6));
+    }
+    this.vel = [0, 0];
+  }
+
+  /** Every frame: the machines' moving parts, the job they're doing, and the crane's hook. */
+  private stepSite() {
+    const j = this.job;
+    for (const [i, c] of this.cars.entries()) {
+      const k = c.spec.kind;
+      if (k !== 'excavator' && k !== 'backhoe' && k !== 'dumper') continue;
+      const t = j && j.car === i ? (this.time - j.t0) / j.dur : -1;
+      applyRig(c.model, k, rigPose(k, t), j && j.car === i ? j.swing : 0, k === 'dumper' ? this.truckLoad / SCOOPS : 0);
+    }
+    if (j && this.time - j.t0 >= j.dur) { this.job = null; j.done(); }
+    const s = this.craneS, m = s.move;
+    if (m) {
+      const u = Math.min(1, (this.time - m.t0) / m.dur), e = u * u * (3 - 2 * u);
+      s.hookY = m.from + (m.to - m.from) * e;
+      if (u >= 1) { s.move = null; m.then(); }
+    }
+    if (this.mode === 'explore' && (this.craneOn || m || Math.hypot(this.pos[0] - CRANE.x, this.pos[1] - CRANE.z) < 400)) this.site.setCrane(s.slew, s.reach, s.hookY, this.towerState.floors);
+  }
+
+  /** Working the crane: look at the hook from beside the jib (so the jib and its counterweights don't get in the way), a little above it. */
+  private placeCraneCam() {
+    const s = this.craneS, h = hookSpot(s.slew, s.reach);
+    const dx = Math.cos(s.slew), dz = Math.sin(s.slew);
+    const y = Math.max(s.hookY, SITE_Y + 1);
+    this.camera.position.set(h.x - dx * 9 - dz * 13, y + 9, h.z - dz * 9 + dx * 13);
+    this.camera.lookAt(h.x, y - 2.5, h.z);
+  }
+
+  /** What's solid at the site (the fence, the tower, the crane), when (x, z) is near it. */
+  private siteSolids(x: number, z: number): OBB[] {
+    return this.mode === 'explore' && inRect(SITE, x, z, 20) ? this.site.solids : [];
+  }
+
   // ── vehicles ────────────────────────────────────────────────────────────
   private buildCars() {
     for (const spec of VEHICLES) {
@@ -2768,6 +2934,7 @@ export class HouseEngine {
     for (const n of this.npcs) if (n.obb && n.rig.root.visible) others.push(n.obb);
     others.push(...this.chores.obstacles());
     this.cars.forEach((o, j) => { if (j !== i && !o.hidden) others.push(outline(o.x, o.z, o.yaw, DIMS[o.spec.kind])); });
+    others.push(...this.siteSolids(x, z));
     // other players (on foot or driving) stop you, a little early when they're coming at speed; you can always back out of one you're already in
     if (this.remotes.size && runsInto(bumpers(c.x, c.z, c.yaw, d), bumpers(x, z, yaw, d), d.halfW * 0.9, this.remoteBodies(true))) return true;
     for (const [px, pz] of bumpers(x, z, yaw, d)) {
@@ -2824,6 +2991,11 @@ export class HouseEngine {
     this.applyMyPose();
     this.sfx.door(true);
     this.net?.nudge();     // so the world can settle it at once if someone else got in first
+    const k = c.spec.kind;
+    if (MACHINE_KINDS.includes(k)) {
+      this.cb.onMachine?.(k as 'excavator' | 'backhoe' | 'dumper');
+      this.hint(k === 'excavator' ? '⛏️ Excavator: drive to the brown soil heap, park the dump truck beside you, then press Q to dig.' : k === 'backhoe' ? '🪣 Backhoe loader: drive to the grey gravel heap, park the dump truck beside you, then press Q to scoop.' : `🚚 Dump truck (${this.truckLoad} of ${SCOOPS} scoops). Full? Drive into the tipping bay by the tower and press Q to tip.`);
+    }
   }
 
   /** Out on the driver's side, or the other side, the front or the back: wherever there's room. */
@@ -2846,6 +3018,7 @@ export class HouseEngine {
       if (!this.thirdBeforeDrive && this.third) this.toggleView();
       this.sfx.door(false);
       this.net?.nudge();
+      if (MACHINE_KINDS.includes(c.spec.kind)) this.cb.onMachine?.(null);
       return true;
     }
     this.driving = i;
@@ -3127,6 +3300,7 @@ export class HouseEngine {
     // builds in the Build Zone, only when you're near it
     const [x, z] = this.pos;
     if (this.mode === 'explore') this.plotBuilds.forEach((b, i) => { if (b && this.plots[i] && onPlot(this.plots[i], x, z, 3)) list.push(...b.obbs); });
+    list.push(...this.siteSolids(x, z));
     return list;
   }
 
@@ -3333,8 +3507,10 @@ export class HouseEngine {
 
   /** Use whatever you are looking at: a door, a window or the poster. */
   interact() {
+    if (this.state === 'playing' && this.craneOn) { this.leaveCrane(); return; }
     if (this.state !== 'playing' || !this.focus) return;
     const f = this.focus;
+    if (f.kind === 'crane') { this.enterCrane(); this.sfx.pickup(); return; }
     if (this.riding) { this.alight(); return; }
     if (f.kind === 'vehicle' && f.index === this.fixit.broken) { this.notice("It won't start! Fix the engine first: stand by the bonnet. 🔧"); return; }
     if (f.kind === 'vehicle') {
@@ -3431,6 +3607,7 @@ export class HouseEngine {
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space'].includes(code)) e.preventDefault();
     if (code === 'KeyE' || code === 'Enter' || code === 'KeyF') { e.preventDefault(); if (!e.repeat) this.interact(); return; }
     if (code === 'KeyM' && !e.repeat) { this.toggleMap(); return; }
+    if (code === 'KeyQ' && !e.repeat) { this.work(); return; }
     if (code === 'KeyR' && !e.repeat && this.wasInCar) { this.radioNext(); return; }
     if (code === 'KeyV' && !e.repeat) { this.toggleView(); return; }
     if (code === 'Space') { if (!e.repeat) this.jump(); return; }
@@ -3658,6 +3835,7 @@ export class HouseEngine {
     const inCar = this.driving >= 0 || !!this.riding;
     if (inCar !== this.wasInCar) { this.wasInCar = inCar; this.radio.setInCar(inCar); this.cb.onInCar?.(inCar); }
     if (this.mode === 'explore') this.stepFixIt(dt);
+    this.stepSite();
     if (this.animals) { if (this.time > this.petting.until) this.petting.dog = -1; this.animals.update(dt, this.time, this.petting.dog); }
     if (this.film && CINEMA_SCREEN && this.time - this.film.last > 1 / 12 && Math.hypot(this.pos[0] - (CINEMA_SCREEN.x0 + CINEMA_SCREEN.x1) / 2, this.pos[1] - CINEMA_SCREEN.z) < 30) {
       this.film.last = this.time;
@@ -3698,7 +3876,8 @@ export class HouseEngine {
       const fwd = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + this.touchMove[1];
       const side = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + this.touchMove[0];
       const run = this.running || k.has('ShiftLeft') || k.has('ShiftRight');
-      if (this.driving >= 0) this.stepDrive(dt, fwd, side);
+      if (this.craneOn) this.stepCrane(dt, fwd, side);
+      else if (this.driving >= 0) this.stepDrive(dt, this.job?.car === this.driving ? 0 : fwd, this.job?.car === this.driving ? 0 : side);
       else if (this.riding) this.stepRide();
       else {
       const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
@@ -3989,6 +4168,7 @@ export class HouseEngine {
     // the beds at home, at night: sleep till morning
     if (this.driving < 0 && !this.riding && isNight(this.hourNow) && this.sleepUntil < 0) BEDS.forEach(([bx, bz], i) => consider('bed', i, bx, bz, 2.1, 1.2));   // at night sleeping comes before making the bed
     if (this.mode === 'explore' && this.driving < 0) this.plots.forEach((p, i) => consider('plot', i, p.sign.x, p.sign.z, 2.4, 0.4));
+    if (this.mode === 'explore' && this.driving < 0 && !this.riding && !this.craneOn) consider('crane', 0, CRANE_BOX.x, CRANE_BOX.z, 2.2, 0.4);
     // standing on a plot with a build (inside a house…): add something right here
     const onPlot = this.mode === 'explore' && this.driving < 0 ? this.plotHere() : -1;
     if (onPlot >= 0) consider('buildhere', onPlot, this.pos[0], this.pos[1], 1, 0);
@@ -4019,6 +4199,8 @@ export class HouseEngine {
     if (b?.kind === 'fix') text = `${key} · Fix the ${this.cars[b.index]?.spec.name ?? 'car'}'s engine 🔧 (+${FIX_STARS} ⭐)`;
     if (b?.kind === 'generator') text = `${key} · Pull-start the generator ⚡ (+${FIX_STARS} ⭐)`;
     if (b?.kind === 'plot') text = `${key} · Build on plot ${b.index + 1}`;
+    if (b?.kind === 'crane') text = `${key} · Work the tower crane 🏗️`;
+    if (this.craneOn) text = `Tower crane · ${this.opts.touch ? 'stick' : 'A D'} turn · ${this.opts.touch ? 'stick' : 'W S'} hook in and out · Q hook · ${key} step away`;
     if (b?.kind === 'buildhere') text = `${key} · Build something here (a bed, a table…)`;
     if (b?.kind === 'promo') text = `${key} · You found a hidden reward card! Pick it up`;
     if (b?.kind === 'seat') { const st = SEATS[b.index]; text = `${key} · Sit on ${st.label}${st.swing !== undefined ? ' (then hold W to swing)' : ''}`; }
@@ -4083,6 +4265,8 @@ export class HouseEngine {
     world.exclude.push(worldRing(f, 2));
     // most of the map's buildings made way for build plots (Dec 2026): only the ones OpenStreetMap names stay (the landmarks)
     world.keep = (b) => !!b.n;
+    // nothing from the map on the Noqu Tower site
+    world.exclude.push([SITE.x0, SITE.z0, SITE.x1, SITE.z0, SITE.x1, SITE.z1, SITE.x0, SITE.z1].flatMap((v, k, a) => (k % 2 ? [] : toMap(f, v, a[k + 1]))));
     // the sister's house on Ratu Sukuna Road (number 123): nothing from the map on its lot
     const hx0 = SISTER_HOUSE.x - SISTER_HOUSE.w / 2 - 1, hx1 = SISTER_HOUSE.x + SISTER_HOUSE.w / 2 + 5, hz0 = SISTER_HOUSE.z - SISTER_HOUSE.d / 2 - 1.5, hz1 = SISTER_HOUSE.z + SISTER_HOUSE.d / 2 + 1.5;
     world.exclude.push([hx0, hz0, hx1, hz0, hx1, hz1, hx0, hz1]);
@@ -4102,6 +4286,8 @@ export class HouseEngine {
       const h = PLOT_SIZE / 2;
       return { id: `plot${ZONE_PLOT_COUNT + k}`, name: `Build plot ${ZONE_PLOT_COUNT + k + 1}`, emoji: '🧱', x: sp.x + h * (Math.cos(sp.rot) + Math.sin(sp.rot)), z: sp.z + h * (Math.cos(sp.rot) - Math.sin(sp.rot)) };
     });
+    const [sx, sz] = toMap(f, (SITE.x0 + SITE.x1) / 2, (SITE.z0 + SITE.z1) / 2);
+    this.plotSpots.push({ id: 'tower', name: 'Noqu Tower site', emoji: '🏗️', x: sx, z: sz });
     this.refreshPlots();
     this.kick();
   }
@@ -4187,6 +4373,7 @@ export class HouseEngine {
     this.camera.rotation.set(this.pitch, this.yaw, 0);
     if (this.third) this.placeThirdPerson(headY);
     else this.camera.position.set(this.pos[0], headY, this.pos[1]);
+    if (this.craneOn) this.placeCraneCam();
     if (this.player && this.driving >= 0) {
       // in the driver's seat (on the right: Fiji drives on the left)
       const c = this.cars[this.driving];
@@ -4350,6 +4537,13 @@ export class HouseEngine {
       use: () => this.interact(),
       moveCar: (i: number, x: number, z: number, yaw: number) => { const c = this.cars[i]; c.x = x; c.z = z; c.yaw = yaw; c.y = floorAt(x, z, heightAt(x, z) + 0.3); this.placeCar(c, 0); },
       sunsetRun: () => ({ ...this.run }),
+      /** The Noqu Tower site (tests): the machines' job, the truck's load, the crane. */
+      site: () => ({ tower: { ...this.towerState }, truckLoad: this.truckLoad, job: this.job ? this.job.kind : null, crane: { on: this.craneOn, ...this.craneS, move: !!this.craneS.move } }),
+      crane: (slew: number, reach: number) => { this.craneS.slew = slew; this.craneS.reach = reach; },
+      /** Get into vehicle i, or put it somewhere (tests). */
+      enter: (i: number) => this.enterCar(i),
+      leave: () => this.exitCar(),
+      work: () => this.work(),
       /** Where each build plot's sign stands and how the plot is turned (tests: walk up to a plot out in Suva). */
       plotSigns: () => this.plots.map((p) => ({ x: p.sign.x, z: p.sign.z, rot: p.rot ?? 0, road: p.road ?? null })),
       plots: () => this.plotBuilds.map((b) => (b ? { id: b.build.id, name: b.build.name, mine: b.mine, bricks: b.build.bricks.length } : null)),

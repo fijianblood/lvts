@@ -9,6 +9,8 @@ import { characterById, firstName, type Look } from './characters.ts';
 import { visitorCharacter } from './neighbourhood.ts';
 import { WorldLink, type JoinWho, type LinkStatus, type Pub, type ReportWhy } from './online.ts';
 import { CHAT } from '../../../workers/neighbourhood/src/chat.ts';
+import { cleanTower } from './towerSite.ts';
+
 
 export { SHARED } from './online.ts';
 export type { JoinWho, LinkStatus, ReportWhy } from './online.ts';
@@ -103,6 +105,7 @@ export function useSharedWorld(engine: HouseEngine | null, who: JoinWho | null) 
       busy: (v) => engine.vehicleBusy(v),
       notice: (text, why) => { add({ kind: 'sys', text }); if (why === 'ride') engine.notice(`🚗 ${text}`); },
       builds: () => window.dispatchEvent(new Event(BUILDS_CHANGED)),
+      tower: (t) => engine.setTower(cleanTower(t)),
     }, () => engine.netQuiet());
     linkRef.current = link;
     engine.setNet({ ride: (d, s) => { if (!link.ride(d, s)) add({ kind: 'sys', text: "You're not connected to the shared world right now." }); }, alight: () => { link.alight(); }, nudge: () => link.nudge(), me: () => link.me });
