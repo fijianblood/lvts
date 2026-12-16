@@ -27,6 +27,7 @@ export default function NeighbourhoodAdminPage() {
   const [reports, setReports] = useState<ReportRow[] | null>(null);
   const [bans, setBans] = useState<BanRow[] | null>(null);
   const [builds, setBuilds] = useState<{ pending: Build[]; approved: Build[] } | null>(null);
+  const [photos, setPhotos] = useState<Record<string, string>>({});
   const [riddleDays, setRiddleDays] = useState<{ today: string; days: RiddleDayRow[] } | null>(null);
   const [writing, setWriting] = useState('');
 
@@ -108,7 +109,7 @@ export default function NeighbourhoodAdminPage() {
       {builds && (
         <>
           <h2 style={{ fontWeight: 800, fontSize: '1.2rem', margin: '22px 0 6px' }}>Builds waiting ({builds.pending.length})</h2>
-          <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: 8 }}>What players typed in the Build Zone, and what Claude built. Approving one puts it on its plot for everyone (it replaces what was there). Check there are no rude shapes, words or symbols.</p>
+          <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: 8 }}>What players typed or photographed (in the Build Zone and on the plots out in Suva), and what Claude built. A photo is deleted when you approve or reject its build: check it's a house or shop that's fine to show, with no people. Approving one puts it on its plot for everyone (it replaces what was there). Check there are no rude shapes, words or symbols.</p>
           {builds.pending.length === 0 && <p style={{ color: '#64748b' }}>Nothing waiting.</p>}
           <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 8 }}>
             {[...builds.pending, ...builds.approved].map((b) => {
@@ -120,6 +121,9 @@ export default function NeighbourhoodAdminPage() {
                   <div style={{ flex: '1 1 200px', minWidth: 0 }}>
                     <div style={{ fontWeight: 700, fontSize: '1.05rem' }}>{b.name}{live ? ' · on its plot now' : ''}</div>
                     <div style={{ color: '#334155', margin: '4px 0' }}>{b.parent ? 'Added inside: ' : 'Typed: '}“{b.prompt}”</div>
+                    {(b as Build & { hasPhoto?: boolean }).hasPhoto && (photos[b.id]
+                      ? <img src={photos[b.id]} alt="The photo it was built from" style={{ maxWidth: '100%', maxHeight: 220, borderRadius: 10, margin: '4px 0 8px', display: 'block' }} />
+                      : <div style={{ marginBottom: 8 }}>{btn('📷 Show the photo it was built from', () => { void call('GET', `/admin/builds/${b.id}/photo`).then((r) => setPhotos((m) => ({ ...m, [b.id]: r.photo }))).catch((e) => setMsg((e as Error).message)); }, '#0f766e')}</div>)}
                     <div style={{ color: '#64748b', fontSize: '0.8rem', marginBottom: 8 }}>Plot {b.plot + 1} · {b.parent ? `${b.added} new bricks, ${b.bricks.length} in all` : `${b.bricks.length} bricks`} · {fijiTime(b.createdAt)}</div>
                     <div style={{ display: 'flex', gap: 6 }}>
                       {!live && btn('Approve', () => void act(`/admin/builds/${b.id}/approve`, 'POST', `Approved ${b.name}: it's on plot ${b.plot + 1} now.`), '#16a34a')}

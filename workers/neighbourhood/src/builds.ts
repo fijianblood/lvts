@@ -3,8 +3,10 @@
 // the build plots. These rules are shared by the server, Loma's brick builder and
 // the game, so a build always fits a plot and always looks like Noqublox.
 
-/** Build plots on the map (their places are in the game's buildZone.ts). */
-export const PLOT_COUNT = 6;
+/** Build plots: six in the Build Zone behind the house, then the ones out in the real Suva (Dec 2026: most of the map's buildings made way for them). Their places are in the game's buildZone.ts and suvaPlots.ts. */
+export const ZONE_PLOT_COUNT = 6;
+export const SUVA_PLOT_COUNT = 24;
+export const PLOT_COUNT = ZONE_PLOT_COUNT + SUVA_PLOT_COUNT;
 /** A plot is GRID × GRID studs, and builds go up to LAYERS bricks high. */
 // 30 studs (12 m) since the kids asked for bigger plots and houses (Dec 2026); builds made on the 20-stud plots still fit
 export const GRID = 30;
@@ -34,6 +36,8 @@ export interface Build { id: string; plot: number; name: string; prompt: string;
 export interface AddTo { bricks: Brick[]; at: [number, number] }
 
 /** What Loma's brick builder answers. */
+/** A photo to build from, as Loma's builder gets it. */
+export interface BuildPhoto { type: PhotoType; data: string }
 export type BrickReply = { ok: true; name: string; bricks: unknown } | { ok: false; why: 'refused' | 'busy' | 'failed' };
 
 const int = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : null);
@@ -70,6 +74,33 @@ export function cleanBuildName(raw: unknown, fallback: string): string {
 /** Words that are never sent to the AI (Claude also turns down anything not right for kids, and LvTS checks every build). */
 const BLOCKED = ['fuck', 'shit', 'bitch', 'cunt', 'pussy', 'dick', 'penis', 'vagina', 'boob', 'sex', 'porn', 'naked', 'nude', 'nigg', 'nazi', 'swastika', 'kkk', 'gun', 'rifle', 'pistol', 'bomb', 'knife', 'kill', 'blood', 'gore', 'drug', 'weed', 'beer', 'cigarette'];
 const LINK = /https?:|www\.|\.(com|net|org|fj|io|ly)\b|@/i;
+
+/** A photo of a house or shop to build from: the game sends a JPEG at most about 1024 px across; the server allows this many bytes. */
+export const MAX_PHOTO_BYTES = 450_000;
+export type PhotoType = 'image/jpeg' | 'image/png' | 'image/webp';
+export type PhotoVerdict = { ok: true; type: PhotoType; data: string } | { ok: false; why: string };
+/** What the photo's first bytes must be, for each type it says it is. */
+const MAGIC: Record<PhotoType, (b: string) => boolean> = {
+  'image/jpeg': (b) => b.startsWith('\xff\xd8\xff'),
+  'image/png': (b) => b.startsWith('\x89PNG\r\n\x1a\n'),
+  'image/webp': (b) => b.startsWith('RIFF') && b.slice(8, 12) === 'WEBP',
+};
+
+/** A photo sent as a data URL ("data:image/jpeg;base64,..."): only a real JPEG, PNG or WebP, and not too big. */
+export function cleanPhoto(raw: unknown): PhotoVerdict {
+  const bad = { ok: false, why: "That photo couldn't be read. Try a JPEG or PNG photo." } as const;
+  if (typeof raw !== 'string' || raw.length > Math.ceil(MAX_PHOTO_BYTES / 3) * 4 + 40) return typeof raw === 'string' ? { ok: false, why: 'That photo is too big. Try a smaller one.' } : bad;
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(raw);
+  if (!m || m[2].length % 4 !== 0) return bad;
+  const type = m[1] as PhotoType, data = m[2];
+  const bytes = (data.length / 4) * 3 - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0);
+  if (bytes > MAX_PHOTO_BYTES) return { ok: false, why: 'That photo is too big. Try a smaller one.' };
+  if (bytes < 1000) return bad;
+  let head = '';
+  try { head = atob(data.slice(0, 24)); } catch { return bad; }
+  if (!MAGIC[type](head)) return bad;
+  return { ok: true, type, data };
+}
 
 export type PromptVerdict = { ok: true; prompt: string } | { ok: false; why: string };
 

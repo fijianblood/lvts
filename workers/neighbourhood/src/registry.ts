@@ -2,7 +2,7 @@
 // has been approved yet. Plain logic over a tiny storage interface, so it can
 // run inside the Durable Object (SQLite) or in a test (in memory).
 
-import { cleanBricks, cleanBuildName, cleanPrompt, mergeBricks, GRID, MAX_ADD, PLOT_COUNT, type AddTo, type Build, type BrickReply } from './builds.ts';
+import { cleanBricks, cleanBuildName, cleanPhoto, cleanPrompt, mergeBricks, GRID, MAX_ADD, PLOT_COUNT, type AddTo, type Build, type BrickReply, type BuildPhoto } from './builds.ts';
 import { cleanLook, cleanName, type VisitorCharacter, type VisitorLook } from './rules.ts';
 import { RIDDLE_DAY, addDays, cleanRiddles, fijiDay, riddleKey, type DayRiddle, type RiddleReply } from './riddles.ts';
 import { RIDDLE_BANK } from './riddleBank.ts';
@@ -42,6 +42,8 @@ export interface Store {
   /** Approve a build: it replaces the approved build on its plot. */
   approveBuild(id: string): boolean;
   removeBuild(id: string): boolean;
+  /** The photo a waiting build was made from (a data URL), for LvTS to compare; gone once the build is approved or removed. */
+  buildPhoto(id: string): string | undefined;
   // riddles (riddles.ts): one set per Fiji day
   getRiddleDay(day: string): RiddleDayRow | undefined;
   putRiddleDay(r: RiddleDayRow): void;
@@ -54,7 +56,8 @@ export interface Store {
   riddleTry(day: string): number;
 }
 
-export interface BuildRow extends Build { status: Status; visitor: string }
+/** `photo`: the photo it was built from (a data URL), kept only while it waits for LvTS. */
+export interface BuildRow extends Build { status: Status; visitor: string; photo?: string; hasPhoto?: boolean }
 
 export const LIMITS = {
   /** Characters one visitor can make per day. */
@@ -95,8 +98,8 @@ export interface Ctx {
   /** The shared world: who's in it now, and removing a visitor LvTS has just banned. */
   online?: () => unknown[];
   onBan?: (visitor: string) => void;
-  /** Ask Loma's brick builder for a build (a service binding to the Loma Worker). */
-  makeBricks?: (prompt: string, add?: AddTo) => Promise<BrickReply>;
+  /** Ask Loma's brick builder for a build (a service binding to the Loma Worker), from words and maybe a photo. */
+  makeBricks?: (prompt: string, add?: AddTo, photo?: BuildPhoto) => Promise<BrickReply>;
   /** Tell everyone in the shared world something changed (a build was approved or removed). */
   announce?: (msg: unknown) => void;
   /** Today's riddles aren't there yet: write them in the background (the server spaces out its tries). */
@@ -173,7 +176,12 @@ export async function handle(method: string, path: string, body: unknown, c: Ctx
   if (method === 'POST' && path === '/builds') {
     const b = (body ?? {}) as Record<string, unknown>;
     const plot = typeof b.plot === 'number' && Number.isInteger(b.plot) && b.plot >= 0 && b.plot < PLOT_COUNT ? b.plot : -1;
-    const v = cleanPrompt(b.prompt);
+    // a photo of a house or shop to build (for a new build), with or without words
+    const photo = b.photo === undefined || b.photo === null || b.photo === '' ? null : cleanPhoto(b.photo);
+    if (photo && !photo.ok) return err(400, photo.why);
+    if (photo && b.parent !== undefined) return err(400, 'Photos are for new builds. To add something inside, type what it is.');
+    const typed = typeof b.prompt === 'string' ? b.prompt.trim() : '';
+    const v = photo && !typed ? { ok: true as const, prompt: 'the building in the photo' } : cleanPrompt(b.prompt);
     if (plot < 0) return err(400, 'Pick a build plot.');
     if (!v.ok) return err(400, v.why);
     // adding to a build (a bed inside a house…): the build it goes on, and where the player stands
@@ -191,8 +199,9 @@ export async function handle(method: string, path: string, body: unknown, c: Ctx
     if (c.store.countBuilds('pending') >= LIMITS.maxPendingBuilds) return err(503, 'Lots of builds are waiting to be checked. Please try again tomorrow.');
     if (c.store.bump(`b:${c.visitor}`, c.now.toISOString().slice(0, 10)) > LIMITS.buildsPerDay) return err(429, `That's ${LIMITS.buildsPerDay} builds today. Come back tomorrow for more!`);
     let reply: BrickReply;
-    try { reply = await c.makeBricks(v.prompt, parent ? { bricks: parent.bricks, at } : undefined); } catch { reply = { ok: false, why: 'failed' }; }
-    if (!reply.ok) return reply.why === 'refused' ? err(422, "Let's build something friendly instead. Try a house, a boat, an animal or a tree!") : err(503, 'The builder is busy. Try again in a minute.');
+    const pic = photo?.ok ? { type: photo.type, data: photo.data } : undefined;
+    try { reply = await c.makeBricks(v.prompt, parent ? { bricks: parent.bricks, at } : undefined, pic); } catch { reply = { ok: false, why: 'failed' }; }
+    if (!reply.ok) return reply.why === 'refused' ? err(422, pic ? "That photo can't be built. Send a photo of a house or a shop, with no people in it." : "Let's build something friendly instead. Try a house, a boat, an animal or a tree!") : err(503, 'The builder is busy. Try again in a minute.');
     const made = cleanBricks(reply.bricks, parent ? MAX_ADD : undefined);
     if (!made) return err(503, "The builder couldn't make that one. Try saying it another way.");
     let row: BuildRow;
@@ -201,7 +210,7 @@ export async function handle(method: string, path: string, body: unknown, c: Ctx
       if (!m.added) return err(503, "There's no room for that here. Try a smaller thing or another spot.");
       row = { id: c.random(9), plot, name: parent.name, prompt: v.prompt, bricks: m.bricks, createdAt: c.now.toISOString(), status: 'pending', visitor: c.visitor, parent: parent.id, added: m.added };
     } else {
-      row = { id: c.random(9), plot, name: cleanBuildName(reply.name, v.prompt), prompt: v.prompt, bricks: made, createdAt: c.now.toISOString(), status: 'pending', visitor: c.visitor };
+      row = { id: c.random(9), plot, name: cleanBuildName(reply.name, v.prompt), prompt: pic ? (typed ? `📷 ${v.prompt}` : '📷 from a photo') : v.prompt, bricks: made, createdAt: c.now.toISOString(), status: 'pending', visitor: c.visitor, ...(pic ? { photo: `data:${pic.type};base64,${pic.data}` } : {}) };
     }
     c.store.addBuild(row);
     return ok({ build: pubBuild(row), status: 'pending' }, 201);
@@ -240,9 +249,11 @@ export async function handle(method: string, path: string, body: unknown, c: Ctx
     if (method === 'GET' && parts[1] === 'approved') return ok({ characters: c.store.list('approved', 500).map(pub) });
     if (method === 'POST' && parts.length === 3 && parts[2] === 'approve') return c.store.setStatus(parts[1], 'approved') ? ok({ approved: parts[1] }) : err(404, 'Not found.');
     // builds waiting to be checked, and the ones on the plots now
-    if (method === 'GET' && path === '/admin/builds') return ok({ pending: c.store.listBuilds('pending', 100).map(pubBuild), approved: c.store.listBuilds('approved', PLOT_COUNT).map(pubBuild) });
+    if (method === 'GET' && path === '/admin/builds') return ok({ pending: c.store.listBuilds('pending', 100).map((b) => ({ ...pubBuild(b), hasPhoto: !!(b.photo || b.hasPhoto) })), approved: c.store.listBuilds('approved', PLOT_COUNT).map(pubBuild) });
     if (parts[1] === 'builds' && parts.length >= 3) {
       const id = parts[2];
+      // the photo a waiting build was made from
+      if (method === 'GET' && parts[3] === 'photo' && parts.length === 4) { const ph = c.store.buildPhoto(id); return ph ? ok({ photo: ph }) : err(404, 'No photo.'); }
       if (method === 'POST' && parts[3] === 'approve' && parts.length === 4) {
         if (!c.store.approveBuild(id)) return err(404, 'Not found.');
         c.announce?.({ t: 'builds' });
@@ -326,6 +337,7 @@ export function memoryStore(): Store {
     unban: (v) => bans.delete(v),
     listBans: (now) => [...bans.values()].filter((b) => b.until > now).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     addBuild: (b) => { builds.set(b.id, { ...b }); },
+    buildPhoto: (id) => builds.get(id)?.photo,
     getBuild: (id) => builds.get(id),
     listBuilds: (s, n) => buildsBy(s).slice(0, n),
     countBuilds: (s) => buildsBy(s).length,
@@ -334,6 +346,7 @@ export function memoryStore(): Store {
       if (!b) return false;
       for (const o of buildsBy('approved')) if (o.plot === b.plot) builds.delete(o.id);
       b.status = 'approved';
+      delete b.photo;
       return true;
     },
     removeBuild: (id) => builds.delete(id),

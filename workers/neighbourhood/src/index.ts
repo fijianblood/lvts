@@ -13,15 +13,15 @@
 // POST   /admin/:id/approve | /admin/:id/reject    DELETE /admin/:id
 // GET    /admin/reports   DELETE /admin/reports/:id   GET|POST /admin/bans   DELETE /admin/bans/:visitor   GET /admin/online
 // GET    /builds                     the approved builds (one per build plot)
-// POST   /builds                     { prompt, plot } -> Claude makes the bricks (via Loma) -> { build, status: 'pending' }
-// GET    /admin/builds   POST /admin/builds/:id/approve | /reject   DELETE /admin/builds/:id
+// POST   /builds                     { prompt, plot, photo? } -> Claude makes the bricks (via Loma) -> { build, status: 'pending' }
+// GET    /admin/builds   GET /admin/builds/:id/photo   POST /admin/builds/:id/approve | /reject   DELETE /admin/builds/:id
 // GET    /riddles/today              today's riddles in Fiji, written by Loma's riddle brain (riddles.ts); [] until there are some
 // GET    /admin/riddles   DELETE /admin/riddles/:day/:n   POST /admin/riddles/:day/make
 // GET    /world   (WebSocket)  the shared world: see world.ts for the messages
 
 import { DurableObject } from 'cloudflare:workers';
 import { approvedName, handle, isBanned, LIMITS, makeRiddleDay, type BanRow, type BuildRow, type ReportRow, type RiddleDayRow, type Row, type Status, type Store } from './registry.ts';
-import type { AddTo, BrickReply } from './builds.ts';
+import { MAX_PHOTO_BYTES, type AddTo, type BrickReply, type BuildPhoto } from './builds.ts';
 import { RIDDLE_DAY, addDays, fijiDay, nextMakeTime, type RiddleReply } from './riddles.ts';
 import { World, type Conn, type Saved } from './world.ts';
 
@@ -33,7 +33,7 @@ export interface Env {
   /** Salt for hashing visitors' IP addresses (the IPs themselves are never stored). */
   VISITOR_SALT?: string;
   /** Loma's brick builder (a service binding to the lvts-loma Worker's BrickBuilder). */
-  BRICKS?: { build(prompt: string, add?: AddTo): Promise<BrickReply> };
+  BRICKS?: { build(prompt: string, add?: AddTo, photo?: BuildPhoto): Promise<BrickReply> };
   /** Loma's riddle brain (a service binding to the lvts-loma Worker's RiddleMaker). Without it, the game uses its built-in riddles. */
   RIDDLES?: { make(day: string, count: number, avoid: string[]): Promise<RiddleReply> };
 }
@@ -66,7 +66,9 @@ export default {
     let body: unknown = null;
     if (req.method !== 'GET') {
       const text = await req.text();
-      if (text.length > 4000) return new Response(JSON.stringify({ error: 'Too big.' }), { status: 413, headers });
+      // a build can bring a photo (builds.ts cleanPhoto); everything else is small
+      const max = req.method === 'POST' && url.pathname === '/builds' ? Math.ceil(MAX_PHOTO_BYTES / 3) * 4 + 2000 : 4000;
+      if (text.length > max) return new Response(JSON.stringify({ error: max > 4000 ? 'That photo is too big. Try a smaller one.' : 'Too big.' }), { status: 413, headers });
       try { body = text ? JSON.parse(text) : null; } catch { return new Response(JSON.stringify({ error: 'Bad JSON.' }), { status: 400, headers }); }
     }
     const ip = req.headers.get('CF-Connecting-IP') ?? 'unknown';
@@ -118,11 +120,13 @@ export class Registry extends DurableObject<Env> {
       id TEXT PRIMARY KEY, plot INTEGER NOT NULL, name TEXT NOT NULL, prompt TEXT NOT NULL, bricks TEXT NOT NULL,
       status TEXT NOT NULL, visitor TEXT NOT NULL, created_at TEXT NOT NULL)`);
     // additions (furniture inside a build…): which build they were added to, and how many bricks are new
-    for (const col of ['parent TEXT', 'added INTEGER']) { try { sql.exec(`ALTER TABLE builds ADD COLUMN ${col}`); } catch { /* already there */ } }
+    // the photo a build was made from: kept only while it waits for LvTS
+    for (const col of ['parent TEXT', 'added INTEGER', 'photo TEXT']) { try { sql.exec(`ALTER TABLE builds ADD COLUMN ${col}`); } catch { /* already there */ } }
     const toBuild = (r: Record<string, SqlStorageValue>): BuildRow => ({
       id: String(r.id), plot: Number(r.plot), name: String(r.name), prompt: String(r.prompt), bricks: JSON.parse(String(r.bricks)),
       status: String(r.status) as Status, visitor: String(r.visitor), createdAt: String(r.created_at),
       ...(r.parent ? { parent: String(r.parent), added: Number(r.added ?? 0) } : {}),
+      ...(r.has_photo || r.photo ? { hasPhoto: true } : {}),
     });
     // the Riddle Hunt: one set of riddles per Fiji day, and how many times each day was asked for
     sql.exec('CREATE TABLE IF NOT EXISTS riddle_days (day TEXT PRIMARY KEY, riddles TEXT NOT NULL, made_at TEXT NOT NULL)');
@@ -151,15 +155,17 @@ export class Registry extends DurableObject<Env> {
       ban: (b) => { sql.exec('INSERT INTO bans (visitor, until, reason, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (visitor) DO UPDATE SET until = excluded.until, reason = excluded.reason, created_at = excluded.created_at', b.visitor, b.until, b.reason, b.createdAt); },
       unban: (v) => sql.exec('DELETE FROM bans WHERE visitor = ?', v).rowsWritten > 0,
       listBans: (now) => { sql.exec('DELETE FROM bans WHERE until <= ?', now); return sql.exec('SELECT * FROM bans ORDER BY created_at DESC').toArray().map(toBan); },
-      addBuild: (b) => { sql.exec('INSERT INTO builds (id, plot, name, prompt, bricks, status, visitor, created_at, parent, added) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', b.id, b.plot, b.name, b.prompt, JSON.stringify(b.bricks), b.status, b.visitor, b.createdAt, b.parent ?? null, b.added ?? null); },
+      addBuild: (b) => { sql.exec('INSERT INTO builds (id, plot, name, prompt, bricks, status, visitor, created_at, parent, added, photo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', b.id, b.plot, b.name, b.prompt, JSON.stringify(b.bricks), b.status, b.visitor, b.createdAt, b.parent ?? null, b.added ?? null, b.photo ?? null); },
+      buildPhoto: (id) => { const rows = sql.exec('SELECT photo FROM builds WHERE id = ?', id).toArray(); return rows.length && rows[0].photo ? String(rows[0].photo) : undefined; },
       getBuild: (id) => { const rows = sql.exec('SELECT * FROM builds WHERE id = ?', id).toArray(); return rows.length ? toBuild(rows[0]) : undefined; },
-      listBuilds: (s, n) => sql.exec('SELECT * FROM builds WHERE status = ? ORDER BY created_at DESC LIMIT ?', s, n).toArray().map(toBuild),
+      // (not the photos themselves: they can be big, and are fetched one at a time with buildPhoto)
+      listBuilds: (s, n) => sql.exec('SELECT id, plot, name, prompt, bricks, status, visitor, created_at, parent, added, photo IS NOT NULL AS has_photo FROM builds WHERE status = ? ORDER BY created_at DESC LIMIT ?', s, n).toArray().map(toBuild),
       countBuilds: (s) => Number(sql.exec('SELECT COUNT(*) AS n FROM builds WHERE status = ?', s).one().n),
       approveBuild: (id) => {
         const rows = sql.exec('SELECT plot FROM builds WHERE id = ?', id).toArray();
         if (!rows.length) return false;
         sql.exec("DELETE FROM builds WHERE plot = ? AND status = 'approved'", Number(rows[0].plot));
-        sql.exec("UPDATE builds SET status = 'approved' WHERE id = ?", id);
+        sql.exec("UPDATE builds SET status = 'approved', photo = NULL WHERE id = ?", id);
         return true;
       },
       removeBuild: (id) => sql.exec('DELETE FROM builds WHERE id = ?', id).rowsWritten > 0,
@@ -270,7 +276,7 @@ export class Registry extends DurableObject<Env> {
     const res = await handle(method, path, body, {
       store: this.store, now: new Date(), random, hash: sha256, visitor, adminToken: this.env.ADMIN_TOKEN, authorization,
       online: () => this.world.online(), onBan: (v) => this.world.kick(v),
-      makeBricks: this.env.BRICKS ? (prompt, add) => this.env.BRICKS!.build(prompt, add) : undefined,
+      makeBricks: this.env.BRICKS ? (prompt, add, photo) => this.env.BRICKS!.build(prompt, add, photo) : undefined,
       announce: (msg) => this.world.announce(msg),
       wantRiddles: (day) => { void this.riddlesFor(day, 'game'); },
       remakeRiddles: this.env.RIDDLES ? (day) => this.riddlesFor(day, 'admin') : undefined,

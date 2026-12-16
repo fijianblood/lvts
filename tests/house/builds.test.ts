@@ -1,7 +1,7 @@
 // The Build Zone: builds from words (buildZone.ts, workers/neighbourhood/src/builds.ts). Run with: node --test tests/house/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanBricks, cleanPrompt, mergeBricks, floorPlan, salvage, GRID, MAX_BRICKS, PLOT_COUNT, type Brick, type BrickReply } from '../../workers/neighbourhood/src/builds.ts';
+import { cleanBricks, cleanPrompt, mergeBricks, floorPlan, salvage, GRID, MAX_BRICKS, PLOT_COUNT, ZONE_PLOT_COUNT, type Brick, type BrickReply } from '../../workers/neighbourhood/src/builds.ts';
 import { handle, memoryStore, LIMITS, type Ctx } from '../../workers/neighbourhood/src/registry.ts';
 import { PLOTS, ZONE, ZONE_Y, PLOT_SIZE, CELL, brickBox, buildObstacles } from '../../src/game/house/buildZone.ts';
 import { buildStaticWorld, blocked } from '../../src/game/house/collision.ts';
@@ -69,7 +69,7 @@ test('builds: bad plots and prompts, refusals, failures and the daily limit', as
 
 const st = buildStaticWorld({ mode: 'explore' });
 test('Build Zone: six plots on flat open ground, clear of everything and of every real place, signs in front', () => {
-  assert.equal(PLOTS.length, PLOT_COUNT);
+  assert.equal(PLOTS.length, ZONE_PLOT_COUNT);
   for (const [i, p] of PLOTS.entries()) {
     for (let x = p.x0; x <= p.x0 + PLOT_SIZE; x += 0.8) for (let z = p.z0; z <= p.z0 + PLOT_SIZE + 0.8; z += 0.8) {
       assert.ok(Math.abs(heightAt(x, z) - ZONE_Y) < 0.01, `plot ${i + 1} flat at ${x}, ${z}`);
