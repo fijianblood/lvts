@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { KAABA, QIBLA_BEARING, QIBLA_YAW, initialBearing, qiblaFrom, bearingOfYaw, yawOfBearing, turnToQibla, compassPoint, facing, rightOf, qiblaCorners, MATS } from '../../src/game/house/qibla.ts';
-import { MASJID, MASJID_HALL, MIHRAB, MINBAR, QURAN_SHELF, PRAYER_MATS, heightAt, roomAtLevel, ROAD_Y, MASJID_YARD } from '../../src/game/house/layout.ts';
+import { TEMPLE, MASJID, MASJID_HALL, MIHRAB, MINBAR, QURAN_SHELF, PRAYER_MATS, heightAt, roomAtLevel, ROAD_Y, MASJID_YARD } from '../../src/game/house/layout.ts';
 import { SALAH, SALAH_SECS, salahAt, WORSHIP_POSES, WORSHIP_FIRST, worshipPoseNumber, worshipPoseOf, PEWS, CHURCH_PEWS, LINE_UP } from '../../src/game/house/worship.ts';
 import { buildStaticWorld, blocked, churchSolids, PLAYER_R } from '../../src/game/house/collision.ts';
 import { PLAN } from '../../src/game/house/raiwaiPlan.ts';
@@ -151,4 +151,14 @@ test("the church's pews: three places to a pew, facing the altar, on the seats; 
   for (const s of pews) assert.ok(near(s.z1 - s.z0, 0.65, 1e-9));
   const pw = PEWS[0], pew = pews.find((s) => pw.x > s.x0 && pw.x < s.x1 && pw.z > s.z0 && pw.z < s.z1)!;
   assert.ok(pew.z1 - pw.z > pw.z - pew.z0, 'more of the pew behind the seat than in front of it');
+});
+
+test("the temple's shrine: Brahma and his lamps aren't walked through, and there's room to stand before the offerings", () => {
+  const world = buildStaticWorld({ mode: 'explore' });
+  const floor = heightAt(TEMPLE.x, TEMPLE.z - 5.6);
+  assert.equal(roomAtLevel(TEMPLE.x, TEMPLE.z - 5.6, floor)?.id, 'templehall');
+  assert.ok(blocked([TEMPLE.x, TEMPLE.z - 5.6], PLAYER_R, world, [], floor), 'the statue is solid');
+  assert.ok(blocked([TEMPLE.x + 1.9, TEMPLE.z - 4.9], PLAYER_R, world, [], floor), 'a lamp stand is solid');
+  assert.ok(!blocked([TEMPLE.x, TEMPLE.z - 3.9], PLAYER_R, world, [], floor), 'room to stand in front');
+  for (const sx of [-3, 3]) assert.ok(!blocked([TEMPLE.x + sx, TEMPLE.z - 5.6], PLAYER_R, world, [], floor), 'the hall is open either side');
 });

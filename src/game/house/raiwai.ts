@@ -612,6 +612,11 @@ function brahmaStatue(g: G, x: number, y: number, z: number) {
   const sash = box(s, 0.08, 0.42, 0.21, RED, 0.02, y0 + 0.36, 0.03);
   sash.rotation.z = 0.55;
   for (const [w, dy] of [[0.24, 0.5], [0.18, 0.44], [0.12, 0.39]] as const) box(s, w, 0.025, 0.02, GOLD, 0, y0 + dy, -0.075);
+  // a marigold garland over his shoulders, hanging down in front
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12;
+    box(s, 0.042, 0.042, 0.042, i % 2 ? '#f2b632' : '#e8742b', (t - 0.5) * 0.3, y0 + 0.52 - Math.sin(t * Math.PI) * 0.27, -0.09);
+  }
   box(s, 0.09, 0.05, 0.09, SKIN, 0, y0 + 0.56, 0.03);
   // a gold halo behind the heads
   const halo = cyl(s, 0.24, 0.24, 0.02, '#f2c14e', 0, y0 + 0.72, 0.17, 24);
@@ -669,6 +674,57 @@ function brahmaStatue(g: G, x: number, y: number, z: number) {
     c.fillStyle = '#7a1f1a'; c.font = '800 40px "Space Grotesk", Arial, sans-serif'; c.fillText('BRAHMA · the Creator', w / 2, 46, w - 30);
     c.fillStyle = '#3b2412'; c.font = '600 20px "Space Grotesk", Arial, sans-serif'; c.fillText('Trimurti: Brahma creates · Vishnu preserves · Shiva transforms', w / 2, 98, w - 30);
   });
+}
+
+/**
+ * Lit every day round Brahma's shrine: a row of diyas along its first step with marigolds between them, diyas either side of
+ * him, two tall brass lamp stands, a brass plate of offerings (a coconut, bananas, marigolds and a little diya), incense
+ * burning, and a rangoli on the floor in front. The shrine's middle is x 0; `hz1` is the hall's back wall, `top` its floor.
+ */
+function shrineOfferings(g: G, top: number, hz1: number) {
+  const GOLD = '#d4a537', BRASS = '#c9a03a', FLAME = '#ffd23a';
+  const flame = (p: THREE.Object3D, x: number, y: number, z: number, r = 0.035) => {
+    const f = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 8), basePaint(FLAME, { emissive: '#ff9b16' }));
+    f.scale.set(0.7, 1.5, 0.7);
+    f.position.set(x, y, z);
+    p.add(f);
+  };
+  // diyas along the first step, marigolds between them; and two on the top step either side of Brahma, front and back
+  g.add(D.diyaRow(-1.36, hz1 - 1.45, 1.36, hz1 - 1.45, top + 0.22, 9, 0.85));
+  for (let i = 0; i < 8; i++) box(g, 0.07, 0.06, 0.07, i % 2 ? '#f2b632' : '#e8742b', -1.19 + i * 0.34, top + 0.25, hz1 - 1.6);
+  for (const sx of [-1, 1]) for (const z of [hz1 - 1.08, hz1 - 0.55]) { const dd = D.diya(0.8); dd.position.set(sx * 0.7, top + 0.44, z); g.add(dd); }
+  // the tall brass lamp stands (kuthu vilakku) either side, five flames round each one's top
+  for (const sx of [-1.9, 1.9]) {
+    const z = hz1 - 1.5;
+    cyl(g, 0.16, 0.18, 0.04, BRASS, sx, top + 0.02, z, 16);
+    cyl(g, 0.08, 0.11, 0.07, BRASS, sx, top + 0.075, z, 14);
+    cyl(g, 0.022, 0.028, 0.78, GOLD, sx, top + 0.5, z, 10);
+    cyl(g, 0.05, 0.05, 0.05, BRASS, sx, top + 0.5, z, 10);
+    cyl(g, 0.13, 0.06, 0.06, BRASS, sx, top + 0.92, z, 16);
+    cyl(g, 0, 0.04, 0.12, GOLD, sx, top + 1.01, z, 8);
+    for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; flame(g, sx + Math.sin(a) * 0.11, top + 0.99, z + Math.cos(a) * 0.11); }
+  }
+  // the brass plate of offerings on the floor in front, on the runner
+  const pz = hz1 - 2.05, py = top + 0.05;
+  cyl(g, 0.24, 0.22, 0.02, BRASS, 0, py + 0.01, pz, 20);
+  const coconut = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), basePaint('#6b4423'));
+  coconut.scale.set(1, 0.9, 1); coconut.position.set(-0.09, py + 0.08, pz + 0.02); g.add(coconut);
+  for (const [i, a] of [-0.3, 0, 0.3].entries()) { const b = box(g, 0.15, 0.03, 0.035, '#f1d04b', 0.09, py + 0.04 + i * 0.012, pz - 0.03 + i * 0.03); b.rotation.y = a; }
+  for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; box(g, 0.05, 0.05, 0.05, k % 2 ? '#f2b632' : '#e8742b', Math.sin(a) * 0.18, py + 0.045, pz + Math.cos(a) * 0.18); }
+  const little = D.diya(0.55); little.position.set(0.02, py + 0.02, pz + 0.12); g.add(little);
+  // incense burning in a little brass holder beside it: three sticks, their tips glowing
+  cyl(g, 0.04, 0.05, 0.06, BRASS, -0.42, top + 0.06, pz + 0.05, 10);
+  for (const a of [-0.25, 0, 0.25]) {
+    const stick = box(g, 0.006, 0.28, 0.006, '#4a2e1c', -0.42 + Math.sin(a) * 0.035, top + 0.22, pz + 0.05);
+    stick.rotation.z = a;
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.02, 0.012), basePaint('#ff5a1f', { emissive: '#ff3b0a' }));
+    tip.position.set(-0.42 - Math.sin(a) * 0.105, top + 0.355, pz + 0.05);
+    g.add(tip);
+  }
+  // a rangoli on the floor before the shrine
+  const r = D.rangoli(0.55);
+  r.position.set(0, top + 0.056, hz1 - 2.75);
+  g.add(r);
 }
 
 export function hinduTemple(lift: number, d = 13.8, diwali = false): THREE.Group {
@@ -758,7 +814,10 @@ export function hinduTemple(lift: number, d = 13.8, diwali = false): THREE.Group
   box(g, 8, H, hw, CREAM, 0, top + H / 2, hz1 - hw / 2);
   for (const sx of [-4 + hw / 2, 4 - hw / 2]) box(g, hw, H, hd, CREAM, sx, top + H / 2, (hz0 + hz1) / 2);
   box(g, 7.6, 0.08, hd - 0.4, '#f6efdc', 0, top + H - 0.04, (hz0 + hz1) / 2);         // the ceiling
-  box(g, 8.1, 0.25, hd + 0.1, ORANGE, 0, top + 0.12, (hz0 + hz1) / 2);
+  // the saffron band round the foot of the walls, outside (a solid block here filled the hall's floor and hid it)
+  for (const [a, b] of [[-4.05, -DOOR], [DOOR, 4.05]] as const) box(g, b - a, 0.25, 0.05, ORANGE, (a + b) / 2, top + 0.125, hz0 - 0.025);
+  box(g, 8.1, 0.25, 0.05, ORANGE, 0, top + 0.125, hz1 + 0.025);
+  for (const sx of [-1, 1]) box(g, 0.05, 0.25, hd + 0.1, ORANGE, sx * 4.025, top + 0.125, (hz0 + hz1) / 2);
   box(g, 8.3, 0.3, hd + 0.3, RED, 0, top + H - 0.15, (hz0 + hz1) / 2);
   box(g, 8.5, 0.35, hd + 0.5, YELLOW, 0, top + H + 0.17, (hz0 + hz1) / 2);
   // the door frame, and the two carved doors swung open against the wall inside
@@ -769,7 +828,8 @@ export function hinduTemple(lift: number, d = 13.8, diwali = false): THREE.Group
   // under a little gold-roofed canopy, oil lamps (diyas) and marigold garlands, a bell by the door
   box(g, 7.5, 0.03, hd - 0.4, '#efe6cf', 0, top + 0.015, (hz0 + hz1) / 2);
   box(g, 1.2, 0.035, hd - 1.6, RED, 0, top + 0.03, (hz0 + hz1) / 2 - 0.4);
-  for (let k = 0; k < 2; k++) box(g, 3.2 - k * 0.8, 0.22, 1.1 - k * 0.3, k ? RED : '#d9cfb8', 0, top + 0.11 + k * 0.22, hz1 - 0.75 - k * 0.1);
+  box(g, 3.2, 0.22, 1.5, '#d9cfb8', 0, top + 0.11, hz1 - 0.95);                        // the first step, deep enough for the lamps
+  box(g, 2.4, 0.22, 0.8, RED, 0, top + 0.33, hz1 - 0.85);
   for (const sx of [-1.0, 1.0]) box(g, 0.14, 1.7, 0.14, GOLD, sx, top + 0.44 + 0.85, hz1 - 0.75);
   box(g, 2.3, 0.14, 0.8, GOLD, 0, top + 2.2, hz1 - 0.75);
   cyl(g, 0, 0.75, 0.6, ORANGE, 0, top + 2.57, hz1 - 0.75, 4);
@@ -777,13 +837,10 @@ export function hinduTemple(lift: number, d = 13.8, diwali = false): THREE.Group
   // Brahma, the creator, seated on his lotus in the shrine; the plaque on the front step; the diyas lit on the floor before him
   brahmaStatue(g, 0, top + 0.44, hz1 - 0.8);
   const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.2), new THREE.MeshStandardMaterial({ map: brahmaPlaque, roughness: 0.6 }));
-  plaque.position.set(0, top + 0.11, hz1 - 1.306);
+  plaque.position.set(0, top + 0.11, hz1 - 1.706);
   plaque.rotation.y = Math.PI;
   g.add(plaque);
-  for (const sx of [-0.7, -0.25, 0.25, 0.7]) {
-    box(g, 0.1, 0.07, 0.1, ORANGE, sx, top + 0.035, hz1 - 1.5);
-    box(g, 0.025, 0.05, 0.025, '#ffd36b', sx, top + 0.095, hz1 - 1.5);
-  }
+  shrineOfferings(g, top, hz1);
   for (const sx of [-1.0, 1.0]) for (let k = 0; k < 6; k++) box(g, 0.1, 0.1, 0.1, k % 2 ? YELLOW : ORANGE, sx, top + 0.6 + k * 0.22, hz1 - 0.62);
   for (let k = 0; k < 9; k++) box(g, 0.1, 0.1, 0.1, k % 2 ? YELLOW : ORANGE, -1.0 + k * 0.25, top + 2.08 - Math.sin((k / 8) * Math.PI) * 0.25, hz1 - 0.62);
   cyl(g, 0.01, 0.01, 0.5, '#555', 1.4, top + 2.9, hz0 + 0.9, 6);

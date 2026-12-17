@@ -408,6 +408,8 @@ const WORSHIP = (() => {
     // the porch's four columns, on the base in front of the hall
     ...[-3.8, -1.3, 1.3, 3.8].map((sx): Prim => ({ kind: 'box', min: [TEMPLE.x + sx - 0.2, T.top, T.porch - 0.2], max: [TEMPLE.x + sx + 0.2, T.top + 3, T.porch + 0.2], color: 'transparent', solid: true })),
     ...[-6.9, -1.7].map((lx): Prim => ({ kind: 'box', min: [MASJID.x + lx - 0.12, ROAD_Y, MASJID.z - 2.47], max: [MASJID.x + lx + 0.12, ROAD_Y + 3, MASJID.z - 2.23], color: 'transparent', solid: true })),
+    // the shrine at the back of the temple hall: its two steps with Brahma, the diyas and the brass lamp stands (raiwai.ts)
+    { kind: 'box', min: [TEMPLE.x - 2.1, T.top, TEMPLE.z - 6.25], max: [TEMPLE.x + 2.1, T.top + 2.3, TEMPLE.z - 4.68], color: 'transparent', solid: true },
   ];
   const rooms: Room[] = [
     { id: 'templehall', name: 'Howell Road Hindu Temple hall', x0: TEMPLE.x - 3.8, x1: TEMPLE.x + 3.8, z0: T.hallBack + 0.2, z1: T.hallFront - 0.2, y: T.top, floor: 'deck', ceiling: false, explore: true },
