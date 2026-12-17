@@ -6,6 +6,11 @@ import { CONTEST, prizeState, claimSteps } from '../game/house/contest';
 
 const BASE = import.meta.env.BASE_URL;
 
+/** A key on the keyboard, drawn like one. */
+function Kbd({ children }: { children: React.ReactNode }) {
+  return <kbd style={{ display: 'inline-block', minWidth: '1.5em', padding: '0 0.4em', margin: '0 0.1em', border: '1px solid #cbd5e1', borderBottomWidth: 2, borderRadius: 6, background: '#f8fafc', color: '#0f172a', fontSize: '0.78rem', fontWeight: 700, lineHeight: 1.6, textAlign: 'center', fontFamily: 'inherit' }}>{children}</kbd>;
+}
+
 export default function HouseHuntPage({ onNav }: { onNav: (p: string) => void }) {
   const heroRef = useScrollFade();
   const prize = prizeState();
@@ -13,6 +18,8 @@ export default function HouseHuntPage({ onNav }: { onNav: (p: string) => void })
   const card: React.CSSProperties = { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: '1.3rem 1.4rem' };
   const h3: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700, color: '#0f172a', fontSize: '1rem', marginBottom: '0.6rem' };
   const p: React.CSSProperties = { color: '#475569', fontSize: '0.88rem', lineHeight: 1.7 };
+  const sub: React.CSSProperties = { fontWeight: 700, color: '#0f172a', fontSize: '0.9rem', marginBottom: '0.4rem' };
+  const list: React.CSSProperties = { ...p, paddingLeft: '1.1rem', display: 'grid', gap: '0.35rem' };
 
   return (
     <section style={{ padding: '120px 1.5rem 110px', position: 'relative', overflow: 'hidden' }}>
@@ -56,11 +63,50 @@ export default function HouseHuntPage({ onNav }: { onNav: (p: string) => void })
       </div>
 
       <div style={{ maxWidth: 1100, margin: '2.5rem auto 0', display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(280px,100%),1fr))', gap: '1rem' }}>
-        <div style={card}>
+        <div style={{ ...card, gridColumn: '1 / -1' }}>
           <div style={h3}><MapIcon size={18} color="#2563eb" /> How to play</div>
-          <p style={p}>
-            Make your own character on the <b>You</b> tab, or pick who you play as: anyone at home (Grandpa Hussein, Dad Josese, Mum Ronlyn, Zane, Mahala or baby Aisha), one of the aunties and uncles, or one of the cousins. Each one moves differently and has a perk. Choose <b>Start the hunt</b> for the timed hunt, or <b>Explore the neighbourhood</b> to walk out the front gate onto the street, where the shops are coming soon and other visitors' characters hang out. On a computer: <b>W A S D</b> to walk, the <b>mouse</b> to look, <b>E</b> to open doors, gates and windows, talk to the family (then <b>1–7</b> to pick a question) or do a chore, <b>C</b> for the chores list, <b>Shift</b> to run, <b>V</b> to switch between first and third person, <b>M</b> for the big map, <b>Esc</b> to pause and <b>X</b> to quit. On a phone: drag the left side to walk, the right side to look, tap ✋ to open things, talk (then tap a question) or do a chore, 📋 for the chores list, 🔄 to switch between landscape and portrait, and tap the red ✕ to quit.
-            The minimap only shows what you have actually seen, and leaves a trail of where you have been. Ask the family about the Golden Chip: they have seen where it is.
+          <p style={{ ...p, marginBottom: '0.8rem' }}>
+            Make your own character on the <b>You</b> tab, or pick who you play as: anyone at home (Grandpa Hussein, Dad Josese, Mum Ronlyn, Zane, Mahala or baby Aisha), one of the aunties and uncles, or one of the cousins. Each one moves differently and has a perk. Choose <b>Start the hunt</b> for the timed Golden Chip hunt, or <b>Explore the neighbourhood</b>: you arrive at the front gate like a visitor, with the family inside the house watching TV and round the dining table.
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(300px,100%),1fr))', gap: '1rem 1.6rem' }}>
+            <div>
+              <div style={sub}>💻 On a laptop or computer (Windows, Mac or Linux)</div>
+              <ul style={list}>
+                <li><b>Look around:</b> hold the left or right mouse button in the game and drag (on a touchpad, press and drag). The mouse stays free, so you can click the buttons on the screen any time.</li>
+                <li><b>Prefer the mouse locked</b> to the game, like a shooter game? Click <b>🖱</b>. <Kbd>Esc</Kbd> frees it again; click the game to lock it back.</li>
+                <li><Kbd>W</Kbd><Kbd>A</Kbd><Kbd>S</Kbd><Kbd>D</Kbd> or the arrow keys to walk, <Kbd>Shift</Kbd> to run, <Kbd>Space</Kbd> to jump, <Kbd>Z</Kbd> to sit down or get up.</li>
+                <li><Kbd>E</Kbd> (or <Kbd>Enter</Kbd>) to open doors, gates and windows, talk to the family (then <Kbd>1</Kbd>–<Kbd>7</Kbd> to pick), do a chore, get in or out of a car, answer a riddle, build on a plot, or work the tower crane.</li>
+                <li><Kbd>Q</Kbd> to dig, scoop, tip or hook at the building site. <Kbd>M</Kbd> big map, <Kbd>V</Kbd> first or third person, <Kbd>C</Kbd> chores, <Kbd>T</Kbd> chat, <Kbd>R</Kbd> next station on the car radio.</li>
+                <li><Kbd>Esc</Kbd> pauses: that's also where you pick <b>free or locked mouse</b> and the <b>look speed</b> (slow, normal, fast). <Kbd>X</Kbd> quits.</li>
+              </ul>
+            </div>
+            <div>
+              <div style={sub}>📱 On a phone or tablet</div>
+              <ul style={list}>
+                <li>Drag the <b>left side</b> to walk and the <b>right side</b> to look.</li>
+                <li><b>✋</b> to open things, talk (then tap a question), do a chore, drive or build. <b>⬆️</b> jump, <b>🏃</b> run, <b>🪑</b> sit, <b>🗺️</b> map, <b>⏸</b> pause.</li>
+                <li>At the building site a big button shows what to do: <b>⛏️ Dig</b>, <b>🪣 Scoop</b>, <b>⬆️ Tip</b> or <b>🪝 Hook</b>.</li>
+                <li><b>🔄</b> switches between landscape and portrait.</li>
+              </ul>
+              <div style={{ ...sub, marginTop: '0.9rem' }}>🔘 The buttons on the screen</div>
+              <ul style={list}>
+                <li><b>✕</b> quit · <b>💬</b> chat with other players · <b>📻</b> car radio (when you're in a car) · <b>🆘</b> get me out, if you're stuck in a building (your car comes too)</li>
+                <li><b>📋</b> chores and rewards · <b>🎥</b>/<b>👁</b> third or first person · <b>🖱</b> mouse look on or off (computers) · <b>🔊</b> sound · <b>⛶</b> full screen</li>
+                <li>The top bar shows who you're playing as, the parts found 🔧 (hunt) or your stars ⭐ (exploring), the areas you've explored 🧭, today's riddles ❓, the Noqu Tower floors 🏗️ and how many players are here 🌐.</li>
+              </ul>
+            </div>
+            <div>
+              <div style={sub}>🌴 Things to do when you explore</div>
+              <ul style={list}>
+                <li><b>Riddle Hunt:</b> six purple “?” posts along McFarlane Road with new riddles every day. Each post gives one star a day.</li>
+                <li><b>Build plots:</b> six behind the house and 24 out in Suva. Type what to build, or send a photo of a house or shop. LvTS checks every build before others see it.</li>
+                <li><b>Noqu Tower:</b> the building site just past the end of McFarlane Road. Fill the dump truck with the excavator or the backhoe loader, tip it at the tower, then lift the pallets up with the tower crane. Everyone builds the same tower, up to 50 floors.</li>
+                <li><b>Drive</b> the brick cars, the LvTS pickup and the Nasese bus, do chores for stars, talk to the family, and chat with other players.</li>
+              </ul>
+            </div>
+          </div>
+          <p style={{ ...p, marginTop: '0.8rem' }}>
+            The minimap only shows what you have actually seen, and leaves a trail of where you have been. Ask the family about the Golden Chip: they have seen where it is. Turning too fast or too slow? Press <Kbd>Esc</Kbd> and change the look speed.
           </p>
         </div>
         <div style={card}>

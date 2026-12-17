@@ -166,6 +166,14 @@ function slideAt(x: number, z: number, feet: number): [number, number] | null {
 }
 const PICKUP = 0.85;
 const LOOK = 0.0022;
+/** One mouse event never turns you more than this many pixels' worth: some browsers (Chrome on Linux especially) now and then report a huge jump. */
+const LOOK_SPIKE = 140;
+/** How quickly the view catches up with the mouse (s): small enough to feel direct, enough to take the judder out. */
+const LOOK_EASE = 0.045;
+/** The mouse settings, kept on this device: lock the mouse to look (like a shooter game) or keep it free and drag to look; and how fast. */
+const MOUSE_PREFS = 'noqublox-mouse';
+export type LookSpeed = 'slow' | 'normal' | 'fast';
+const SPEEDS: Record<LookSpeed, number> = { slow: 0.6, normal: 1, fast: 1.5 };
 const AREAS = ROOMS.filter((r) => r.area);
 /** Signs drawn in code (Garden City, Damodar City), by the name their props give in `tex`. */
 const NAMED_TEX: Record<string, () => THREE.Texture> = {
@@ -631,6 +639,15 @@ export class HouseEngine {
   private remoteSort = 0;
   /** A chat box or panel has the keyboard and mouse: keys don't move you, and freeing the mouse doesn't pause. */
   private uiOpen = false;
+  /** On a computer: false (the default) keeps the mouse free, so you can click the buttons on the screen, and you drag in the game to look; true locks it to the game. */
+  private mouseLook = false;
+  private lookSpeed: LookSpeed = 'normal';
+  /** Mouse turning not shown yet (eased in a little each frame, so the view moves smoothly). */
+  private lookPending: [number, number] = [0, 0];
+  /** When the mouse was last freed from the game (the Esc that frees it isn't also a pause). */
+  private unlockedAt = -1e9;
+  /** The first mouse report after the lock is taken can be a big jump: skip it. */
+  private skipMove = false;
   private worn: string[] = loadWardrobe().worn;
   private doors: DoorRig[] = [];
   private windows: WindowRig[] = [];
@@ -827,6 +844,11 @@ export class HouseEngine {
     this.setupShadows();
     if (!opts.touch) this.setupAO();
 
+    try {
+      const m = JSON.parse(localStorage.getItem(MOUSE_PREFS) ?? '{}') as { lock?: boolean; speed?: LookSpeed };
+      this.mouseLook = m.lock === true;
+      if (m.speed && m.speed in SPEEDS) this.lookSpeed = m.speed;
+    } catch { /* the defaults */ }
     this.bindInput();
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(container);
@@ -3409,10 +3431,13 @@ export class HouseEngine {
     if (this.state === 'intro') { this.yaw = SPAWN.yaw; this.pitch = 0; }
     this.state = 'playing';
     this.radio.setRunning(true);
-    this.requestLock();
+    if (this.mouseLook) this.requestLock();
+    else if (!this.opts.touch && !this.toldDrag) { this.toldDrag = true; this.cb.onHint?.('🖱 Hold a mouse button and drag to look around. The mouse stays free for the buttons (🖱 locks it instead).'); }
     this.last = 0;
+    this.updateCursor();
     this.kick();
   }
+  private toldDrag = false;
 
   pause(reason: 'lock-lost' | 'poster' | 'manual' = 'manual') {
     if (this.state !== 'playing') return;
@@ -3423,6 +3448,8 @@ export class HouseEngine {
     this.keys.clear();
     this.touchMove = [0, 0];
     if (document.pointerLockElement === this.renderer.domElement) document.exitPointerLock();
+    this.dragging = null;
+    this.updateCursor();
     this.cb.onPause(reason);
   }
 
@@ -3431,24 +3458,55 @@ export class HouseEngine {
     this.sfx.unlock();
     this.state = 'playing';
     this.radio.setRunning(true);
-    this.requestLock();
+    if (this.mouseLook) this.requestLock();
     this.last = 0;
     this.kick();
   }
 
+  /** Lock the mouse to the game (only when you chose mouse look). Raw mouse moves where the browser allows them (no pointer speed-up), else the usual. */
   requestLock() {
-    if (this.opts.touch) return;
-    const el = this.renderer.domElement as HTMLCanvasElement & { requestPointerLock?: () => Promise<void> | void };
+    if (this.opts.touch || !this.mouseLook) return;
+    const el = this.renderer.domElement as HTMLCanvasElement & { requestPointerLock?: (o?: { unadjustedMovement?: boolean }) => Promise<void> | void };
+    const plain = () => { try { const r = el.requestPointerLock?.(); if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(() => { /* dragging still works */ }); } catch { /* dragging still works */ } };
     try {
-      const r = el.requestPointerLock?.();
-      if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(() => { /* drag-to-look fallback stays available */ });
-    } catch { /* not supported: drag-to-look fallback */ }
+      const r = el.requestPointerLock?.({ unadjustedMovement: true });
+      if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(plain);
+    } catch { plain(); }
+  }
+
+  /** The mouse settings (the pause card and the 🖱 button): locked mouse look or a free mouse, and the look speed. Kept on this device. */
+  get mouse() { return { lock: this.mouseLook, speed: this.lookSpeed }; }
+  setMouse(o: { lock?: boolean; speed?: LookSpeed }) {
+    if (o.speed && o.speed in SPEEDS) this.lookSpeed = o.speed;
+    if (o.lock !== undefined && o.lock !== this.mouseLook) {
+      this.mouseLook = o.lock;
+      if (!o.lock && document.pointerLockElement === this.renderer.domElement) document.exitPointerLock();
+      this.updateCursor();
+    }
+    try { localStorage.setItem(MOUSE_PREFS, JSON.stringify({ lock: this.mouseLook, speed: this.lookSpeed })); } catch { /* fine */ }
+  }
+  private updateCursor() {
+    if (this.opts.touch) return;
+    const locked = document.pointerLockElement === this.renderer.domElement;
+    this.renderer.domElement.style.cursor = locked ? 'none' : this.dragging ? 'grabbing' : this.state === 'playing' && !this.mouseLook ? 'grab' : '';
   }
 
   setTouchMove(x: number, y: number) { this.touchMove = [x, y]; }
+  /** Turn the view (mouse, touch, the touch look pad). Eased in over a few frames (easeLook), so it moves smoothly. */
   look(dx: number, dy: number) {
-    this.yaw -= dx;
-    this.pitch = Math.max(-1.35, Math.min(1.35, this.pitch - dy));
+    this.lookPending[0] += dx;
+    this.lookPending[1] += dy;
+    this.kick();
+  }
+  /** Show some of the turning not shown yet: about LOOK_EASE seconds to catch up, the same at any frame rate. */
+  private easeLook(dt: number) {
+    const [px, py] = this.lookPending;
+    if (px === 0 && py === 0) return;
+    const k = 1 - Math.exp(-dt / LOOK_EASE);
+    const ax = Math.abs(px) < 1e-5 ? px : px * k, ay = Math.abs(py) < 1e-5 ? py : py * k;
+    this.yaw -= ax;
+    this.pitch = Math.max(-1.35, Math.min(1.35, this.pitch - ay));
+    this.lookPending = [px - ax, py - ay];
   }
   setRun(on: boolean) { this.running = on; }
 
@@ -3620,6 +3678,10 @@ export class HouseEngine {
     if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return;
     const code = e.code;
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space'].includes(code)) e.preventDefault();
+    if (code === 'Escape') {
+      if (!e.repeat && document.pointerLockElement !== this.renderer.domElement && performance.now() - this.unlockedAt > 400) this.pause('manual');
+      return;
+    }
     if (code === 'KeyE' || code === 'Enter' || code === 'KeyF') { e.preventDefault(); if (!e.repeat) this.interact(); return; }
     if (code === 'KeyM' && !e.repeat) { this.toggleMap(); return; }
     if (code === 'KeyQ' && !e.repeat) { this.work(); return; }
@@ -3632,20 +3694,42 @@ export class HouseEngine {
   private onKeyUp = (e: KeyboardEvent) => { this.keys.delete(e.code); };
   private onMouseMove = (e: MouseEvent) => {
     if (this.state !== 'playing') return;
-    if (document.pointerLockElement === this.renderer.domElement) this.look(e.movementX * LOOK, e.movementY * LOOK);
-    else if (this.dragging) { this.look((e.clientX - this.dragging[0]) * LOOK * 1.4, (e.clientY - this.dragging[1]) * LOOK * 1.4); this.dragging = [e.clientX, e.clientY]; }
+    const clip = (v: number) => Math.max(-LOOK_SPIKE, Math.min(LOOK_SPIKE, v));
+    const k = LOOK * SPEEDS[this.lookSpeed];
+    if (document.pointerLockElement === this.renderer.domElement) {
+      if (this.skipMove) { this.skipMove = false; return; }
+      this.look(clip(e.movementX) * k, clip(e.movementY) * k);
+    } else if (this.dragging) {
+      // dragging with the mouse free: a little faster, as you only move it while a button is down
+      this.look(clip(e.clientX - this.dragging[0]) * k * 1.4, clip(e.clientY - this.dragging[1]) * k * 1.4);
+      this.dragging = [e.clientX, e.clientY];
+    }
   };
   private dragging: [number, number] | null = null;
+  /** A button down in the game: with mouse look on, lock the mouse; with it free, hold and drag to look (either button). */
   private onMouseDown = (e: MouseEvent) => {
     if (this.opts.touch || this.state !== 'playing') return;
-    if (document.pointerLockElement !== this.renderer.domElement) { this.dragging = [e.clientX, e.clientY]; this.requestLock(); }
+    if (document.pointerLockElement === this.renderer.domElement) return;
+    if (this.mouseLook) { this.requestLock(); return; }
+    if (e.button !== 0 && e.button !== 2) return;
+    e.preventDefault();
+    this.dragging = [e.clientX, e.clientY];
+    this.updateCursor();
   };
-  private onMouseUp = () => { this.dragging = null; };
+  private onMouseUp = () => { if (this.dragging) { this.dragging = null; this.updateCursor(); } };
+  /** No right-click menu over the game (the right button drags the view). */
+  private onContextMenu = (e: MouseEvent) => { if (!this.opts.touch) e.preventDefault(); };
   private lockWasHeld = false;
+  /** The mouse was freed (Esc, or another window took it): the game goes on, with the mouse free; click the game to lock it again. */
   private onLockChange = () => {
     const held = document.pointerLockElement === this.renderer.domElement;
-    if (this.lockWasHeld && !held && this.state === 'playing' && !this.uiOpen) this.pause('lock-lost');
+    if (held && !this.lockWasHeld) this.skipMove = true;
+    if (this.lockWasHeld && !held) {
+      this.unlockedAt = performance.now();
+      if (this.state === 'playing' && !this.uiOpen) this.cb.onHint?.('🖱 Mouse free: click the buttons, or hold a mouse button and drag to look. Click the game to lock it again. Esc again to pause.');
+    }
     this.lockWasHeld = held;
+    this.updateCursor();
   };
   private onBlur = () => { this.keys.clear(); };
 
@@ -3656,6 +3740,7 @@ export class HouseEngine {
     window.addEventListener('mouseup', this.onMouseUp);
     window.addEventListener('blur', this.onBlur);
     this.renderer.domElement.addEventListener('mousedown', this.onMouseDown);
+    this.renderer.domElement.addEventListener('contextmenu', this.onContextMenu);
     document.addEventListener('pointerlockchange', this.onLockChange);
   }
 
@@ -4371,6 +4456,7 @@ export class HouseEngine {
     const dt = this.last ? Math.min(0.05, (now - this.last) / 1000) : 1 / 60;
     this.last = now;
     const t0 = performance.now();
+    if (this.state === 'playing') this.easeLook(dt); else this.lookPending = [0, 0];
     // other players first: a passenger is wherever the vehicle they ride is drawn this frame, and what you bump into is where it's drawn
     if (this.remotes.size) this.stepRemotes(dt, now);
     this.step(dt);
@@ -4598,6 +4684,7 @@ export class HouseEngine {
     window.removeEventListener('mouseup', this.onMouseUp);
     window.removeEventListener('blur', this.onBlur);
     this.renderer.domElement.removeEventListener('mousedown', this.onMouseDown);
+    this.renderer.domElement.removeEventListener('contextmenu', this.onContextMenu);
     document.removeEventListener('pointerlockchange', this.onLockChange);
     if (document.pointerLockElement === this.renderer.domElement) document.exitPointerLock();
     this.io?.disconnect();
