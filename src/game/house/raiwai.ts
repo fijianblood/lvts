@@ -13,6 +13,7 @@ import { paint as basePaint } from './models.ts';
 import { canvasTexture } from './textures.ts';
 import { rng, type HouseSpec } from './raiwaiPlan.ts';
 import { MASJID_YARD } from './layout.ts';
+import { masjidHall } from './masjidHall.ts';
 import * as D from './diwali.ts';
 import { ARENA_DOORS, ARENA_DOOR, ARENA_AISLE, ARENA_STANDS } from './raiwaiPlan.ts';
 export type { HouseSpec } from './raiwaiPlan.ts';
@@ -249,7 +250,7 @@ export function aFrameChurch(): THREE.Group {
   box(g, 1.6, 0.065, L - 3.5, '#9b2c2c', 0, 0.035, -1.2);                           // the aisle's red carpet
   for (let z = -10.4; z <= 7.8; z += 1.8) for (const sx of [-1, 1]) {
     box(g, 5.2, 0.12, 0.5, '#7a4b2a', sx * 3.9, 0.48, z);                            // the seat
-    box(g, 5.2, 0.55, 0.08, '#6b4226', sx * 3.9, 0.82, z + 0.27);                    // its back
+    box(g, 5.2, 0.55, 0.08, '#6b4226', sx * 3.9, 0.82, z - 0.27);                    // its back, behind you as you face the altar (+z)
     for (const ex of [-2.55, 2.55]) box(g, 0.08, 0.5, 0.5, '#6b4226', sx * 3.9 + ex, 0.25, z);
   }
   box(g, 9, 0.4, 3.2, '#d9cfb8', 0, 0.2, L / 2 - 2.0);                               // the altar step
@@ -402,17 +403,8 @@ export function jameMasjid(): THREE.Group {
   box(g, DOOR.x1 - DOOR.x0 + 0.08, 0.1, 0.26, '#6b4a2b', (DOOR.x0 + DOOR.x1) / 2, B0 + DOOR.h, -2.5);
   box(g, 1.3, 0.55, 0.32, '#8a5a35', 1.0, B0 + 0.28, -2.85);
   for (const [sx, c] of [[0.55, '#1d1f22'], [0.85, '#c0392b'], [1.2, '#2c5f8a'], [1.45, '#f2f2f0']] as const) box(g, 0.12, 0.06, 0.26, c, sx, B0 + 0.42, -2.85);
-  // inside: green prayer carpet with rows, the mihrab (the niche showing the way to Mecca, west-north-west from Fiji) on the west wall,
-  // the minbar beside it, a stand with the Quran, and soft lights
-  box(g, 7.8, 0.03, 7.6, '#1f6f4a', 2.5, B0 + 0.015, 1.4);
-  for (let z = -1.6; z <= 4.6; z += 1.2) box(g, 7.6, 0.035, 0.08, '#e3c55a', 2.5, B0 + 0.03, z);
-  box(g, 0.12, 2.3, 1.5, TEAL, -1.34, B0 + 1.15, 1.4);
-  box(g, 0.1, 1.9, 1.0, '#0f4c49', -1.28, B0 + 0.95, 1.4);
-  box(g, 0.14, 0.12, 1.7, '#e3c55a', -1.32, B0 + 2.3, 1.4);
-  for (let i = 0; i < 3; i++) box(g, 0.45, 0.3 * (i + 1), 0.8, '#7a4b2a', -1.0 + i * 0.45, B0 + 0.15 * (i + 1), 2.8);
-  box(g, 0.5, 0.42, 0.36, '#7a4b2a', 0.4, B0 + 0.21, 0.2);
-  box(g, 0.46, 0.06, 0.34, '#1f6f4a', 0.4, B0 + 0.45, 0.2);
-  for (const [lx, lz] of [[1.2, -0.6], [4.0, -0.6], [1.2, 3.4], [4.0, 3.4]]) box(g, 0.6, 0.05, 0.6, '#fff6d6', lx, B0 + HALL - 0.09, lz);
+  // inside, after the owner's photos: the red carpet with its rows to the real Qibla, the mihrab, the minbar, the boards (masjidHall.ts)
+  masjidHall(g, B0, HALL);
   box(g, 9.0, 0.3, 8.8, TEAL_DARK, 2.5, B0 + H - 0.15, 1.4);
   const roof = new THREE.Mesh(hipGeometry(9.0, 8.8, 1.5), paint(TEAL));
   roof.position.set(2.5, B0 + H, 1.4);
@@ -578,6 +570,107 @@ let templeArch: THREE.CanvasTexture | undefined;
  * rises from the gate to the back of the plot (`d` deep); the group's origin
  * is on the ground at the gate's end.
  */
+let brahmaPlaque: THREE.CanvasTexture | undefined;
+/**
+ * Brahma, the creator, as a brick murti seated in the temple's shrine (Dec 2026, the owner's idea): our own brick figure,
+ * cross-legged on a pink lotus, with his four faces (one each way: front, left, right and back), white beards and gold crowns,
+ * a gold halo behind, and his four arms: the front right hand raised in blessing, the front left holding the kamandalu (the
+ * water pot), the back hands raised holding the mala (the rosary) and the Vedas (the book), as he is usually shown. It faces
+ * -z, out of the shrine toward the door. (`y` is the shrine's top step.)
+ */
+function brahmaStatue(g: G, x: number, y: number, z: number) {
+  const s = new THREE.Group();
+  s.position.set(x, y, z);
+  g.add(s);
+  const SKIN = '#d9a066', RED = '#c1272d', SAFFRON = '#e8742b', GOLD = '#d4a537', WHITE = '#f4f4f0', PINK = '#f29ab8', PINK_TIP = '#fbd0df', GEM = '#c8102e';
+  // the lotus: a green stem base, two rings of pink petals opening outward, a yellow middle to sit on
+  cyl(s, 0.3, 0.26, 0.08, '#5c9e46', 0, 0.04, 0, 16);
+  const petals = (n: number, r: number, py: number, tilt: number, w: number, l: number, turn = 0) => {
+    for (let i = 0; i < n; i++) {
+      const a = turn + (i / n) * Math.PI * 2;
+      const p = box(s, w, 0.04, l, i % 2 ? PINK : PINK_TIP, Math.sin(a) * r, py, Math.cos(a) * r);
+      p.rotation.order = 'YXZ';
+      p.rotation.y = a;
+      p.rotation.x = -tilt;                 // the outer end up
+    }
+  };
+  petals(12, 0.31, 0.12, 0.55, 0.15, 0.18);
+  petals(10, 0.2, 0.17, 0.95, 0.11, 0.14, 0.3);
+  cyl(s, 0.24, 0.24, 0.04, '#f6c445', 0, 0.2, 0, 16);
+  const y0 = 0.22;
+  // crossed legs in a red dhoti with a gold border, the feet on top
+  box(s, 0.6, 0.14, 0.3, RED, 0, y0 + 0.07, 0.02);
+  box(s, 0.6, 0.025, 0.02, GOLD, 0, y0 + 0.03, -0.135);
+  for (const sx of [-1, 1]) {
+    const shin = box(s, 0.46, 0.09, 0.12, RED, 0, y0 + 0.17, -0.06);
+    shin.rotation.y = sx * 0.28;
+    box(s, 0.08, 0.06, 0.11, SKIN, sx * 0.2, y0 + 0.2, -0.1);
+  }
+  // the body: saffron, a red sash from the left shoulder, a gold belt and necklaces, the sacred thread
+  box(s, 0.36, 0.06, 0.22, GOLD, 0, y0 + 0.17, 0.03);
+  box(s, 0.34, 0.34, 0.2, SAFFRON, 0, y0 + 0.37, 0.03);
+  const sash = box(s, 0.08, 0.42, 0.21, RED, 0.02, y0 + 0.36, 0.03);
+  sash.rotation.z = 0.55;
+  for (const [w, dy] of [[0.24, 0.5], [0.18, 0.44], [0.12, 0.39]] as const) box(s, w, 0.025, 0.02, GOLD, 0, y0 + dy, -0.075);
+  box(s, 0.09, 0.05, 0.09, SKIN, 0, y0 + 0.56, 0.03);
+  // a gold halo behind the heads
+  const halo = cyl(s, 0.24, 0.24, 0.02, '#f2c14e', 0, y0 + 0.72, 0.17, 24);
+  halo.rotation.x = Math.PI / 2;
+  // the four heads, one facing each way, each with its white beard, its eyes and tilak, and its gold crown
+  const hy = y0 + 0.66;
+  for (const [dx, dz, turn] of [[0, -1, 0], [1, 0, -Math.PI / 2], [-1, 0, Math.PI / 2], [0, 1, Math.PI]] as const) {
+    const h = new THREE.Group();
+    h.position.set(dx * 0.085, hy, 0.03 + dz * 0.085);
+    h.rotation.y = turn;
+    s.add(h);
+    box(h, 0.16, 0.17, 0.16, SKIN, 0, 0, 0);
+    for (const ex of [-0.04, 0.04]) box(h, 0.026, 0.016, 0.01, '#2b1a10', ex, 0.025, -0.082);
+    box(h, 0.012, 0.03, 0.01, GEM, 0, 0.062, -0.082);
+    box(h, 0.1, 0.02, 0.014, WHITE, 0, -0.02, -0.083);             // the moustache
+    box(h, 0.15, 0.09, 0.05, WHITE, 0, -0.075, -0.062);            // the beard
+    box(h, 0.08, 0.05, 0.04, WHITE, 0, -0.135, -0.062);
+    box(h, 0.17, 0.035, 0.17, GOLD, 0, 0.095, 0);                  // the crown's band, its tiers and a red jewel
+    cyl(h, 0.03, 0.075, 0.16, GOLD, 0, 0.19, 0, 8);
+    box(h, 0.03, 0.03, 0.012, GEM, 0, 0.13, -0.07);
+  }
+  // the arms: from each shoulder, an upper arm, then the forearm from the elbow, a gold bangle and the hand
+  const arm = (side: number, rx: number, rz: number, ex: number, ez: number) => {
+    const sh = new THREE.Group();
+    sh.position.set(side * 0.2, y0 + 0.49, 0.03);
+    sh.rotation.set(rx, 0, rz);
+    s.add(sh);
+    box(sh, 0.07, 0.2, 0.07, SKIN, 0, -0.1, 0);
+    box(sh, 0.08, 0.03, 0.08, GOLD, 0, -0.05, 0);
+    const el = new THREE.Group();
+    el.position.y = -0.2;
+    el.rotation.set(ex, 0, ez);
+    sh.add(el);
+    box(el, 0.065, 0.18, 0.065, SKIN, 0, -0.09, 0);
+    box(el, 0.075, 0.025, 0.075, GOLD, 0, -0.16, 0);
+    box(el, 0.08, 0.09, 0.035, SKIN, 0, -0.22, 0);
+    return el;
+  };
+  // the front right hand raised, palm out (blessing); the front left holding the water pot at the lap
+  arm(1, 0.25, 0.35, 2.75, 0);
+  const pot = arm(-1, 0.5, -0.3, 1.15, 0);
+  cyl(pot, 0.045, 0.055, 0.08, GOLD, 0, -0.27, -0.03, 10);
+  cyl(pot, 0.012, 0.012, 0.06, GOLD, 0, -0.2, -0.06, 6);
+  // the back hands, raised and out: the rosary on the right, the Vedas on the left
+  const mala = arm(1, -0.15, 1.05, 0, 1.35);
+  for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; box(mala, 0.022, 0.022, 0.022, '#7a3b1e', Math.sin(a) * 0.055, -0.3 + Math.cos(a) * 0.055, 0); }
+  const book = arm(-1, -0.15, -1.05, 0, -1.35);
+  box(book, 0.13, 0.1, 0.045, '#7a4a28', 0, -0.28, 0);
+  box(book, 0.12, 0.09, 0.05, '#f3e6c4', 0, -0.28, 0);
+  // the plaque on the shrine's front step: who it is
+  brahmaPlaque ??= canvasTexture(512, 136, (c, w, h) => {
+    c.fillStyle = '#f6efdc'; c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#c0302a'; c.lineWidth = 6; c.strokeRect(4, 4, w - 8, h - 8);
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#7a1f1a'; c.font = '800 40px "Space Grotesk", Arial, sans-serif'; c.fillText('BRAHMA · the Creator', w / 2, 46, w - 30);
+    c.fillStyle = '#3b2412'; c.font = '600 20px "Space Grotesk", Arial, sans-serif'; c.fillText('Trimurti: Brahma creates · Vishnu preserves · Shiva transforms', w / 2, 98, w - 30);
+  });
+}
+
 export function hinduTemple(lift: number, d = 13.8, diwali = false): THREE.Group {
   const g = new THREE.Group();
   const CREAM = '#f3e6c4', RED = '#c8322a', YELLOW = '#f2b632', ORANGE = '#e8742b', GOLD = '#d4a537';
@@ -681,7 +774,16 @@ export function hinduTemple(lift: number, d = 13.8, diwali = false): THREE.Group
   box(g, 2.3, 0.14, 0.8, GOLD, 0, top + 2.2, hz1 - 0.75);
   cyl(g, 0, 0.75, 0.6, ORANGE, 0, top + 2.57, hz1 - 0.75, 4);
   box(g, 1.6, 1.2, 0.06, '#7a1f1a', 0, top + 1.1, hz1 - 0.25);                          // the shrine's red curtain behind
-  for (const sx of [-0.7, -0.25, 0.25, 0.7]) box(g, 0.1, 0.07, 0.1, ORANGE, sx, top + 0.5, hz1 - 0.95);   // diyas
+  // Brahma, the creator, seated on his lotus in the shrine; the plaque on the front step; the diyas lit on the floor before him
+  brahmaStatue(g, 0, top + 0.44, hz1 - 0.8);
+  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.2), new THREE.MeshStandardMaterial({ map: brahmaPlaque, roughness: 0.6 }));
+  plaque.position.set(0, top + 0.11, hz1 - 1.306);
+  plaque.rotation.y = Math.PI;
+  g.add(plaque);
+  for (const sx of [-0.7, -0.25, 0.25, 0.7]) {
+    box(g, 0.1, 0.07, 0.1, ORANGE, sx, top + 0.035, hz1 - 1.5);
+    box(g, 0.025, 0.05, 0.025, '#ffd36b', sx, top + 0.095, hz1 - 1.5);
+  }
   for (const sx of [-1.0, 1.0]) for (let k = 0; k < 6; k++) box(g, 0.1, 0.1, 0.1, k % 2 ? YELLOW : ORANGE, sx, top + 0.6 + k * 0.22, hz1 - 0.62);
   for (let k = 0; k < 9; k++) box(g, 0.1, 0.1, 0.1, k % 2 ? YELLOW : ORANGE, -1.0 + k * 0.25, top + 2.08 - Math.sin((k / 8) * Math.PI) * 0.25, hz1 - 0.62);
   cyl(g, 0.01, 0.01, 0.5, '#555', 1.4, top + 2.9, hz0 + 0.9, 6);

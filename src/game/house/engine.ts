@@ -13,12 +13,14 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
   C, ROOMS, WALLS, DOORS, WINDOWS, PROPS, COLLECTIBLES, GOLDEN_SPOTS, SPAWN, EXPLORE_SPAWN, EXIT_ZONE, POSTER, PROMO_SPOTS, SEATS, SWINGS,
   BARRIERS, TREES, NEIGHBOURS, RAMPS, NPC_SPOTS, CAT_SPOT, BACK_Y, ROAD_Y, GROUND_BREAKS, PARKED, MCFARLANE,
-  WALL_H, CEIL_H, DOOR_TOP, HOUSE, WORLD_EDGE, CINEMA_SCREEN, WEST_EXIT, beyondEdge, roomAt, roomAtLevel, groundY, heightAt, floorAt,
+  WALL_H, CEIL_H, DOOR_TOP, HOUSE, WORLD_EDGE, CINEMA_SCREEN, WEST_EXIT, beyondEdge, roomAt, roomAtLevel, groundY, heightAt, floorAt, PRAYER_MATS,
   type GameMode, type WallRun, type Prim, type Door, type HingedDoor, type WindowSpec, type Room, type XYZ, type Barrier, type NpcSpot,
 } from './layout.ts';
 import { buildStaticWorld, buildCameraWorld, doorOBB, bodyOBB, moveAndSlide, circleHitsOBB, blocked, resolve, runsInto, supportAt, airStep, jumpSpeed, JUMP, JUMP_ROAM, BOUNCE, SLIDE_SPEED, rebound, type OBB, type StaticWorld } from './collision.ts';
 import { CHARACTERS, characterById, firstName, type Character, type CharacterId, type Look } from './characters.ts';
-import { buildFigure, animate, applyPose, bakeStatic, bakeMoving, cat, type Rig } from './figures.ts';
+import { buildFigure, animate, applyPose, blendPose, bakeStatic, bakeMoving, cat, type Rig } from './figures.ts';
+import { SALAH, SALAH_SECS, LINE_UP, PEWS, CHURCH_AREA, CHURCH_PEWS, salahAt, worshipPoseNumber, worshipPoseOf, type WorshipPose } from './worship.ts';
+import { QIBLA_BEARING, QIBLA_YAW, bearingOfYaw, turnToQibla, compassPoint } from './qibla.ts';
 import { dressFigure, dressCar } from './dressUp.ts';
 import { loadWardrobe } from './starShop.ts';
 import type { Say } from './talk.ts';
@@ -149,6 +151,10 @@ const PROMO_REACH = 1.5;
 export const Pose = { stand: 0, seat: 1, floor: 2, swing: 3 } as const;
 /** Only for the engine's own bookkeeping (never sent): riding along as a passenger. */
 const RIDING = 100;
+/** How far back the camera stands while you pray, so you see your figure (m). */
+const PRAY_CAM = 3.8;
+/** Eye height in each praying position, as a share of standing (first person, if you switch to it while praying). */
+const PRAY_EYE: Record<WorshipPose, number> = { pray: 0.6, takbir: 1, qiyam: 1, itidal: 1, ruku: 0.62, sujood: 0.28, jalsa: 0.55, salamR: 0.55, salamL: 0.55, dua: 0.55 };
 // 4 and up: driving one of the vehicles (vehicles.ts, poseForVehicle)
 /** Sitting on a swing: the height of the seat below the hips (as on a bench), and how far you can swing (radians). */
 const SWING_SEAT = 0.45;
@@ -524,7 +530,7 @@ interface Item {
   golden: boolean; taken: boolean; seen: boolean; phase: number; base: number;
 }
 interface Burst { mesh: THREE.InstancedMesh; vel: THREE.Vector3[]; t: number }
-type FocusKind = 'door' | 'window' | 'poster' | 'npc' | 'cat' | 'shop' | 'promo' | 'seat' | 'vehicle' | 'ride' | 'riddle' | 'kiosk' | 'plot' | 'buildhere' | 'bed' | 'fix' | 'generator' | 'pet' | 'crane' | ChoreFocus;
+type FocusKind = 'door' | 'window' | 'poster' | 'npc' | 'cat' | 'shop' | 'promo' | 'seat' | 'pew' | 'pray' | 'vehicle' | 'ride' | 'riddle' | 'kiosk' | 'plot' | 'buildhere' | 'bed' | 'fix' | 'generator' | 'pet' | 'crane' | ChoreFocus;
 
 const HOP_BEST = 'noqublox-hop-best';
 
@@ -627,7 +633,13 @@ export class HouseEngine {
   /** The players whose vehicles the prompt offers a ride in, in order (the focus names one by its place in this list). */
   private rideTargets: string[] = [];
   /** Sitting: on the ground (Z), on a bench or a swing (E: SEATS), facing `yaw`; null when standing. */
-  private seat: { kind: 'floor' | 'bench' | 'swing'; i: number; yaw: number } | null = null;
+  private seat: { kind: 'floor' | 'bench' | 'swing' | 'pew' | 'salah'; i: number; yaw: number } | null = null;
+  /** The salah on a prayer mat in the masjid (worship.ts): lining up to the Qibla with the compass, then praying. */
+  private salah: { phase: 'lineup' | 'pray'; held: number; t: number } | null = null;
+  /** First person before you sat down to pray (the camera stands back to show you, and goes back when you get up). */
+  private thirdBeforePray = false;
+  /** The compass and the words of each position of the salah, over the game (made when first needed). */
+  private prayPanel: { root: HTMLDivElement; dial: SVGGElement; ring: SVGCircleElement; text: HTMLDivElement; shown: string } | null = null;
   /** Going down the slide (you sit on it till the bottom). */
   private sliding = false;
   /** On a swing: how far it swings (radians) and where it is in its swing. */
@@ -1919,6 +1931,8 @@ export class HouseEngine {
   private poseNow(): number {
     if (this.driving >= 0) return poseForVehicle(this.driving);
     if (this.riding) return RIDING;
+    if (this.seat?.kind === 'pew') return worshipPoseNumber('pray');
+    if (this.seat?.kind === 'salah') return this.salah?.phase === 'pray' ? worshipPoseNumber(SALAH[salahAt(this.salah.t).i].pose) : Pose.stand;
     if (this.seat?.kind === 'swing') return Pose.swing;
     if (this.seat?.kind === 'bench') return Pose.seat;
     if (this.seat?.kind === 'floor' || this.sliding) return Pose.floor;
@@ -1933,6 +1947,8 @@ export class HouseEngine {
     if (!this.player) return;
     if (this.driving >= 0) applyPose(this.player, 'sit', DIMS[this.cars[this.driving].spec.kind].sit);
     else if (this.riding) applyPose(this.player, 'sit', DIMS[this.riding.kind].sit);
+    else if (this.seat?.kind === 'pew') applyPose(this.player, 'pray', PEWS[this.seat.i].seat);
+    else if (this.seat?.kind === 'salah' && this.salah?.phase === 'pray') return;   // the prayer moves the figure every frame (stepSalah)
     else if (p === Pose.seat) applyPose(this.player, 'sit', SEATS[this.seat!.i].seat);
     else if (p === Pose.swing) applyPose(this.player, 'sit', SWING_SEAT);
     else if (p === Pose.floor) applyPose(this.player, 'floor');
@@ -1946,6 +1962,8 @@ export class HouseEngine {
     const hip = this.player?.hip ?? this.char.eye * 0.55;
     if (this.driving >= 0) { const d = DIMS[this.cars[this.driving].spec.kind]; return this.char.eye - hip + d.sit + d.seat[1]; }
     if (this.riding) return this.char.eye - hip + DIMS[this.riding.kind].sit + RIDE_SEATS[this.riding.kind][this.riding.s][1];
+    if (this.seat?.kind === 'pew') return this.char.eye - hip + PEWS[this.seat.i].seat;
+    if (this.seat?.kind === 'salah') return this.char.eye * this.salahEye();
     const seat = p === Pose.floor ? 0.1 : p === Pose.seat ? SEATS[this.seat!.i].seat : SWING_SEAT;
     return this.char.eye - hip + seat;
   }
@@ -1995,13 +2013,162 @@ export class HouseEngine {
     const st = this.seat;
     if (!st) return;
     this.seat = null;
-    if (st.kind !== 'floor') {
+    if (st.kind === 'pew' || st.kind === 'salah') {
+      if (st.kind === 'pew') { const pw = PEWS[st.i]; this.pos = [pw.stand[0], pw.stand[1]]; this.floorY = heightAt(pw.stand[0], pw.stand[1]); }
+      this.salah = null;
+      this.posed = -1;        // the prayer posed the figure frame by frame: pose it afresh
+      if (!this.thirdBeforePray && this.third) this.toggleView();
+      this.pitch = 0;
+    } else if (st.kind !== 'floor') {
       const s = SEATS[st.i];
       if (s.swing !== undefined) { this.swingRigs[s.swing].rider = null; }
       this.pos = [s.stand[0], s.stand[1]];
       this.floorY = heightAt(s.stand[0], s.stand[1]);
     }
     this.applyMyPose();
+  }
+
+  /** The camera stands back to show you praying (first person comes back when you get up). */
+  private prayCamera() {
+    this.thirdBeforePray = this.third;
+    if (!this.third) this.toggleView();
+  }
+
+  /** Sit in a pew in the church, head bowed, hands together (PEWS). */
+  private sitInPew(i: number) {
+    if (this.seat) this.standUp();
+    const pw = PEWS[i];
+    this.prayCamera();
+    this.seat = { kind: 'pew', i, yaw: pw.yaw };
+    this.pos = [pw.x, pw.z];
+    this.floorY = heightAt(pw.x, pw.z);
+    this.vel = [0, 0]; this.air = false; this.vy = 0; this.started = true;
+    this.yaw = pw.yaw + 2.3;     // the camera in front of you and to one side, looking back: you, praying
+    this.pitch = -0.32;
+    this.applyMyPose();
+    this.sfx.sit();
+    this.cb.onHint?.('🙏 Head bowed, hands together: a quiet prayer. Drag to look around; move or press E to stand up.');
+  }
+
+  /** Stand on a row in the masjid's prayer hall (PRAYER_MATS) and line up to the Qibla with the compass. */
+  private lineUp(i: number) {
+    if (this.seat) this.standUp();
+    const m = PRAYER_MATS[i];
+    this.prayCamera();
+    this.seat = { kind: 'salah', i, yaw: this.yaw };
+    this.salah = { phase: 'lineup', held: 0, t: 0 };
+    this.pos = [m.x, m.z];
+    this.floorY = heightAt(m.x, m.z);
+    this.vel = [0, 0]; this.air = false; this.vy = 0; this.started = true;
+    this.pitch = -0.2;
+    this.applyMyPose();
+    // (the compass panel says the rest: which way, how far to turn)
+  }
+
+  /** Lined up: the prayer begins, facing the Qibla exactly, the camera round to your side to show each movement. */
+  private startSalah() {
+    if (!this.salah || this.seat?.kind !== 'salah') return;
+    this.salah.phase = 'pray';
+    this.salah.t = 0;
+    this.seat.yaw = QIBLA_YAW;
+    this.yaw = QIBLA_YAW + 1.2;
+    this.pitch = -0.24;
+    this.sfx.unlock();
+    this.notice(`✅ Facing the Qibla, ${Math.round(QIBLA_BEARING)}° ${compassPoint(QIBLA_BEARING)}. Allāhu Akbar!`);
+  }
+
+  /** On a prayer mat: lining up (A and D or the stick turn you, slowly near the Qibla; W or S gets you up), then the prayer, which moving stops. */
+  private stepSalah(dt: number, fwd: number, side: number) {
+    const s = this.salah, st = this.seat;
+    if (!s || !st) return;
+    if (s.phase === 'lineup') {
+      if (Math.abs(fwd) > 0.5) { this.standUp(); return; }
+      if (Math.abs(side) > 0.1) {
+        const rate = Math.abs(turnToQibla(this.yaw)) < 10 ? LINE_UP.fine : LINE_UP.turn;
+        this.yaw -= side * rate * (Math.PI / 180) * dt;
+      }
+      st.yaw = this.yaw;
+      s.held = Math.abs(turnToQibla(this.yaw)) <= LINE_UP.within ? s.held + dt : 0;
+      if (s.held >= LINE_UP.hold) this.startSalah();
+      return;
+    }
+    if (Math.hypot(fwd, side) > 0.5) { this.notice('🕋 Salah stopped.'); this.standUp(); return; }
+    s.t += dt;
+    if (salahAt(s.t).done) {
+      this.notice('🤲 Salah complete. Muslims pray five times a day: Fajr, Dhuhr, Asr, Maghrib and Isha.');
+      this.standUp();
+    }
+  }
+
+  /** Eye height while praying, as a share of standing: moving with the figure from one position to the next. */
+  private salahEye(): number {
+    const s = this.salah;
+    if (!s || s.phase !== 'pray') return 1;
+    const at = salahAt(s.t), k = at.k * at.k * (3 - 2 * at.k);
+    const a = at.i > 0 ? PRAY_EYE[SALAH[at.i - 1].pose] : 1, b = PRAY_EYE[SALAH[at.i].pose];
+    return a + (b - a) * k;
+  }
+
+  /** The compass (lining up) and the words of each position (praying), over the game. */
+  private makePrayPanel() {
+    const NS = 'http://www.w3.org/2000/svg';
+    const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) => {
+      const e = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+      return e;
+    };
+    const root = document.createElement('div');
+    root.className = 'hh-qibla';
+    root.setAttribute('aria-live', 'polite');
+    // on a phone it sits under the pills and the prompt, clear of the buttons down the right
+    const touch = !!this.opts.touch;
+    Object.assign(root.style, touch ? { position: 'absolute', left: '10px', top: '152px', maxWidth: 'calc(100% - 76px)', font: '600 12px/1.35 system-ui, sans-serif', gap: '8px', padding: '8px 10px' } : { position: 'absolute', left: '50%', top: '58px', transform: 'translateX(-50%)', maxWidth: 'min(92%, 470px)', font: '600 13px/1.4 system-ui, sans-serif', gap: '12px', padding: '10px 14px' });
+    Object.assign(root.style, { display: 'none', alignItems: 'center', borderRadius: '16px', background: 'rgba(15,23,42,0.86)', color: '#fff', pointerEvents: 'none', zIndex: '6', width: 'max-content', boxShadow: '0 6px 20px rgba(0,0,0,0.25)' });
+    const svg = el('svg', { width: touch ? 64 : 86, height: touch ? 64 : 86, viewBox: '-50 -50 100 100' });
+    svg.style.flex = '0 0 auto';
+    const ring = el('circle', { r: 46, fill: '#f8fafc', stroke: '#64748b', 'stroke-width': 4 });
+    const dial = el('g', {});
+    for (let a = 0; a < 360; a += 30) {
+      const r = (a * Math.PI) / 180;
+      dial.append(el('line', { x1: Math.sin(r) * 37, y1: -Math.cos(r) * 37, x2: Math.sin(r) * 43, y2: -Math.cos(r) * 43, stroke: '#94a3b8', 'stroke-width': a % 90 ? 2 : 3 }));
+    }
+    for (const [t, a] of [['N', 0], ['E', 90], ['S', 180], ['W', 270]] as const) {
+      const r = (a * Math.PI) / 180, txt = el('text', { x: Math.sin(r) * 28, y: -Math.cos(r) * 28 + 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: t === 'N' ? '#dc2626' : '#334155' });
+      txt.textContent = t;
+      dial.append(txt);
+    }
+    // the Kaaba on the dial, at the Qibla's bearing: a black cube with a gold band
+    const q = (QIBLA_BEARING * Math.PI) / 180, kx = Math.sin(q) * 33, ky = -Math.cos(q) * 33;
+    const kaaba = el('g', { transform: `translate(${kx.toFixed(2)} ${ky.toFixed(2)})` });
+    kaaba.append(el('rect', { x: -7, y: -7, width: 14, height: 14, rx: 1.5, fill: '#111827' }), el('rect', { x: -7, y: -3.5, width: 14, height: 2.6, fill: '#d4a537' }));
+    dial.append(kaaba);
+    svg.append(ring, dial, el('path', { d: 'M0,-49 L-7,-35 L7,-35 Z', fill: '#ef4444' }), el('circle', { r: 3, fill: '#334155' }));
+    const text = document.createElement('div');
+    root.append(svg, text);
+    this.container.appendChild(root);
+    return { root, dial, ring, text, shown: '' };
+  }
+
+  private updatePrayPanel() {
+    const s = this.salah;
+    if (!s) {
+      if (this.prayPanel?.shown) { this.prayPanel.root.style.display = 'none'; this.prayPanel.shown = ''; }
+      return;
+    }
+    const pp = this.prayPanel ?? (this.prayPanel = this.makePrayPanel());
+    pp.root.style.display = 'flex';
+    const yaw = this.seat?.yaw ?? this.yaw, heading = bearingOfYaw(yaw), off = turnToQibla(yaw), on = s.phase === 'pray' || Math.abs(off) <= LINE_UP.within;
+    pp.dial.setAttribute('transform', `rotate(${(-heading).toFixed(1)})`);
+    pp.ring.setAttribute('stroke', on ? '#22c55e' : '#64748b');
+    let html: string;
+    if (s.phase === 'lineup') {
+      html = `<b>🕋 Line up to the Qibla</b><br>Qibla ${Math.round(QIBLA_BEARING)}° ${compassPoint(QIBLA_BEARING)} · you face ${Math.round(heading)}° ${compassPoint(heading)}<br>`
+        + (on ? '✓ Facing the Qibla. Hold still…' : `Turn ${off > 0 ? 'right' : 'left'} ${Math.round(Math.abs(off))}°`);
+    } else {
+      const at = salahAt(s.t), step = SALAH[at.i];
+      html = `<b>${step.name}</b> · rakʿah ${step.rakah} of 2 · ${Math.ceil(SALAH_SECS - s.t)} s<br>${step.say ? `<i>${step.say}</i><br>` : ''}<span style="opacity:0.85">${step.does}</span>`;
+    }
+    if (html !== pp.shown) { pp.text.innerHTML = html; pp.shown = html; }
   }
 
   /** On a swing: W swings you higher, S slows you down; you go where the seat goes. */
@@ -2238,6 +2405,7 @@ export class HouseEngine {
           r.vx = 0; r.vz = 0; r.speed = 0;
         }
         if (r.car) { r.pose = pose; }
+        else if (worshipPoseOf(pose)) applyPose(r.rig, worshipPoseOf(pose)!, CHURCH_PEWS.seatTop);   // praying: in a pew, or a position of the salah
         else applyPose(r.rig, pose === Pose.floor ? 'floor' : pose === Pose.seat || pose === Pose.swing ? 'sit' : r.crawl ? 'crawl' : 'stand', pose === Pose.seat ? 0.46 : SWING_SEAT);
         if (r.swing !== undefined && this.swingRigs[r.swing]?.rider === id) this.swingRigs[r.swing].rider = null;
         r.swing = pose === Pose.swing ? SWINGS.findIndex((sw) => Math.abs(sw.x - tx) < 0.8 && Math.abs(sw.z - tz) < 2.6) : undefined;
@@ -3635,6 +3803,8 @@ export class HouseEngine {
       if (this.seat) this.standUp(); else this.sitOn(f.index);
       return;
     }
+    if (f.kind === 'pew') { if (this.seat) this.standUp(); else this.sitInPew(f.index); return; }
+    if (f.kind === 'pray') { if (this.seat) this.standUp(); else this.lineUp(f.index); return; }
     if (f.kind === 'door') {
       const d = this.doors[f.index];
       d.target = d.target > 0.5 ? 0 : 1;
@@ -3989,6 +4159,7 @@ export class HouseEngine {
       const speed = (run ? this.char.run : this.char.walk) * (this.swimming ? SWIM_SPEED : 1);
       // sitting: on a swing W and S swing you; on a bench or the ground, moving gets you up
       if (this.seat?.kind === 'swing') this.ride(dt, fwd);
+      else if (this.seat?.kind === 'salah') this.stepSalah(dt, fwd, side);
       else if (this.seat && Math.hypot(fwd, side) > 0.1) this.standUp();
       const seated = !!this.seat;
       if (seated) { fx = 0; fz = 0; this.vel = [0, 0]; }
@@ -4056,6 +4227,7 @@ export class HouseEngine {
         this.cb.onHint?.('🗼 The top of the Raiwai Lookout! All of Raiwai is below you, and the whole map is clear.');
       }
       this.updateFocus();
+      this.updatePrayPanel();
 
       if (this.mode === 'hunt' && this.pos[0] >= EXIT_ZONE.x0 && this.pos[0] <= EXIT_ZONE.x1 && this.pos[1] >= EXIT_ZONE.z0 && this.pos[1] <= EXIT_ZONE.z1) this.win();
     }
@@ -4195,6 +4367,13 @@ export class HouseEngine {
       this.setPrompt(`${this.riding.kind === 'bus' ? '🚌' : '🚗'} Riding with ${this.riding.name} · ${key} to get out`);
       return;
     }
+    if (this.seat?.kind === 'pew' || this.seat?.kind === 'salah') {
+      // praying: get up (or, lining up, turn to the Qibla)
+      this.focus = { kind: this.seat.kind === 'pew' ? 'pew' : 'pray', index: this.seat.i };
+      const turn = this.opts.touch ? 'Stick left or right' : 'A D';
+      this.setPrompt(this.seat.kind === 'pew' ? `🙏 Praying · ${key} or move to stand up` : this.salah?.phase === 'lineup' ? `🧭 ${turn} to turn · ${key} to stop` : `🕋 ${key} or move to stop`);
+      return;
+    }
     if (this.seat) {
       // sitting: the only thing to do is get up (or swing)
       this.focus = this.seat.kind === 'floor' ? null : { kind: 'seat', index: this.seat.i };
@@ -4242,6 +4421,16 @@ export class HouseEngine {
       if (sw?.rider && sw.rider !== 'me') return;
       consider('seat', i, st.x, st.z, 1.7);
     });
+    // the church's pews: sit and pray (only looked at inside the church)
+    if (this.mode === 'explore' && !this.char.crawl && Math.abs(this.pos[0] - CHURCH_AREA.x) < CHURCH_AREA.half && Math.abs(this.pos[1] - CHURCH_AREA.z) < CHURCH_AREA.half) {
+      PEWS.forEach((pw, i) => consider('pew', i, pw.x, pw.z, 1.4));
+    }
+    // the masjid's rows: standing on one, line up for the salah
+    if (this.mode === 'explore' && !this.char.crawl && roomAtLevel(this.pos[0], this.pos[1], this.floorY)?.id === 'masjidhall') {
+      let near = -1, nd = 0.8;
+      PRAYER_MATS.forEach((m, i) => { const dd = Math.hypot(m.x - this.pos[0], m.z - this.pos[1]); if (dd < nd) { nd = dd; near = i; } });
+      if (near >= 0) consider('pray', near, this.pos[0], this.pos[1], 1, 0.6);
+    }
     // the hidden reward cards: you have to be inside the shop and come close for the prompt (never through the window)
     if (this.mode === 'explore') {
       const here = roomAtLevel(this.pos[0], this.pos[1], this.floorY)?.id;
@@ -4303,6 +4492,8 @@ export class HouseEngine {
     if (this.craneOn) text = `Tower crane · ${this.opts.touch ? 'stick' : 'A D'} turn · ${this.opts.touch ? 'stick' : 'W S'} hook in and out · Q hook · ${key} step away`;
     if (b?.kind === 'buildhere') text = `${key} · Build something here (a bed, a table…)`;
     if (b?.kind === 'promo') text = `${key} · You found a hidden reward card! Pick it up`;
+    if (b?.kind === 'pew') text = `${key} · Sit in the pew and pray 🙏`;
+    if (b?.kind === 'pray') { const m = PRAYER_MATS[b.index]; text = `${key} · Line up here for salah 🕋 (${m.row < 0 ? "the imam's place" : `row ${m.row + 1}`})`; }
     if (b?.kind === 'seat') { const st = SEATS[b.index]; text = `${key} · Sit on ${st.label}${st.swing !== undefined ? ' (then hold W to swing)' : ''}`; }
     if (b?.kind === 'shop') { const sp = SHOP_SPOTS[b.index]; text = `${key} · ${sp.kind === 'empty' ? `Look at ${sp.name}` : `Visit ${sp.name}`}${sp.offers.length ? ' · offers inside' : ''}`; }
     if (b?.kind === 'chore' || b?.kind === 'tool' || b?.kind === 'lock') text = this.chores.prompt(b.kind, b.index, key);
@@ -4489,7 +4680,11 @@ export class HouseEngine {
     } else if (this.player) {
       this.player.root.position.set(this.pos[0], this.floorY, this.pos[1]);
       this.player.root.rotation.y = this.seat ? this.seat.yaw : this.yaw;
-      animate(this.player, this.bob * (this.char.crawl ? 2.2 : 1.6), this.air ? moving * 0.3 : moving);
+      if (this.salah?.phase === 'pray') {
+        // the salah: from one position to the next
+        const at = salahAt(this.salah.t);
+        blendPose(this.player, at.i > 0 ? SALAH[at.i - 1].pose : 'stand', SALAH[at.i].pose, at.k);
+      } else animate(this.player, this.bob * (this.char.crawl ? 2.2 : 1.6), this.air ? moving * 0.3 : moving);
     }
     this.followSun();
     this.updateDayNight();
@@ -4552,8 +4747,10 @@ export class HouseEngine {
   private placeThirdPerson(headY: number) {
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     const fx = -Math.sin(this.yaw) * cp, fy = sp, fz = -Math.cos(this.yaw) * cp;
-    const tx = this.pos[0], ty = headY + 0.1, tz = this.pos[1];
-    const full = this.driving >= 0 ? DIMS[this.cars[this.driving].spec.kind].cam : this.riding ? DIMS[this.riding.kind].cam : this.char.thirdDist;
+    // praying, the camera looks at the middle of you (steady while you bow and prostrate), from further back
+    const praying = this.seat?.kind === 'pew' || this.seat?.kind === 'salah';
+    const tx = this.pos[0], ty = this.salah?.phase === 'pray' ? this.floorY + this.char.eye * 0.62 : headY + 0.1, tz = this.pos[1];
+    const full = this.driving >= 0 ? DIMS[this.cars[this.driving].spec.kind].cam : this.riding ? DIMS[this.riding.kind].cam : praying ? PRAY_CAM : this.char.thirdDist;
     const panels = this.doorPanels();
     let best = 0.25;
     for (let d = 0.25; d <= full + 1e-6; d += 0.08) {
@@ -4597,6 +4794,11 @@ export class HouseEngine {
       drop: (x: number, z: number, feet: number) => { this.pos = [x, z]; this.floorY = feet; this.air = true; this.vy = 0; },
       /** Run the simulation `n` steps of `dt` seconds (tests: the same every time, however slow the browser is). */
       tick: (dt: number, n = 1) => { for (let i = 0; i < n; i++) this.step(dt); },
+      /** Praying: line up on a row in the masjid, sit in a pew, see how it's going; face the Qibla at once. */
+      pray: (i = 0) => this.lineUp(i),
+      pew: (i = 0) => this.sitInPew(i),
+      salah: () => ({ seat: this.seat ? { ...this.seat } : null, salah: this.salah ? { ...this.salah } : null, off: turnToQibla(this.seat?.yaw ?? this.yaw), pose: this.poseNow(), third: this.third, feet: this.floorY, pos: [...this.pos], cam: this.camera.position.toArray(), shown: !!this.player?.root.visible }),
+      faceQibla: () => { this.yaw = QIBLA_YAW; },
       air: () => ({ air: this.air, feet: this.floorY, vy: this.vy }),
       character: (id: string) => this.setCharacter(id),
       view: () => this.toggleView(),

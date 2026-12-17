@@ -410,7 +410,7 @@ export function churchSolids(it: { x: number; z: number }): Solid[] {
     at(-hw - t, -hw + t, -ez1, -ez0), at(hw - t, hw + t, -ez1, -ez0),                   // the entrance's sides
     at(-hw, -0.95, -ez1 - t, -ez1 + t), at(0.95, hw, -ez1 - t, -ez1 + t),               // its front, either side of the door
   ];
-  for (let z = -10.4; z <= 7.8; z += 1.8) for (const sx of [-1, 1]) out.push(at(sx * 3.9 - 2.6, sx * 3.9 + 2.6, z - 0.3, z + 0.35));   // the pews
+  for (let z = -10.4; z <= 7.8; z += 1.8) for (const sx of [-1, 1]) out.push(at(sx * 3.9 - 2.6, sx * 3.9 + 2.6, z - 0.35, z + 0.3));   // the pews (their backs on the side away from the altar)
   out.push(at(-4.5, 4.5, L / 2 - 3.6, L / 2 - 0.4));                                  // the altar step and table
   return out;
 }

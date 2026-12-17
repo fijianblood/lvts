@@ -21,6 +21,7 @@ import { DAMODAR_CITY, damodarCity } from './damodarCity.ts';
 import { LOMA, lomaCastle } from './playground.ts';
 import { shopInsides, SHOP_DOOR_GAPS } from './shopInsides.ts';
 import { LOOKOUT, LOOKOUT_PATH, climb } from './towers.ts';
+import { mihrabIn, minbarAt, prayerMats, sides, type Mat } from './qibla.ts';
 
 export type XZ = [number, number];
 export type XYZ = [number, number, number];
@@ -290,6 +291,18 @@ export const MASJID = { x: 204, z: 39.6, w: 16, d: 14 };
 export const MASJID_YARD = { lift: 1.2, wallZ: -6.9, sideX: 7.85, backZ: 6.95, steps: { x0: -4.1, x1: -2.5, z0: -8.0, z1: -6.75 } };
 /** The temple's gate: its line (the arch and pillars, just inside the plot's front) and half its width between the pillars. */
 export const TEMPLE_GATE = { z: TEMPLE.z + TEMPLE.d / 2 - 0.3, half: 1.75 };
+/** Inside the masjid's prayer hall (raiwai.ts jameMasjid draws its walls round this). */
+export const MASJID_HALL = { x0: MASJID.x - 1.4, x1: MASJID.x + 6.4, z0: MASJID.z - 2.4, z1: MASJID.z + 5.2 };
+/** The mihrab, across the hall's corner toward the real Qibla (qibla.ts: the hall's walls don't face it square-on). */
+export const MIHRAB = mihrabIn(MASJID_HALL);
+/** The minbar, to the mihrab's right. */
+export const MINBAR = minbarAt(MASJID_HALL, MIHRAB);
+/** The shelf of Qurans just inside the door, on the right. */
+export const QURAN_SHELF = { x0: MASJID.x + 5.0, x1: MASJID.x + 6.3, z0: MASJID.z - 2.38, z1: MASJID.z - 1.98 };
+/** Kept clear inside the door (x -1.5 to -0.3 on the front wall), so nobody prays in the doorway. */
+const HALL_DOORWAY = { x0: MASJID.x - 1.6, x1: MASJID.x + 0.6, z0: MASJID.z - 2.5, z1: MASJID.z - 0.9 };
+/** The prayer mats in rows behind the mihrab, square to the Qibla: the imam's in front, then the rows. E on one to pray (worship.ts). */
+export const PRAYER_MATS: Mat[] = prayerMats(MASJID_HALL, MIHRAB, [HALL_DOORWAY, QURAN_SHELF], [MINBAR]);
 // the masjid's steps (walked as stairs; its builder draws them) and its raised yard
 {
   const M = MASJID_YARD, st = M.steps;
@@ -348,6 +361,13 @@ const T = (() => {
 PLATFORMS.push({ x0: TEMPLE.x - 4.6, x1: TEMPLE.x + 4.6, z0: T.baseBack, z1: T.baseFront, y: T.top });
 RAMPS.push({ x0: TEMPLE.x - 1.2, x1: TEMPLE.x + 1.2, z0: T.baseFront, z1: T.stepsFoot, y0: T.top, y1: T.stepsLow, style: 'drawn' });
 
+/** A wall at a slant, as short pieces (each one's box is small): collision boxes are square to x and z. */
+function slant(a: XZ, b: XZ, h: number): Barrier[] {
+  const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.12));
+  const at = (k: number): XZ => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
+  return Array.from({ length: n }, (_, k): Barrier => ({ a: at(k), b: at(k + 1), kind: 'facade', h, t: 0.1, mode: 'explore' }));
+}
+
 /** The temple's grounds, base, steps and hall, and the masjid's steps, yard and prayer hall: rooms, walls, gates. */
 const WORSHIP = (() => {
   const tx0 = TEMPLE.x - TEMPLE.w / 2, tx1 = TEMPLE.x + TEMPLE.w / 2, tz0 = TEMPLE.z - TEMPLE.d / 2, gz = TEMPLE_GATE.z, gh = TEMPLE_GATE.half;
@@ -377,6 +397,11 @@ const WORSHIP = (() => {
     f([MASJID.x - 1.6, MASJID.z - 2.6], [MASJID.x - 1.5, MASJID.z - 2.6]), f([MASJID.x - 0.3, MASJID.z - 2.6], [MASJID.x + 6.6, MASJID.z - 2.6]),
     f([MASJID.x - 1.6, MASJID.z + 5.4], [MASJID.x + 6.6, MASJID.z + 5.4]), f([MASJID.x - 1.6, MASJID.z - 2.6], [MASJID.x - 1.6, MASJID.z + 5.4]), f([MASJID.x + 6.6, MASJID.z - 2.6], [MASJID.x + 6.6, MASJID.z + 5.4]),
     ...rect(MASJID.x - 7.0, MASJID.z - 0.6, MASJID.x - 1.6, MASJID.z + 5.4),
+    // inside the hall: the mihrab's panel across the Qibla corner (the corner behind it is built in), the minbar, the Qurans' shelf.
+    // They're turned to the Qibla, and a wall here is a box square to x and z, so a slanting one is a row of small steps
+    ...slant(MIHRAB.a, MIHRAB.b, 2.4),
+    ...sides(MINBAR).flatMap(([a, b]) => slant(a, b, 1.4)),
+    ...rect(QURAN_SHELF.x0, QURAN_SHELF.z0, QURAN_SHELF.x1, QURAN_SHELF.z1),
   ];
   const props: Prim[] = [
     ...[-5.6, 5.6].map((sx): Prim => ({ kind: 'box', min: [TEMPLE.x + sx - 0.08, ROAD_Y - 2, gz - 0.88], max: [TEMPLE.x + sx + 0.08, ROAD_Y + 6, gz - 0.72], color: 'transparent', solid: true })),
@@ -388,7 +413,7 @@ const WORSHIP = (() => {
     { id: 'templehall', name: 'Howell Road Hindu Temple hall', x0: TEMPLE.x - 3.8, x1: TEMPLE.x + 3.8, z0: T.hallBack + 0.2, z1: T.hallFront - 0.2, y: T.top, floor: 'deck', ceiling: false, explore: true },
     { id: 'temple', name: 'Howell Road Hindu Temple', x0: tx0, x1: tx1, z0: tz0, z1: gz, floor: 'grass', ceiling: false, outside: true, ground: true, area: true, explore: true },
     { id: 'masjidsteps', name: 'Raiwai Jame Masjid', x0: sx0, x1: sx1, z0: MASJID.z + st.z0, z1: MASJID.z + st.z1, floor: 'stairs', ceiling: false, outside: true, explore: true },
-    { id: 'masjidhall', name: 'Raiwai Jame Masjid prayer hall', x0: MASJID.x - 1.4, x1: MASJID.x + 6.4, z0: MASJID.z - 2.4, z1: MASJID.z + 5.2, y: ROAD_Y + M.lift, floor: 'deck', ceiling: false, explore: true },
+    { id: 'masjidhall', name: 'Raiwai Jame Masjid prayer hall', x0: MASJID.x - 1.4, x1: MASJID.x + 6.4, z0: MASJID.z - 2.4, z1: MASJID.z + 5.2, y: ROAD_Y + M.lift, floor: 'deck', ceiling: false, cap: ROAD_Y + M.lift + 2.84, explore: true },
     { id: 'masjid', name: 'Raiwai Jame Masjid', x0: mx0 + 0.15, x1: mx1 - 0.15, z0: MASJID.z + st.z1, z1: bz - 0.15, y: ROAD_Y + M.lift, floor: 'grass', ceiling: false, outside: true, area: true, explore: true },
   ];
   const doors: Door[] = [

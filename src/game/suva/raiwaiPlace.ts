@@ -16,14 +16,13 @@
 import { toXZ, toLatLon, type Origin } from './geo.ts';
 import type { Ring } from './format.ts';
 import { WORLD_EDGE, MCFARLANE } from '../house/layout.ts';
+import { ANCHOR, ANGLE_DEG } from './raiwaiTurn.ts';
 
 /** The middle of the hand-built McFarlane Road, and its two ends (x). */
 export const HAND_ROAD = { x0: MCFARLANE.x0, x1: MCFARLANE.x1, z: 25.75 };
 
-/** Where the hand-built road's west end is on the real McFarlane Road (checked against the real road by the tests). A choice, not a survey. */
-export const ANCHOR = { lat: -18.1390488, lon: 178.4455831 };
-/** The way the hand-built road's east (+x) points on the real map: degrees clockwise from east (so 90 is south). */
-export const ANGLE_DEG = 67.019;
+/** Where the hand-built road's west end is on the real road, and which way it points (raiwaiTurn.ts keeps them, import-free). */
+export { ANCHOR, ANGLE_DEG };
 
 /** The real McFarlane Road past the hand-built road's west end, as it lies in the hand-built world's metres (from OpenStreetMap, checked by the tests): drawn over the grass up to the edge of the hand-built map, where the real map's own road carries on. */
 export const ROAD_OUT: readonly (readonly [number, number])[] = [[-62, 25.75], [-78.8, 25.0], [-112.1, 22.5], [-138.4, 23.5], [-152.6, 29.7]];
