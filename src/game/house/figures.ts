@@ -4,6 +4,7 @@
 // person's look (colours, hair, build), but they are made up from that
 // description, not likenesses.
 // A figure faces -z with its origin on the floor under its hips.
+import type { WorshipPose } from './worship.ts';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -12,7 +13,7 @@ import { paint, type Finish } from './models.ts';
 import { canvasTexture } from './textures.ts';
 import type { Look } from './characters.ts';
 
-export type FigurePose = 'stand' | 'sit' | 'lie' | 'crawl' | 'ipad' | 'floor';
+export type FigurePose = 'stand' | 'sit' | 'lie' | 'crawl' | 'ipad' | 'floor' | WorshipPose;
 
 export interface Rig {
   root: THREE.Group;
@@ -297,6 +298,8 @@ export function applyPose(rig: Rig, pose: FigurePose, seat = 0.45) {
     armL.rotation.x = armR.rotation.x = 0.3;
     elbowL.rotation.x = elbowR.rotation.x = 0.5;
     torso.rotation.x = 0.08;
+  } else if (pose !== 'stand' && pose !== 'crawl') {
+    prayPose(rig, pose, seat);
   } else if (pose === 'crawl') {
     body.position.y = Math.max(rig.thigh + rig.legW / 2, rig.arm - 0.01);
     torso.rotation.x = -Math.PI / 2;
@@ -306,6 +309,97 @@ export function applyPose(rig: Rig, pose: FigurePose, seat = 0.45) {
     elbowL.rotation.x = elbowR.rotation.x = 0;
     kneeL.rotation.x = kneeR.rotation.x = -Math.PI / 2;
   }
+}
+
+/**
+ * Praying (worship.ts): in a pew with the head bowed and the hands together, and the positions of the salah. The figure faces
+ * -z; a positive turn about x swings a limb forward (and tips the head down when negative), a positive turn of the head
+ * about y looks left.
+ */
+function prayPose(rig: Rig, pose: Exclude<FigurePose, 'stand' | 'sit' | 'lie' | 'crawl' | 'ipad' | 'floor'>, seat: number) {
+  const { body, torso, head, armL, armR, elbowL, elbowR, legL, legR, kneeL, kneeR } = rig;
+  const depth = rig.dims?.torsoD ?? 0.2;
+  // both arms, the right one mirroring the left: swung forward `x`, twisted `y` (minus turns the elbow's bend inward), out `z` (minus is out), the elbow bent
+  const arms = (x: number, z: number, elbow: number, y = 0) => { armL.rotation.set(x, y, z); armR.rotation.set(x, -y, -z); elbowL.rotation.x = elbowR.rotation.x = elbow; };
+  // kneeling, sitting back on the heels: thighs forward, shins folded back under them
+  const kneelSit = () => {
+    body.position.y = depth;
+    legL.rotation.x = legR.rotation.x = Math.PI / 2 - 0.45;               // thighs down to the knees on the floor
+    kneeL.rotation.x = kneeR.rotation.x = -(Math.PI - 0.45);              // shins flat on the floor behind, under you
+    torso.rotation.x = 0.02;
+    arms(0.42, -0.08, 0.62);                      // hands resting on the thighs
+    head.rotation.x = -0.22;
+  };
+  switch (pose) {
+    case 'pray':                                  // in the pew: sitting, head bowed, hands together in front of the chest
+      body.position.y = seat;
+      legL.rotation.x = legR.rotation.x = Math.PI / 2;
+      kneeL.rotation.x = kneeR.rotation.x = -Math.PI / 2;
+      torso.rotation.x = -0.12;
+      arms(1.8, 0.6, 2.0, -1.2);
+      head.rotation.x = -0.55;
+      break;
+    case 'takbir':                                // hands raised to the ears, palms forward
+      arms(0.2, -0.5, 2.45);
+      break;
+    case 'qiyam':                                 // standing, the right hand over the left, eyes down to where the forehead will go
+      arms(0.3, 0.2, 1.8, -1);
+      head.rotation.x = -0.28;
+      break;
+    case 'itidal':                                // standing straight, arms by the sides
+      arms(0.02, -0.04, 0.08);
+      head.rotation.x = -0.2;
+      break;
+    case 'ruku':                                  // bowing: back flat, hands on the knees
+      torso.rotation.x = -1.45;
+      legL.rotation.x = legR.rotation.x = -0.08;
+      arms(0.68, -0.1, 0.12);
+      break;
+    case 'sujood': {                              // prostration: knees, toes, palms, nose and forehead on the ground
+      const tilt = 0.22;
+      body.position.y = depth * 0.42 + rig.thigh * Math.cos(tilt);
+      legL.rotation.x = legR.rotation.x = tilt;
+      kneeL.rotation.x = kneeR.rotation.x = -Math.PI / 2 - tilt;
+      torso.rotation.x = -(Math.PI / 2 + 0.55);
+      head.rotation.x = 0.55;
+      arms(1.1, -2.2, 1.9, -1);                     // palms down beside the head, elbows out and off the floor
+      break;
+    }
+    case 'jalsa': kneelSit(); break;
+    case 'salamR': kneelSit(); head.rotation.y = -0.95; break;
+    case 'salamL': kneelSit(); head.rotation.y = 0.95; break;
+    case 'dua': kneelSit(); arms(0.8, 0.3, 1.8, -0.6); head.rotation.x = -0.3; break;
+  }
+}
+
+// a pose's joints, worked out once per figure, for blending from one to the next
+const PARTS = (r: Rig) => [r.body, r.torso, r.head, r.armL, r.armR, r.elbowL, r.elbowR, r.legL, r.legR, r.kneeL, r.kneeR];
+const snaps = new WeakMap<Rig, Map<string, Float32Array>>();
+function snapshot(rig: Rig, pose: FigurePose, seat: number): Float32Array {
+  let m = snaps.get(rig);
+  if (!m) snaps.set(rig, (m = new Map()));
+  const key = `${pose}:${seat}`;
+  let v = m.get(key);
+  if (!v) {
+    applyPose(rig, pose, seat);
+    const parts = PARTS(rig);
+    v = new Float32Array(parts.length * 3 + 3);
+    parts.forEach((o, i) => { v![i * 3] = o.rotation.x; v![i * 3 + 1] = o.rotation.y; v![i * 3 + 2] = o.rotation.z; });
+    v.set([rig.body.position.x, rig.body.position.y, rig.body.position.z], parts.length * 3);
+    m.set(key, v);
+  }
+  return v;
+}
+
+/** Part way (`k`, 0 to 1, eased) from one pose to another: the figure moving from one position of the prayer to the next. */
+export function blendPose(rig: Rig, from: FigurePose, to: FigurePose, k: number, seat = 0.45) {
+  const a = snapshot(rig, from, seat), b = snapshot(rig, to, seat);
+  const e = k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k);
+  const parts = PARTS(rig);
+  parts.forEach((o, i) => o.rotation.set(a[i * 3] + (b[i * 3] - a[i * 3]) * e, a[i * 3 + 1] + (b[i * 3 + 1] - a[i * 3 + 1]) * e, a[i * 3 + 2] + (b[i * 3 + 2] - a[i * 3 + 2]) * e));
+  const n = parts.length * 3;
+  rig.body.position.set(a[n] + (b[n] - a[n]) * e, a[n + 1] + (b[n + 1] - a[n + 1]) * e, a[n + 2] + (b[n + 2] - a[n + 2]) * e);
+  rig.pose = to;
 }
 
 /** Walk or crawl cycle. `phase` advances with distance walked; `amount` 0..1 fades it in and out. */

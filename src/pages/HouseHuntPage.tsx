@@ -101,6 +101,7 @@ export default function HouseHuntPage({ onNav }: { onNav: (p: string) => void })
                 <li><b>Riddle Hunt:</b> six purple “?” posts along McFarlane Road with new riddles every day. Each post gives one star a day.</li>
                 <li><b>Build plots:</b> six behind the house and 24 out in Suva. Type what to build, or send a photo of a house or shop. LvTS checks every build before others see it.</li>
                 <li><b>Noqu Tower:</b> the building site just past the end of McFarlane Road. Fill the dump truck with the excavator or the backhoe loader, tip it at the tower, then lift the pallets up with the tower crane. Everyone builds the same tower, up to 50 floors.</li>
+                <li><b>Places of worship:</b> in the Methodist Church, press <Kbd>E</Kbd> by a pew to sit and pray with your head bowed. In the Raiwai Jame Masjid, stand on a row of the red carpet (the rows face the real Qibla, so they cross the hall at an angle) and press <Kbd>E</Kbd> to line up for salah: turn with <Kbd>A</Kbd> <Kbd>D</Kbd> (or the stick) until the compass points to the Kaaba in Makkah (281.9°, west-north-west), and your character prays two rakʿahs, like Fajr. Muslims pray five times a day. In the Howell Road Hindu Temple, Brahma, the creator, sits on his lotus in the shrine. While you pray, the camera stands back so you can see your character.</li>
                 <li><b>Drive</b> the brick cars, the LvTS pickup and the Nasese bus, do chores for stars, talk to the family, and chat with other players.</li>
               </ul>
             </div>

@@ -56,6 +56,12 @@ export const POSES = 14;
 export const DRIVE_FIRST = 4;
 /** The vehicle (0 to 5) a pose is driving, or -1 if it isn't one. */
 export const vehicleOf = (pose: number | undefined): number => (pose !== undefined && pose >= DRIVE_FIRST && pose <= POSES ? pose - DRIVE_FIRST : -1);
+/** Praying (the game's worship.ts): in a church pew, and the positions of the salah in the masjid, poses WORSHIP_FIRST on. */
+export const WORSHIP_FIRST = 20;
+/** How many praying poses there are (20 to 29). A test checks these against the game's. */
+export const WORSHIP_COUNT = 10;
+/** A pose a player can be in: sitting, on a swing, driving (1 to POSES), or praying. */
+export const isPose = (pose: unknown): pose is number => Number.isInteger(pose) && (((pose as number) >= 1 && (pose as number) <= POSES) || ((pose as number) >= WORSHIP_FIRST && (pose as number) < WORSHIP_FIRST + WORSHIP_COUNT));
 /** Passenger seats in each vehicle, besides the driver's: the car, the red car, the pickup (front, two behind and four in the tray), the bus, the two new pickups (the same), the supercars, and the site machines (only the dump truck has a seat beside the driver). A test checks these against the seats the game draws (vehicles.ts). */
 export const PASSENGER_SEATS: readonly number[] = [1, 1, 7, 11, 7, 7, 1, 1, 0, 0, 1];
 /** How near (m, between the middles) a player must be to the vehicle they get into. */
@@ -114,14 +120,14 @@ export const WORLD_REACH = 15000;
  * A position from a message, kept inside the world (Raiwai and the real Suva all round it, which is about 13 km across: the
  * whole free-roam map, the streets beyond its west end, and up to the lookout's roof) and rounded; null if it isn't one.
  * A fifth number is how they're posed: kept when it's one of the poses (1 to
- * POSES), dropped otherwise (standing).
+ * POSES, or praying: WORSHIP_FIRST on), dropped otherwise (standing).
  */
 export function cleanPos(raw: unknown): Pos | null {
   if (!Array.isArray(raw) || (raw.length !== 4 && raw.length !== 5) || !raw.every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
   const [x, y, z, r, pose] = raw as number[];
   const yaw = Math.atan2(Math.sin(r), Math.cos(r));
   const at: [number, number, number, number] = [round(clamp(x, -WORLD_REACH, WORLD_REACH)), round(clamp(y, -30, 60)), round(clamp(z, -WORLD_REACH, WORLD_REACH)), round(yaw, 1000)];
-  return Number.isInteger(pose) && pose >= 1 && pose <= POSES ? [...at, pose] : at;
+  return isPose(pose) ? [...at, pose] : at;
 }
 
 const pub = (s: Saved): Pub => {
