@@ -16,6 +16,7 @@ import {
   offerLive, unlocked as offerUnlocked, API, type Mine, type Sharing, type ShopSpot, type VisitorLook,
 } from './neighbourhood.ts';
 import { deliver as towerDeliver, lift as towerLift, cleanTower, TOWER_WHY, FLOORS_MAX, type TowerState } from './towerSite.ts';
+import type { LookSpeed } from './engine.ts';
 import { useSharedWorld, SHARED, SHARED_CSS, CHAT_MAX, BUILDS_CHANGED, type JoinWho } from './useSharedWorld.ts';
 import { loadMyBuilds, storeMyBuilds, type Build } from './buildZone.ts';
 import { WorldPill, ChatFeed, ChatPanel } from './SharedWorld.tsx';
@@ -292,6 +293,9 @@ export default function HouseGame() {
   const [wardrobe, setWardrobe] = useState<Wardrobe>(() => loadWardrobe());
   const [inCar, setInCar] = useState(false);
   /** The site machine (or the tower crane) you're working, for its work button; and how far Noqu Tower has got. */
+  /** On a computer: lock the mouse to the game (mouse look) or keep it free and drag to look; and the look speed (engine.ts, kept on this device). */
+  const [mouse, setMouseState] = useState<{ lock: boolean; speed: LookSpeed }>({ lock: false, speed: 'normal' });
+  const setMouse = (o: { lock?: boolean; speed?: LookSpeed }) => { const e = engineRef.current; if (!e) return; e.setMouse(o); setMouseState(e.mouse); if (o.lock && e.state === 'playing') e.requestLock(); };
   const [machine, setMachine] = useState<'excavator' | 'backhoe' | 'dumper' | 'crane' | null>(null);
   const [tower, setTower] = useState<TowerState | null>(null);
   const [radioName, setRadioName] = useState<string | null>(() => STATIONS[savedStation()]?.name ?? null);
@@ -561,6 +565,7 @@ export default function HouseGame() {
     engine.setMuted(muted);
     engine.setCharacter(readChar());
     engineRef.current = engine;
+    setMouseState(engine.mouse);
     // the real Suva (OpenStreetMap) all round Raiwai: loaded in the background, the world carries on without it until it arrives
     void SuvaData.open(`${BASE}osm/suva/`).then((d) => { if (engineRef.current === engine) engine.attachSuva(d); }).catch(() => { /* Raiwai still works without it */ });
     // the neighbours: everyone's approved characters, on the street across the road
@@ -870,6 +875,7 @@ export default function HouseGame() {
           {phase === 'playing' && mode === 'explore' && <button type="button" className="hh-icon" onClick={() => engineRef.current?.unstick()} aria-label="Get me out: stuck in a building? Go to the nearest clear spot (with your car)" title="Stuck? Get me out">🆘</button>}
           <button type="button" className={`hh-icon${showChores ? ' on' : ''}`} onClick={() => setShowChores((v) => !v)} aria-label="Chores and rewards" title="Chores and rewards (C)">📋</button>
           <button type="button" className="hh-icon" onClick={toggleView} aria-label={third ? 'First-person view' : 'Third-person view'} title="Switch view (V)">{third ? '👁' : '🎥'}</button>
+          {!touch && <button type="button" className={`hh-icon${mouse.lock ? ' on' : ''}`} onClick={() => setMouse({ lock: !mouse.lock })} aria-label={mouse.lock ? 'Mouse look is on: the mouse is locked to the game (Esc frees it). Turn it off to drag to look instead' : 'Mouse look is off: the mouse is free, drag in the game to look. Turn it on to lock the mouse and look by moving it'} title={mouse.lock ? 'Mouse look: on (Esc frees the mouse)' : 'Mouse look: off (drag to look)'}>🖱</button>}
           <button type="button" className="hh-icon" onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Sound on' : 'Mute'}>{muted ? '🔇' : '🔊'}</button>
           {touch && <button type="button" className={`hh-icon hh-rotate${rotated ? ' on' : ''}`} onClick={() => void rotate()} aria-label={rotated ? 'Turn the game back' : 'Rotate the screen (landscape / portrait)'} title="Rotate">🔄</button>}
           <button type="button" className="hh-icon" onClick={() => (full ? exitFull() : enterFull())} aria-label={full ? 'Exit full screen' : 'Full screen'}>{full ? '🗗' : '⛶'}</button>
@@ -1176,16 +1182,19 @@ export default function HouseGame() {
                   <li><b>⬆️</b> jump over things · <b>🏃</b> run · <b>🪑</b> sit down</li>
                   <li><b>✋</b> by a brick car or the LvTS pickup to drive it (exploring) · <b>✋</b> again to get out</li>
                   <li><b>🗺️</b> map · <b>📋</b> chores · <b>🎥</b> view · <b>🔄</b> rotate · <b>✕</b> quit</li>
+                  <li>At the building site: <b>⛏️ Dig</b> · <b>🪣 Scoop</b> · <b>⬆️ Tip</b> · <b>🪝 Hook</b></li>
                   {SHARED && <li><b>💬</b> chat with other players while exploring</li>}
                 </>
               ) : (
                 <>
-                  <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</li>
-                  <li><b>Mouse</b> look · <kbd>X</kbd> quit</li>
+                  <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows walk</li>
+                  <li><b>Hold a mouse button and drag</b> to look (the mouse stays free for the buttons) · <b>🖱</b> locks it instead</li>
+                  <li><kbd>Esc</kbd> pause (and mouse settings) · <kbd>X</kbd> quit</li>
                   <li><kbd>E</kbd> open doors, talk to the family</li>
                   <li><kbd>Space</kbd> jump over things · <kbd>Shift</kbd> run · <kbd>Z</kbd> sit down</li>
                   <li><kbd>E</kbd> by a brick car or the LvTS pickup to drive it (exploring) · <kbd>E</kbd> again to get out</li>
-                  <li><kbd>M</kbd> map · <kbd>C</kbd> chores · <kbd>V</kbd> view</li>
+                  <li><kbd>M</kbd> map · <kbd>C</kbd> chores · <kbd>V</kbd> view · <kbd>R</kbd> car radio</li>
+                  <li><kbd>Q</kbd> work the machines and the crane at the building site</li>
                   {SHARED && <li><kbd>T</kbd> chat with other players while exploring</li>}
                 </>
               )}
@@ -1216,6 +1225,17 @@ export default function HouseGame() {
           <div className="hh-card hh-card-sm">
             <h3 className="hh-title-sm">Paused</h3>
             <p className="hh-lead">The clock is stopped. Ready when you are.</p>
+            {!touch && (
+              <div className="hh-mouse">
+                <div><span>Mouse</span>
+                  <button type="button" className={!mouse.lock ? 'on' : ''} onClick={() => setMouse({ lock: false })}>Free: drag to look</button>
+                  <button type="button" className={mouse.lock ? 'on' : ''} onClick={() => setMouse({ lock: true })}>Mouse look (locked)</button>
+                </div>
+                <div><span>Look speed</span>
+                  {(['slow', 'normal', 'fast'] as const).map((v) => <button key={v} type="button" className={mouse.speed === v ? 'on' : ''} onClick={() => setMouse({ speed: v })}>{v[0].toUpperCase() + v.slice(1)}</button>)}
+                </div>
+              </div>
+            )}
             <div className="hh-row">
               <button type="button" className="hh-btn" onClick={resume}>Resume</button>
               <button type="button" className="hh-btn hh-btn-ghost" onClick={restart}>Restart</button>
@@ -1509,6 +1529,11 @@ a.hh-riddle-a { justify-content: center; text-decoration: none; }
 .hh-touch-buttons { position: absolute; right: 12px; bottom: 16px; display: grid; grid-template-columns: repeat(2, 52px); gap: 8px; z-index: 2; }
 .hh-touch-buttons .hh-tbtn:last-child:nth-child(odd) { grid-column: span 2; width: 112px; }
 .hh-machine-work { position: absolute; right: 14px; bottom: 132px; z-index: 6; display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-radius: 16px; border: 2px solid #fff; background: #f59e0b; color: #1f2937; font: 800 1.05rem system-ui, sans-serif; box-shadow: 0 6px 18px rgba(0,0,0,0.3); cursor: pointer; touch-action: none; }
+.hh-mouse { display: grid; gap: 8px; margin: 4px 0 14px; }
+.hh-mouse > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: center; }
+.hh-mouse span { font-weight: 700; font-size: 0.85rem; color: #475569; min-width: 86px; text-align: right; }
+.hh-mouse button { font: inherit; font-size: 0.85rem; font-weight: 700; padding: 6px 12px; border-radius: 999px; border: 1.5px solid #cbd5e1; background: #fff; color: #334155; cursor: pointer; }
+.hh-mouse button.on { background: #2563eb; border-color: #2563eb; color: #fff; }
 .hh-machine-work kbd { font-size: 0.75rem; background: rgba(255,255,255,0.7); border-radius: 6px; padding: 1px 6px; }
 .hh-tbtn { width: 52px; height: 52px; border-radius: 16px; border: 2px solid rgba(255,255,255,0.7); background: rgba(15,23,42,0.6); font-size: 1.35rem; color: #fff; touch-action: none; }
 .hh-tbtn.on { background: rgba(37,99,235,0.85); }
