@@ -895,4 +895,19 @@ export const LVTS_KNOWLEDGE: KnowledgeEntry[] = [
       "- Try XOR to see why real AI needs many neurons in layers\n\n" +
       "No sign-in, and nothing is sent anywhere. [Open the Neuron Lab](https://fijianblood.github.io/lvts/neuron-lab/), or read the plain-language guide [How AI learns](https://fijianblood.github.io/lvts/neuron-lab/learn/), from 1943 to chatbots and how to start learning AI at home.",
   },
+  {
+    // The Install button in the footer (src/components/InstallApp.tsx). Keywords all say LvTS, Loma or
+    // Noqublox, so general "how do I install an app" questions still get the right answers.
+    id: 'lvts-app',
+    keywords: [
+      'lvts app', 'install lvts', 'lvts on my phone', 'lvts home screen', 'loma app', 'noqublox app',
+      'lvts android', 'lvts iphone',
+    ],
+    answer:
+      "**The LvTS app**\n\n" +
+      "You can install the LvTS website as a free app, with no app store and nothing to pay:\n" +
+      "- **Android phone, or Chrome or Edge on a computer:** scroll to the bottom of any page and tap **Install the app**\n" +
+      "- **iPhone or iPad:** tap Share (in Safari on iOS 26, tap ••• first, then Share), then **Add to Home Screen**, then **Add**\n\n" +
+      "It opens from your home screen like any app, with Loma, Noqublox and the free tools one tap away. [Open the LvTS site](https://fijianblood.github.io/lvts/)",
+  },
 ];

@@ -1,4 +1,5 @@
 import { CONTACT } from '../data/contact';
+import { InstallAppSection } from './InstallApp';
 
 const linkStyle = { color: '#2563eb', fontWeight: 600, textDecoration: 'none' } as const;
 
@@ -15,6 +16,7 @@ export default function Footer() {
 
       <footer style={{ background: '#f1f5f9', borderTop: '1px solid #e2e8f0', padding: '2.5rem 1.5rem 5rem', textAlign: 'center' }}>
         <div style={{ maxWidth: 700, margin: '0 auto' }}>
+          <InstallAppSection />
           <address style={{ fontStyle: 'normal', fontSize: '0.9rem', color: '#334155', lineHeight: 1.9, marginBottom: '1rem' }}>
             <div style={{ fontWeight: 700, color: '#0f172a' }}>LomaVata Tech Services · {CONTACT.location}</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', columnGap: '1.25rem' }}>

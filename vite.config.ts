@@ -141,18 +141,49 @@ export default defineConfig(({ mode }) => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['favicon.png', 'apple-touch-icon.png'],
+        // The browser fetches the maskable icons itself when someone installs, so they aren't
+        // added to the offline cache every visitor downloads (globPatterns below lists what is).
+        includeManifestIcons: false,
+        // The "LvTS app": what people get when they install the site (the Install button in
+        // src/components/InstallApp.tsx). Icons are made by tools/app-icon (see its render.py);
+        // the screenshots in public/app/ by tools/app-icon/screenshots.py. Re-run both after a redesign.
         manifest: {
+          // Keep id the same as the old start_url, so anyone who already installed it keeps the same app.
+          id: base,
           name: 'LomaVata Tech Services',
           short_name: 'LvTS',
-          description: 'IT Sales Pro, Web Dev, Laptop & PC Repair in Raiwai, Suva, Fiji.',
+          description: 'PS5 & PC repair, websites and free AI tech help from LvTS in Raiwai, Suva, Fiji. Chat with Loma, play Noqublox and use the free tools.',
+          lang: 'en',
+          dir: 'ltr',
+          categories: ['business', 'utilities', 'education'],
           theme_color: '#0f172a',
           background_color: '#0f172a',
           display: 'standalone',
           start_url: base,
           scope: base,
+          // Opening the app again brings back the window that's already open.
+          launch_handler: { client_mode: ['navigate-existing', 'auto'] },
           icons: [
-            { src: 'pwa-192.png', sizes: '192x192', type: 'image/png' },
-            { src: 'pwa-512.png', sizes: '512x512', type: 'image/png' },
+            { src: 'pwa-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+            { src: 'pwa-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+            // Full-bleed versions for Android, which crops icons to a circle or rounded shape.
+            { src: 'pwa-maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+            { src: 'pwa-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          ],
+          // Long-press the app icon (Android) or right-click it (Windows) to jump straight to these.
+          shortcuts: [
+            { name: 'Ask Loma', short_name: 'Loma', description: 'Free AI tech help chat', url: pathFor('ask', base) },
+            { name: 'PS5 & PC repair', short_name: 'Repairs', description: 'Services and repair quotes', url: pathFor('services', base) },
+            { name: 'Play Noqublox', short_name: 'Noqublox', description: 'Explore Raiwai, Suva in 3D', url: pathFor('house', base) },
+            { name: 'Free Tools', short_name: 'Tools', description: 'Image to PDF, PDF merge, photo sketch', url: pathFor('tools', base) },
+          ],
+          // Shown in the install dialog on Android ("narrow") and computers ("wide").
+          screenshots: [
+            { src: 'app/screen-home-phone.webp', sizes: '1080x1920', type: 'image/webp', form_factor: 'narrow', label: 'LvTS home: the 3D workshop in Raiwai' },
+            { src: 'app/screen-services-phone.webp', sizes: '1080x1920', type: 'image/webp', form_factor: 'narrow', label: 'PS5 and PC repair in Suva' },
+            { src: 'app/screen-loma-phone.webp', sizes: '1080x1920', type: 'image/webp', form_factor: 'narrow', label: 'Loma, the free AI tech help chat' },
+            { src: 'app/screen-home-wide.webp', sizes: '1920x1080', type: 'image/webp', form_factor: 'wide', label: 'LvTS home on a computer' },
+            { src: 'app/screen-services-wide.webp', sizes: '1920x1080', type: 'image/webp', form_factor: 'wide', label: 'PS5 and PC repair on a computer' },
           ],
         },
         workbox: {
