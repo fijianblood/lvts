@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: 'Syne'; font-weight: 800; src: url('../../node_modules/@fontsource/syne/files/syne-latin-800-normal.woff2') format('woff2'); }
+  html, body { margin: 0; padding: 0; background: transparent; }
+  #icon { width: 512px; height: 512px; position: relative; overflow: hidden; }
+  svg { display: block; }
+</style>
+</head>
+<body>
+<div id="icon"></div>
+<script>
+// mode: "any" = rounded square with see-through corners, content larger
+//       "full" = full-bleed square (maskable / Apple), content kept inside the 80% safe circle
+const params = new URLSearchParams(location.search);
+const mode = params.get('mode') || 'any';
+const full = mode === 'full';
+const S = 512;
+const r = full ? 0 : 112;            // corner radius for the "any" icon
+const k = 1;                          // design size; the mark is fitted after the font loads
+const cx = S / 2;
+const g = (v) => cx + (v - cx) * k;   // scale a coordinate about the centre
+const svg = `
+<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}" viewBox="0 0 ${S} ${S}">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f172a"/>
+      <stop offset="0.55" stop-color="#1e3a8a"/>
+      <stop offset="1" stop-color="#5b21b6"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.42" r="0.55">
+      <stop offset="0" stop-color="#3b82f6" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#3b82f6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="plug" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#93c5fd"/>
+      <stop offset="1" stop-color="#bfdbfe"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="${S}" height="${S}" rx="${r}" fill="url(#bg)"/>
+  <rect x="0" y="0" width="${S}" height="${S}" rx="${r}" fill="url(#glow)"/>
+  <g id="mark">
+    <text id="word" x="${cx}" y="${g(262)}" text-anchor="middle"
+          font-family="Syne" font-weight="800" font-size="${150 * k}" letter-spacing="${-4 * k}"
+          fill="#ffffff">L<tspan fill="#60a5fa">v</tspan>TS</text>
+    <!-- the cable and plug from the LvTS logo -->
+    <path d="M ${g(96)} ${g(352)} C ${g(150)} ${g(300)}, ${g(200)} ${g(392)}, ${g(262)} ${g(352)}"
+          fill="none" stroke="#60a5fa" stroke-width="${13 * k}" stroke-linecap="round"/>
+    <rect x="${g(258)}" y="${g(335)}" width="${22 * k}" height="${34 * k}" rx="${3 * k}" fill="#1e40af" stroke="#60a5fa" stroke-width="${4 * k}"/>
+    <rect x="${g(286)}" y="${g(327)}" width="${12 * k}" height="${50 * k}" rx="${2 * k}" fill="url(#plug)"/>
+    <rect x="${g(304)}" y="${g(323)}" width="${12 * k}" height="${58 * k}" rx="${2 * k}" fill="url(#plug)"/>
+    <rect x="${g(322)}" y="${g(319)}" width="${12 * k}" height="${66 * k}" rx="${2 * k}" fill="url(#plug)"/>
+    <path d="M ${g(340)} ${g(315)} L ${g(404)} ${g(327)} L ${g(404)} ${g(377)} L ${g(340)} ${g(389)} Z" fill="url(#plug)"/>
+  </g>
+</svg>`;
+document.getElementById('icon').innerHTML = svg;
+document.fonts.ready.then(() => {
+  const mark = document.getElementById('mark');
+  const b = mark.getBBox();
+  // any: fit a 372 x 300 box; full (maskable/Apple): keep the box's corners inside a 190 px circle (safe zone is 204.8)
+  let s;
+  if (full) { s = 190 / Math.hypot(b.width / 2, b.height / 2); }
+  else { s = Math.min(372 / b.width, 300 / b.height); }
+  const tx = cx - (b.x + b.width / 2) * s, ty = cx - (b.y + b.height / 2) * s;
+  mark.setAttribute('transform', `translate(${tx} ${ty}) scale(${s})`);
+  const f = mark.getBoundingClientRect();
+  document.body.dataset.box = [f.left, f.top, f.width, f.height].map(v => v.toFixed(1)).join(',');
+  document.body.dataset.ready = '1';
+});
+</script>
+</body>
+</html>

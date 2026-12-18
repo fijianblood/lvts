@@ -9,6 +9,7 @@ import RewardsPage from './pages/RewardsPage';
 import ToolsPage from './pages/ToolsPage';
 import AskLvtsPage from './pages/AskLvtsPage';
 import ChatWidget from './components/ChatWidget';
+import { InstallAppCard } from './components/InstallApp';
 import MediTrackPage from './pages/MediTrackPage';
 import KidsPage from './pages/KidsPage';
 import LabviewPage from './pages/LabviewPage';
@@ -187,6 +188,7 @@ export default function App() {
       </main>
       <Footer />
       <ChatWidget page={page} />
+      <InstallAppCard page={page} />
     </>
   );
 }
