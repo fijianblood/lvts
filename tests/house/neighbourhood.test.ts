@@ -2,14 +2,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildStaticWorld, roamSolids, doorOBB, bodyOBB, blocked, PLAYER_R, JUMP_ROAM, type OBB, type StaticWorld } from '../../src/game/house/collision.ts';
-import { DOORS, SPAWN, EXPLORE_SPAWN, RAMPS, ROOMS, PROPS, BARRIERS, PROMO_SPOTS, heightAt, floorAt, roomAtLevel, jumpTop, PARKED, MASJID, MASJID_YARD, MCFARLANE, TEMPLE, TEMPLE_GATE, WORLD_EDGE, LOOKOUT_TOP, LOOKOUT_START, UPPER_REACH, ROAD_Y, type GameMode } from '../../src/game/house/layout.ts';
+import { DOORS, SPAWN, EXPLORE_SPAWN, COLLECTIBLES, RAMPS, ROOMS, PROPS, BARRIERS, PROMO_SPOTS, heightAt, floorAt, roomAtLevel, jumpTop, PARKED, MASJID, MASJID_YARD, MCFARLANE, TEMPLE, TEMPLE_GATE, WORLD_EDGE, LOOKOUT_TOP, LOOKOUT_START, UPPER_REACH, ROAD_Y, type GameMode } from '../../src/game/house/layout.ts';
 import { LOOKOUT, climbBox } from '../../src/game/house/towers.ts';
 import { PLACES, lockOBB } from '../../src/game/house/chores.ts';
 import { SHOP_INSIDES } from '../../src/game/house/shopInsides.ts';
 import { USP, USP_BUILDINGS, uspFootprints } from '../../src/game/house/uspCampus.ts';
 import { GARDEN_CITY, GC_UPPER, GC_STAIRS } from '../../src/game/house/gardenCity.ts';
 import { DAMODAR_CITY } from '../../src/game/house/damodarCity.ts';
-import { SHOP_SPOTS, SHOP_LINE, STREET, VISITOR_SPOTS, visitorCharacter } from '../../src/game/house/neighbourhood.ts';
+import { SHOP_SPOTS, SHOP_LINE, STREET, VISITOR_SPOTS, VERANDA_SPOTS, visitorCharacter } from '../../src/game/house/neighbourhood.ts';
 import { handle, memoryStore, LIMITS, type Ctx } from '../../workers/neighbourhood/src/registry.ts';
 import { cleanName, cleanLook } from '../../workers/neighbourhood/src/rules.ts';
 
@@ -448,17 +448,31 @@ test('the LvTS plaque: once on each shop, centre, cinema and USP block, small, a
   }
 });
 
-test('visitors stand in the compound (the front garden) like guests who came, clear of everything, room to walk between; you arrive there too', () => {
+test('visitors stand on the veranda (then in the front garden) like guests who came, clear of everything, room to walk between; you arrive there too', () => {
+  const where = (i: number) => (i < VERANDA_SPOTS ? 'veranda' : 'frontyard');
   for (const mode of ['explore', 'hunt'] as const) {
     const world = buildStaticWorld({ mode });
-    for (const p of VISITOR_SPOTS) {
-      assert.equal(roomAtLevel(p[0], p[2], p[1])?.id, 'frontyard', `visitor spot ${p} is out of the front garden`);
-      assert.ok(Math.abs(p[1] - heightAt(p[0], p[2])) < 1e-9, `visitor spot ${p} isn't on the ground`);
-      assert.equal(blocked([p[0], p[2]], 0.5, world, []), false, `visitor spot ${p} is inside something (${mode})`);
-    }
+    VISITOR_SPOTS.forEach((p, i) => {
+      assert.equal(roomAtLevel(p[0], p[2], p[1])?.id, where(i), `visitor spot ${p} is out of the ${where(i)}`);
+      assert.ok(Math.abs(p[1] - heightAt(p[0], p[2])) < 1e-9, `visitor spot ${p} isn't on the floor`);
+      // on the veranda, a little closer to the furniture and the railing (a person is 0.44 m across)
+      assert.equal(blocked([p[0], p[2]], i < VERANDA_SPOTS ? 0.4 : 0.5, world, []), false, `visitor spot ${p} is inside something (${mode})`);
+    });
   }
-  for (let i = 0; i < VISITOR_SPOTS.length; i++) for (let j = i + 1; j < VISITOR_SPOTS.length; j++) assert.ok(Math.hypot(VISITOR_SPOTS[i][0] - VISITOR_SPOTS[j][0], VISITOR_SPOTS[i][2] - VISITOR_SPOTS[j][2]) >= 1.49, 'two visitors too close to walk between');
-  assert.ok(VISITOR_SPOTS.length >= 24, 'room for as many visitors as before');
+  // room to walk between any two in the same place (the veranda's railing is between the two)
+  for (let i = 0; i < VISITOR_SPOTS.length; i++) for (let j = i + 1; j < VISITOR_SPOTS.length; j++) {
+    if (where(i) !== where(j)) continue;
+    assert.ok(Math.hypot(VISITOR_SPOTS[i][0] - VISITOR_SPOTS[j][0], VISITOR_SPOTS[i][2] - VISITOR_SPOTS[j][2]) >= 1.49, 'two visitors too close to walk between');
+  }
+  assert.ok(VERANDA_SPOTS >= 6, 'room for everyone approved so far on the veranda');
+  assert.ok(VISITOR_SPOTS.length - VERANDA_SPOTS >= 24, 'and as many as before in the garden');
+  // on the veranda, nobody stands in front of the door, in the gate's way, where the hunt starts or on the RAM stick
+  for (const p of VISITOR_SPOTS.slice(0, VERANDA_SPOTS)) {
+    assert.ok(!(p[0] > 6.9 && p[0] < 10.5 && p[2] < 14.2), `visitor at ${p} is in front of the front door`);
+    assert.ok(!(p[0] > 10.9 && p[2] < 14.25), `visitor at ${p} is in the veranda gate's way`);
+    assert.ok(Math.hypot(p[0] - SPAWN.pos[0], p[2] - SPAWN.pos[2]) > 1, `visitor at ${p} is where the hunt starts`);
+    for (const c of COLLECTIBLES) assert.ok(Math.hypot(p[0] - c.pos[0], p[2] - c.pos[2]) > 1, `visitor at ${p} is on ${c.name}`);
+  }
   // exploring, you start just inside the front gate on the driveway, like a visitor arriving
   assert.equal(roomAtLevel(EXPLORE_SPAWN.pos[0], EXPLORE_SPAWN.pos[2], heightAt(EXPLORE_SPAWN.pos[0], EXPLORE_SPAWN.pos[2]))?.id, 'driveway');
   assert.equal(blocked([EXPLORE_SPAWN.pos[0], EXPLORE_SPAWN.pos[2]], 0.4, buildStaticWorld({ mode: 'explore' }), visitors), false);

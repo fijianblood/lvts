@@ -26,7 +26,7 @@ import { loadWardrobe } from './starShop.ts';
 import type { Say } from './talk.ts';
 import { ChoreSystem, type ChoreCallbacks, type ChoreFocus } from './choreSystem.ts';
 import { PLACES } from './chores.ts';
-import { SHOP_SPOTS, SHOP_LINE, VISITOR_SPOTS, shopBox, visitorCharacter, type ShopSpot, type VisitorCharacter } from './neighbourhood.ts';
+import { SHOP_SPOTS, SHOP_LINE, VISITOR_SPOTS, visitorYaw, shopBox, visitorCharacter, type ShopSpot, type VisitorCharacter } from './neighbourhood.ts';
 import { SHOP_PROMOS, type PromoId } from './promos.ts';
 import { Minimap } from './minimap.ts';
 import { shopTall } from './shopInsides.ts';
@@ -2309,7 +2309,7 @@ export class HouseEngine {
     list.slice(0, VISITOR_SPOTS.length).forEach((v, i) => {
       const c = visitorCharacter(v.name, v.look, v.id, false);
       const pos = VISITOR_SPOTS[i];
-      const spot: NpcSpot = { pos, yaw: (i % 3 - 1) * 0.35, pose: 'stand', collide: true };
+      const spot: NpcSpot = { pos, yaw: visitorYaw(i), pose: 'stand', collide: true };
       const rig = buildFigure(c.look, 'stand');
       bakeStatic(rig);
       rig.root.position.set(pos[0], pos[1], pos[2]);

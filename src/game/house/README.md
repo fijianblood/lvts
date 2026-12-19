@@ -70,7 +70,7 @@ Home:
 | Character | Role | Eye height | Perk |
 |---|---|---|---|
 | Hussein | Grandpa | 1.6 m | Sees further: the map clears 8.5 m around him |
-| Josese | Dad | 1.7 m | Tech radar: parts within 7 m show on the map, even through walls |
+| Josese | Developer | 1.7 m | Tech radar: parts within 7 m show on the map, even through walls |
 | Ronlyn | Mum | 1.52 m | Mum always knows: a Cold / Warm / Hot / Very hot pill shows how close the Golden Chip is |
 | Zane | Big brother | 1.55 m | Fastest runner |
 | Mahala | Big sister | 1.15 m | After 6 parts her iPad marks the Golden Chip on the map |
@@ -144,7 +144,8 @@ on them. Baby Aisha babbles, coos and reaches for cuddles instead of talking.
 - **In the game for good.** The character is also sent to the LvTS
   Neighbourhood server (`workers/neighbourhood`). Nobody else sees it until
   LvTS approves it on the hidden admin page, `/neighbours-admin/`. Once
-  approved, it stands on the footpath across the road for everyone who
+  approved, it stands on the front veranda (the first six; any more in the
+  front garden, `VISITOR_SPOTS` in `neighbourhood.ts`) for everyone who
   explores, and you can talk to it. The creator can change or delete it from
   the same card (a new name goes back for approval). Until the server is
   deployed, characters stay on the visitor's own device; nothing breaks.

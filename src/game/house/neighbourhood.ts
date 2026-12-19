@@ -94,15 +94,27 @@ export function unlocked(o: Offer, s: { stars: number; golden: boolean }) {
   return s.golden;
 }
 
-/** Where visitors' characters stand: along the footpath, facing the road. */
-// in the compound, like visitors who've come to the house (Dec 2026: the family are all inside): the front garden,
-// 1.5 m apart so you can walk between them, clear of the treehouse and its ladder
+/**
+ * Where visitors' characters stand, like guests who've come to the house (the family are all inside). On the front
+ * veranda first (the owner, Dec 2026): the first VERANDA_SPOTS of them, 1.5 m apart so you can walk between them,
+ * clear of the furniture, the front door, the veranda gate and where the hunt starts. Any more stand in the front
+ * garden, clear of the treehouse and its ladder.
+ */
+const VERANDA: [number, number, number][] = [
+  // x, z, facing: along the house wall looking out to the garden, by the railing looking in, at the east end looking at the door
+  [2.5, 13.55, Math.PI], [4.0, 13.55, Math.PI], [5.5, 13.55, Math.PI],
+  [3.25, 14.88, 0], [10.3, 14.88, 0.6], [11.8, 14.4, Math.PI / 2],
+];
+export const VERANDA_SPOTS = VERANDA.length;
 export const VISITOR_SPOTS: XYZ[] = ([
+  ...VERANDA.map(([x, z]) => [x, z] as const),
   [-2.1, 16.2], [-0.6, 16.2], [0.9, 16.2], [2.4, 16.2], [3.9, 16.2], [5.4, 16.2], [6.9, 16.2], [8.4, 16.2], [9.9, 16.2],
   [-0.6, 17.7], [0.9, 17.7], [5.4, 17.7], [8.4, 17.7], [9.9, 17.7],
   [-2.1, 19.2], [-0.6, 19.2], [5.4, 19.2], [6.9, 19.2], [8.4, 19.2],
   [-2.1, 20.7], [-0.6, 20.7], [0.9, 20.7], [5.4, 20.7], [8.4, 20.7], [9.9, 20.7],
 ] as const).map(([x, z]) => [x, heightAt(x, z), z] as XYZ);
+/** Which way visitor i faces (on the veranda, as above; in the garden, roughly at the house). */
+export const visitorYaw = (i: number) => (i < VERANDA.length ? VERANDA[i][2] : ((i % 3) - 1) * 0.35);
 
 // ── Turning a visitor's look into a 3D character ───────────────────────────
 const HEIGHT = { kid: 1.25, teen: 1.58, adult: 1.74 } as const;

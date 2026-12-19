@@ -66,7 +66,7 @@ export default function HouseHuntPage({ onNav }: { onNav: (p: string) => void })
         <div style={{ ...card, gridColumn: '1 / -1' }}>
           <div style={h3}><MapIcon size={18} color="#2563eb" /> How to play</div>
           <p style={{ ...p, marginBottom: '0.8rem' }}>
-            Make your own character on the <b>You</b> tab, or pick who you play as: anyone at home (Grandpa Hussein, Dad Josese, Mum Ronlyn, Zane, Mahala or baby Aisha), one of the aunties and uncles, or one of the cousins. Each one moves differently and has a perk. Choose <b>Start the hunt</b> for the timed Golden Chip hunt, or <b>Explore the neighbourhood</b>: you arrive at the front gate like a visitor, with the family inside the house watching TV and round the dining table.
+            Make your own character on the <b>You</b> tab, or pick who you play as: anyone at home (Grandpa Hussein, Josese the developer, Mum Ronlyn, Zane, Mahala or baby Aisha), one of the aunties and uncles, or one of the cousins. Each one moves differently and has a perk. Choose <b>Start the hunt</b> for the timed Golden Chip hunt, or <b>Explore the neighbourhood</b>: you arrive at the front gate like a visitor, with the family inside the house watching TV and round the dining table, and the neighbours' characters on the veranda.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(300px,100%),1fr))', gap: '1rem 1.6rem' }}>
             <div>
