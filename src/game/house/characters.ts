@@ -122,7 +122,7 @@ export const CHARACTERS: Character[] = [
     line: (room) => (room ? `Bula! Something shiny caught my eye in the ${room}.` : 'Vinaka! Now go down the driveway and out the front gate.'),
   },
   {
-    id: 'josese', name: 'Josese Sahib', role: 'Dad', group: 'home',
+    id: 'josese', name: 'Josese Sahib', role: 'Developer', group: 'home',
     perk: 'Tech radar: parts within 7 m show on the map, even through walls',
     look: { height: 1.82, build: 1.3, skin: SKIN.josese, hair: '#16110e', hairStyle: 'afro', beard: true, shirt: '#22262b', print: '#e46a8a', pants: '#8ec5e8', shoes: '#30343a', kind: 'adult' },
     eye: 1.7, walk: 2.6, run: 4.3, radius: 0.28, radar: 7, thirdDist: 2.7,

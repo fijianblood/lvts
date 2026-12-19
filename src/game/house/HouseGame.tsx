@@ -24,6 +24,7 @@ import { ROOM_FINDER_URL } from './sunsetDrive.ts';
 import { raiwaiVehicleFor, type Side } from '../suva/raiwaiLink.ts';
 import { SuvaData } from '../suva/data.ts';
 import type { Menu } from './homeThings.ts';
+import { countdown, countdownText } from './newYear.ts';
 import { readOutfits, saveOutfit, outfitOf, wearing, type Outfit } from './outfits.ts';
 
 // Drive around Suva (OpenStreetMap, the Monsta Autocare car wash): only loaded when someone asks for it
@@ -319,6 +320,12 @@ export default function HouseGame() {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [clothes, setClothes] = useState<Outfit | null>(null);
   const [outfits, setOutfits] = useState(readOutfits);
+  // the New Year countdown (newYear.ts): looked at again every minute, so it goes down when the day changes in Fiji
+  const [newYear, setNewYear] = useState(() => countdown(new Date()));
+  useEffect(() => {
+    const t = window.setInterval(() => setNewYear((c) => { const n = countdown(new Date()); return n?.days === c?.days && n?.year === c?.year ? c : n; }), 60_000);
+    return () => window.clearInterval(t);
+  }, []);
   // asleep in a bed (the screen dims till morning)
   const [asleep, setAsleep] = useState(false);
   // the Build Zone (buildZone.ts): which plot's panel is open, what's typed, and how the build is going
@@ -891,6 +898,7 @@ export default function HouseGame() {
           {mode === 'explore' && <span className="hh-pill" title="Riddle posts solved today (the purple ? posts along McFarlane Road; new riddles every day)">❓ {riddles[0]}/{riddles[1]}</span>}
           {mode === 'explore' && tower && <span className="hh-pill" title="Noqu Tower: floors built by everyone (the building site just past the west end of McFarlane Road)">🏗️ {tower.floors}/{FLOORS_MAX}</span>}
           {mode === 'explore' && hop.time !== null && <span className="hh-pill hh-stars" title={`Hop & Climb${hop.best !== null ? ` · best ${hop.best.toFixed(1)} s` : ''}`}>🧗 {hop.time.toFixed(1)} s</span>}
+          {newYear && <span className="hh-pill hh-ny" title="New Year countdown (Fiji time): one less each new day">🎆 <span className="hh-ny-long">{countdownText(newYear)}</span><span className="hh-ny-short">{newYear.days === 0 ? 'Happy New Year!' : `${newYear.days} day${newYear.days === 1 ? '' : 's'}`}</span></span>}
           {perk && <span className={`hh-pill hh-perk hh-perk-${perk.tone}`} title={perk.title} aria-live="polite">{perk.text}</span>}
           {chores && !chores.baby && (
             <span className="hh-pill hh-stars" title="Stars from chores (kept on this device)">
@@ -1552,6 +1560,8 @@ body.hh-playing .dock, body.hh-playing .lvts-chat-bubble { opacity: 0 !important
 .hh-riddle-a:hover { background: #ede9fe; }
 .hh-riddle-a kbd { font-size: 0.75rem; }
 .hh-riddle { border-color: #a78bfa; }
+.hh-ny { background: #13254a; color: #fde68a; }
+.hh-ny-short { display: none; }
 .hh-clothes { border-color: #fbbf24; width: min(420px, 86%); }
 .hh-clothes-top { display: flex; align-items: center; gap: 10px; }
 .hh-clothes-top svg { flex: none; border-radius: 12px; background: #fef3c7; }
@@ -1655,6 +1665,8 @@ a.hh-riddle-a { justify-content: center; text-decoration: none; }
   .hh-pick-role { font-size: 0.56rem; }
   .hh-tab { padding: 5px 8px; font-size: 0.7rem; }
   .hh-who-name { display: none; }
+  .hh-ny-long { display: none; }
+  .hh-ny-short { display: inline; }
   .hh-cr-label { width: 70px; }
   .hh-sw { width: 22px; height: 22px; }
   .hh-held-name { display: none; }
