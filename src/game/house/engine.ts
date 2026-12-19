@@ -69,6 +69,7 @@ const WAKE_HOUR = 7;
 const RIDDLES_TODAY = 'noqublox-riddles-today';
 import { partModel, goldenChip, palm, bushTree, banana, breadfruit, van, paint, type Finish, type Detail } from './models.ts';
 import { HomeLife } from './homeLife.ts';
+import { countdown, type Countdown } from './newYear.ts';
 import { switchedRoomAt, MENUS, type Menu, type MenuId, type Outcome } from './homeThings.ts';
 import { readOutfits, wearing, type Outfit } from './outfits.ts';
 
@@ -696,6 +697,9 @@ export class HouseEngine {
   private roomGlow = new Map<string, THREE.Mesh>();
   private menuOpen: MenuId | null = null;
   private nextBubble = 0;
+  /** The New Year countdown over the front gate (newYear.ts), and when to look at the date again. */
+  private nySign: { group: THREE.Group; g: CanvasRenderingContext2D; tex: THREE.CanvasTexture; drawn: string } | null = null;
+  private nyCheck = 0;
   private fanSwing = 0;
   /** What each family character wears on this device (outfits.ts), by id. */
   private outfits: Record<string, Outfit> = readOutfits();
@@ -838,6 +842,7 @@ export class HouseEngine {
     this.buildGames();
     this.buildSunset();
     if (isFestive(new Date())) this.buildChristmas();
+    this.buildNewYearSign();
     // the zoo, and the dogs at home
     this.animals = new Animals();
     this.animals.addSeaFish(SEA, 20);
@@ -3797,8 +3802,46 @@ export class HouseEngine {
     for (const [room, m] of this.roomGlow) m.visible = !this.fixit.blackout && this.home.state.lights[room] !== false;
   }
 
+  /** The New Year countdown sign over the front gate, above the Christmas lights (both sides read it). */
+  private buildNewYearSign() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 220;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const face = new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.45, roughness: 0.4 });
+    const navy = paint('#13254a', { finish: 'gloss' });
+    const gy = heightAt(13.975, 21.65), group = new THREE.Group();
+    const board = new THREE.Mesh(new THREE.BoxGeometry(3.35, 0.72, 0.1), [navy, navy, navy, navy, face, face]);
+    board.position.set(13.975, gy + 3.0, 21.9);
+    group.add(board);
+    // on two poles from the gate's pillars
+    for (const x of [12.35, 15.6]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.95, 8), paint('#9aa1aa', { finish: 'metal' }));
+      pole.position.set(x, gy + 2.2, 21.9);
+      group.add(pole);
+    }
+    this.scene.add(group);
+    this.nySign = { group, g: canvas.getContext('2d')!, tex, drawn: '' };
+    this.refreshNewYear();
+  }
+
+  /** Show the countdown for today (Fiji's date), drawing the sign again when the number changes. */
+  private refreshNewYear() {
+    const s = this.nySign;
+    if (!s) return;
+    const c = countdown(new Date());
+    s.group.visible = !!c;
+    const key = c ? `${c.year}:${c.days}` : '';
+    if (!c || key === s.drawn) return;
+    s.drawn = key;
+    drawNewYear(s.g, 1024, 220, c);
+    s.tex.needsUpdate = true;
+  }
+
   /** Home life on a frame: doors and drawers, flames, the TV, steam, the meals; the jobs that finish; the pot bubbling. */
   private stepHome(dt: number) {
+    if (this.time > this.nyCheck) { this.nyCheck = this.time + 10; this.refreshNewYear(); }
     this.home.step(dt, this.time, this.camera.position);
     for (const o of this.home.state.step(this.time)) this.homeOutcome(o);
     if (this.home.state.cooking && this.time > this.nextBubble) {
@@ -5021,4 +5064,25 @@ export class HouseEngine {
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
+}
+
+/** The New Year sign: NEW YEAR 2027 in gold, the days to go in white, a few sparkles. */
+function drawNewYear(g: CanvasRenderingContext2D, w: number, h: number, c: Countdown) {
+  g.fillStyle = '#13254a';
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#f2c230';
+  g.lineWidth = 10;
+  g.strokeRect(8, 8, w - 16, h - 16);
+  g.fillStyle = '#f2c230';
+  for (const [x, y, r] of [[70, 62, 16], [954, 62, 16], [92, 168, 10], [932, 166, 10], [190, 44, 8], [836, 182, 8]]) {
+    g.beginPath();
+    for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4, rr = k % 2 ? r * 0.3 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+    g.fill();
+  }
+  g.textAlign = 'center';
+  g.font = 'bold 54px system-ui, sans-serif';
+  g.fillText(`NEW YEAR ${c.year}`, w / 2, 82);
+  g.fillStyle = '#ffffff';
+  g.font = 'bold 72px system-ui, sans-serif';
+  g.fillText(c.days === 0 ? 'HAPPY NEW YEAR!' : c.days === 1 ? '1 DAY TO GO!' : `${c.days} DAYS TO GO`, w / 2, 172);
 }
