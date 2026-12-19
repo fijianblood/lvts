@@ -23,6 +23,8 @@ import { WorldPill, ChatFeed, ChatPanel } from './SharedWorld.tsx';
 import { ROOM_FINDER_URL } from './sunsetDrive.ts';
 import { raiwaiVehicleFor, type Side } from '../suva/raiwaiLink.ts';
 import { SuvaData } from '../suva/data.ts';
+import type { Menu } from './homeThings.ts';
+import { readOutfits, saveOutfit, outfitOf, wearing, type Outfit } from './outfits.ts';
 
 // Drive around Suva (OpenStreetMap, the Monsta Autocare car wash): only loaded when someone asks for it
 const SuvaDrive = lazy(() => import('../suva/SuvaDrive.tsx'));
@@ -313,6 +315,10 @@ export default function HouseGame() {
   const [hop, setHop] = useState<{ time: number | null; best: number | null }>({ time: null, best: null });
   // the USP Room Finder kiosk at the campus (sunsetDrive.ts)
   const [kiosk, setKiosk] = useState(false);
+  // home life (homeThings.ts): the stove's and Noqu Burger's menus; the clothes card at the wardrobe; what each family character wears
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [clothes, setClothes] = useState<Outfit | null>(null);
+  const [outfits, setOutfits] = useState(readOutfits);
   // asleep in a bed (the screen dims till morning)
   const [asleep, setAsleep] = useState(false);
   // the Build Zone (buildZone.ts): which plot's panel is open, what's typed, and how the build is going
@@ -342,7 +348,7 @@ export default function HouseGame() {
   const inWorld = SHARED && mode === 'explore' && (phase === 'playing' || phase === 'paused');
   const who: JoinWho | null = !inWorld ? null
     : charId === 'me' && mine ? { kind: 'mine', look: mine.look, ...(mine.id && mine.key ? { id: mine.id, key: mine.key } : {}) }
-    : { kind: 'family', id: charId === 'me' ? 'josese' : charId };
+    : { kind: 'family', id: charId === 'me' ? 'josese' : charId, ...(outfits[charId] ? { o: outfits[charId] } : {}) };
   const world = useSharedWorld(engineRef.current, who);
   const openChat = useCallback(() => {
     setChatOpen(true);
@@ -383,6 +389,27 @@ export default function HouseGame() {
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), kind === 'part' ? 1900 : kind === 'star' ? 3600 : kind === 'info' ? 3800 : 4200);
   }, []);
+  /** Pick from the stove's or Noqu Burger's menu (or -1: close it). */
+  const pickMenu = useCallback((choice: number) => {
+    engineRef.current?.pickMenu(choice);
+    setMenu(null);
+    engineRef.current?.setUiOpen(false);
+    if (!touch && engineRef.current?.state === 'playing') engineRef.current.requestLock();
+  }, [touch]);
+  /** Close the clothes card, keeping what you picked (or null: as you were; 'own': your own clothes back). */
+  const closeClothes = useCallback((o: Outfit | 'own' | null) => {
+    const e = engineRef.current, id = e?.character.id;
+    if (e && id && o) {
+      const next = o === 'own' ? null : o;
+      saveOutfit(id, next);
+      setOutfits(readOutfits());
+      e.setOutfit(next);
+      showToast(next ? '👕 Looking good! Friends exploring see your new clothes too.' : '👕 Back in your own clothes.', 'info');
+    }
+    setClothes(null);
+    e?.setUiOpen(false);
+    if (!touch && e?.state === 'playing') e.requestLock();
+  }, [touch, showToast]);
   const closeRiddle = useCallback(() => {
     setRiddle(null);
     engineRef.current?.setUiOpen(false);
@@ -410,6 +437,18 @@ export default function HouseGame() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [riddle, answerRiddle, closeRiddle]);
+  // a menu: 1 to 6 picks, Esc closes; Esc closes the clothes card (as you were); both close when you stop playing
+  useEffect(() => {
+    if (!menu && !clothes) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.code === 'Escape') { ev.preventDefault(); if (menu) pickMenu(-1); else closeClothes(null); return; }
+      const i = menu ? ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(ev.code) : -1;
+      if (menu && i >= 0 && i < menu.options.length) { ev.preventDefault(); pickMenu(i); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menu, clothes, pickMenu, closeClothes]);
+  useEffect(() => { if (phase !== 'playing') { if (menu) pickMenu(-1); if (clothes) closeClothes(null); } }, [phase, menu, clothes, pickMenu, closeClothes]);
   const closeKiosk = useCallback(() => {
     setKiosk(false);
     engineRef.current?.setUiOpen(false);
@@ -555,6 +594,15 @@ export default function HouseGame() {
           onStreet: (st) => setStreet(st),
           onInCar: (v) => setInCar(v),
           onRadio: (name) => setRadioName(name),
+          onMenu: (m) => { setMenu(m); if (m) { setShop(null); setPromo(null); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); } },
+          onClothes: () => {
+            const c = engineRef.current?.character;
+            if (!c) return;
+            setShop(null); setPromo(null);
+            setClothes(outfitOf(wearing(c.look, readOutfits()[c.id])));
+            engineRef.current?.setUiOpen(true);
+            if (document.pointerLockElement) document.exitPointerLock();
+          },
         },
         { touch, baseUrl: BASE },
       );
@@ -933,6 +981,54 @@ export default function HouseGame() {
           <a className="hh-riddle-a" href={ROOM_FINDER_URL} target="_blank" rel="noopener noreferrer" onClick={() => closeKiosk()}>Open the USP Room Finder ↗</a>
         </div>
       )}
+
+      {/* Home life: the stove's menu, or Noqu Burger's counter */}
+      {phase === 'playing' && menu && !talk && (
+        <div className="hh-shop hh-riddle" role="dialog" aria-label={menu.title}>
+          <div className="hh-chores-head">
+            <b>{menu.title}</b>
+            <button type="button" className="hh-talk-x" onPointerDown={(e) => { e.stopPropagation(); pickMenu(-1); }} aria-label="Close">✕</button>
+          </div>
+          <p className="hh-riddle-q">{menu.note}</p>
+          {menu.options.map((o, i) => (
+            <button key={o.label} type="button" className="hh-riddle-a" onPointerDown={(e) => { e.stopPropagation(); pickMenu(i); }}>
+              {!touch && <kbd>{i + 1}</kbd>} {o.emoji} {o.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* The wardrobe: change what the family character you're playing wears (outfits.ts) */}
+      {phase === 'playing' && clothes && !talk && (() => {
+        const c = engineRef.current?.character;
+        if (!c) return null;
+        const set = (k: Partial<Outfit>) => setClothes((o) => (o ? { ...o, ...k } : o));
+        const row = (k: 'shirt' | 'pants', label: string) => (
+          <div className="hh-cr-row"><span className="hh-cr-label">{label}</span>
+            <div className="hh-cr-swatches" role="radiogroup" aria-label={label}>
+              {CLOTHES.map((col) => <button key={col} type="button" role="radio" aria-checked={clothes[k] === col} aria-label={`${label} ${col}`} className={`hh-sw${clothes[k] === col ? ' on' : ''}`} style={{ background: col }} onClick={() => set({ [k]: col })} />)}
+            </div>
+          </div>
+        );
+        return (
+          <div className="hh-shop hh-clothes" role="dialog" aria-label="Change your clothes">
+            <div className="hh-chores-head">
+              <b>👕 {firstName(c)}'s clothes</b>
+              <button type="button" className="hh-talk-x" onPointerDown={(e) => { e.stopPropagation(); closeClothes(null); }} aria-label="Close">✕</button>
+            </div>
+            <div className="hh-clothes-top"><Portrait look={wearing(c.look, clothes)} size={72} /><p className="hh-riddle-q">Pick a top and bottoms. It's saved on this device, and friends exploring see it too.</p></div>
+            {row('shirt', 'Top')}
+            <div className="hh-cr-row"><span className="hh-cr-label">Bottoms</span>
+              <div className="hh-seg"><button type="button" className={!clothes.longPants ? 'on' : ''} onClick={() => set({ longPants: false })}>Shorts</button><button type="button" className={clothes.longPants ? 'on' : ''} onClick={() => set({ longPants: true })}>Long</button></div>
+            </div>
+            {row('pants', 'Bottoms colour')}
+            <div className="hh-row">
+              <button type="button" className="hh-btn" onClick={() => closeClothes(clothes)}>Wear these</button>
+              {outfits[c.id] && <button type="button" className="hh-btn hh-btn-ghost" onClick={() => closeClothes('own')}>My own clothes</button>}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* A riddle post (the Riddle Hunt): pick the answer */}
       {phase === 'playing' && riddle && !talk && (
@@ -1456,6 +1552,10 @@ body.hh-playing .dock, body.hh-playing .lvts-chat-bubble { opacity: 0 !important
 .hh-riddle-a:hover { background: #ede9fe; }
 .hh-riddle-a kbd { font-size: 0.75rem; }
 .hh-riddle { border-color: #a78bfa; }
+.hh-clothes { border-color: #fbbf24; width: min(420px, 86%); }
+.hh-clothes-top { display: flex; align-items: center; gap: 10px; }
+.hh-clothes-top svg { flex: none; border-radius: 12px; background: #fef3c7; }
+.hh-clothes .hh-cr-label { min-width: 84px; font-weight: 700; }
 .hh-build-in { width: 100%; box-sizing: border-box; padding: 9px 11px; border-radius: 10px; border: 1.5px solid #c4b5fd; font: inherit; font-size: 16px; margin-bottom: 8px; }
 .hh-build-ideas { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .hh-build-ideas button { font: inherit; font-size: 0.78rem; padding: 4px 9px; border-radius: 999px; border: 1px solid #ddd6fe; background: #f5f3ff; color: #4c1d95; cursor: pointer; }

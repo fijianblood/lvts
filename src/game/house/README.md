@@ -542,6 +542,40 @@ To test on your computer, put the two lines in `.env.local` like
 Cloudflare Workers Builds builds its own copy of the site: to have the codes
 there too, add the same three values as build variables in its settings.
 
+## Home life (Dec 2026)
+
+The kids' ideas, December 2026. All in `homeThings.ts` (the places and the rules, plain data, tested in
+`tests/house/homeLife.test.ts`) and `homeLife.ts` (the drawings and how they move); the engine asks
+`HomeState` what you can use where you stand (`'home'` focus) and calls `step()` each frame.
+
+- **Light switches** by the door of each room with a ceiling light (10 rooms). Off turns that room's tube
+  lights off (each switched room's lights are their own mesh, `roomGlow` in the engine). Indoors, a lit room
+  stays bright at night; switched off it's dim (a little dim by day), and darker still in a blackout.
+- **Candles** on the dining table, the lounge's coffee table and side table, and the main bedroom's
+  drawers: light them and blow them out. They flicker, and give a little light when the room's dark.
+- **Things that open**: the kitchen fridge (freezer and fridge doors), the pantry, the two top cupboards,
+  the drinks fridge in the dining room, the wardrobe and the bedside drawer. Each door is a panel on the
+  front of the furniture that swings out (`swingAngle`); what's inside is drawn on the front face and only
+  shows once the door's well open. Opening the **wardrobe** offers the clothes card (below).
+- **The TV**: LvTS (the logo the family watch), Noqu Toons, Noqu Weather (game weather, not a real
+  forecast), Noqu Sports, Off. Our own made-up shows, drawn on a canvas in front of the screen, redrawn
+  ten times a second only when you're near. **The fan** in bedroom 3 turns off and on, **the laptop** on
+  the office desk opens to the LvTS website, and **the kettle** boils.
+- **Cooking**: the stove's menu has chicken curry, butter chicken, lamb curry and bean curry. A pot takes
+  12 s (steam, a glowing ring, bubbling), then it's served at one of four places on the dining table with
+  rice and roti. Eat it there. Each dish earns a star the first time in a game.
+- **Noqu Burger**: order at the counter (Noqu Burger, cheeseburger, chicken burger, chips, a cold drink,
+  ice cream; free, so stars stay for the star shops) and eat it from the tray on the table near the door.
+  The menu board on the back wall lists it.
+- **Changing clothes** (`outfits.ts`): pick a top, shorts or long, and a bottoms colour for the family
+  character you're playing (the 16 colours of the character maker). Saved on this device per character,
+  shown on the family member in the house too, and sent to the shared world (`o` on a family join;
+  `cleanOutfit` in the server's `rules.ts`), so friends see it. The baby keeps her own clothes; your own
+  character changes clothes from "Change your character".
+- **Day and night** (`daynight.ts`, `gameHour`): like Minecraft, 15 minutes of day then 5 of night, off the
+  real clock so everyone online has the same day. Sleeping in a bed moves your own clock on to 7 in the
+  morning (`shiftTo`). A notice says when night falls. `?time=` still fixes the hour for previews.
+
 ## Files
 
 | File | What it is |
@@ -564,6 +598,8 @@ there too, add the same three values as build variables in its settings.
 | `uspCampus.ts` | The USP campus you can walk around: its blocks, paths, trees and sign. |
 | `crowd.ts`, `rides.ts` | Shared-world bodies and seats, as plain maths: other players and driven vehicles as boxes to bump into (stretched ahead for the lag), and where each passenger sits and gets out (`tests/house/crowd.test.ts`). |
 | `online.ts`, `SharedWorld.tsx` | The shared world on the game's side: the connection to the server, and the 🌐 pill, chat lines, chat box and report button. |
+| `homeThings.ts`, `homeLife.ts` | Home life: the switches, candles, cupboards, TV and devices, cooking and Noqu Burger (the places and rules, then the drawings). |
+| `outfits.ts` | Changing a family character's clothes: saved per character, shown to friends. |
 | `portrait.tsx` | The little portraits on the picker, the HUD and the admin page. |
 | `../../../workers/neighbourhood/` | The Neighbourhood server (Cloudflare Worker); its own README has the setup steps. |
 | `../../pages/NeighbourhoodAdminPage.tsx` | The hidden page for approving characters. |

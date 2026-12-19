@@ -58,4 +58,14 @@ export class Sfx {
   boing() { this.tone(160, 0, 0.16, 'sine', 0.05); this.tone(320, 0.03, 0.2, 'sine', 0.04); }
   /** Sitting down, or getting up. */
   sit() { this.noise(0, 0.08, 500, 0.03); }
+  /** A light switch. */
+  click() { this.noise(0, 0.03, 2600, 0.05); this.tone(1900, 0, 0.03, 'square', 0.02); }
+  /** Blowing out a candle, or striking a match. */
+  puff() { this.noise(0, 0.22, 900, 0.04); }
+  /** Something cooking in the pot: a few bubbles. */
+  bubble() { for (let i = 0; i < 3; i++) this.tone(220 + i * 90, i * 0.09, 0.07, 'sine', 0.03); }
+  /** The food's ready, the kettle's boiled. */
+  ding() { this.tone(1175, 0, 0.5, 'sine', 0.07); this.tone(1568, 0.12, 0.6, 'sine', 0.05); }
+  /** A mouthful. */
+  munch() { this.noise(0, 0.07, 700, 0.05); this.noise(0.12, 0.07, 650, 0.05); }
 }

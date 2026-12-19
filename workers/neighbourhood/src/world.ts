@@ -3,7 +3,7 @@
 // so it runs inside the Durable Object (WebSockets) or in a test (fakes).
 //
 // The messages (JSON). From a player:
-//   { t: 'join', who: { kind: 'family', id } | { kind: 'mine', look, id?, key? }, p: [x, y, z, yaw] }
+//   { t: 'join', who: { kind: 'family', id, o? } | { kind: 'mine', look, id?, key? }, p: [x, y, z, yaw] }   (o: what the family character wears, rules.ts cleanOutfit)
 //   { t: 'm', p: [x, y, z, yaw, pose?] }   where I am now (a few times a second while moving); pose, when
 //                                          not standing: 1 sitting on a seat, 2 on the ground, 3 on a swing,
 //                                          4 to 9 driving the blue car, the red car, the LvTS pickup, the Nasese bus, the white pickup or the Fiji truck
@@ -19,7 +19,7 @@
 //   { t: 'c', id, text }    { t: 'no', why, text }    { t: 'muted', until }    { t: 'reported', id }
 // "ping" is answered with "pong" by the platform without waking the world.
 
-import { cleanLook, type VisitorLook } from './rules.ts';
+import { cleanLook, cleanOutfit, type VisitorLook, type Outfit } from './rules.ts';
 import { CHAT, CHAT_WHY, cleanChat } from './chat.ts';
 
 export const WORLD = {
@@ -47,7 +47,7 @@ export const CLOSE = { full: 4000, banned: 4001, badJoin: 4002, kicked: 4003, fl
 export const REPORT_WHY = ['rude', 'personal', 'spam', 'other'] as const;
 export type ReportWhy = (typeof REPORT_WHY)[number];
 
-/** A player as everyone else sees them. `f` is the family member they play as; `l` their own character's look. */
+/** A player as everyone else sees them. `f` is the family member they play as (`o`: in what clothes); `l` their own character's look. */
 /** A position: x, y, z, facing, and how they're posed when they aren't standing (POSES). */
 export type Pos = [number, number, number, number] | [number, number, number, number, number];
 /** The poses a player can be in besides standing: sitting on a seat, sitting on the ground, on a swing, and driving a vehicle (4 to POSES). */
@@ -66,13 +66,13 @@ export const isPose = (pose: unknown): pose is number => Number.isInteger(pose) 
 export const PASSENGER_SEATS: readonly number[] = [1, 1, 7, 11, 7, 7, 1, 1, 0, 0, 1];
 /** How near (m, between the middles) a player must be to the vehicle they get into. */
 export const RIDE_REACH = 9;
-export interface Pub { id: string; n: string; f?: string; l?: VisitorLook; p: Pos; /** Riding as a passenger: the driver's id and the seat. */ r?: [string, number] }
+export interface Pub { id: string; n: string; f?: string; o?: Outfit; l?: VisitorLook; p: Pos; /** Riding as a passenger: the driver's id and the seat. */ r?: [string, number] }
 
 /** What's kept with each connection, so the world can be rebuilt after the Durable Object sleeps. */
 export interface Saved {
   visitor: string;
   joinedAt: number;
-  player?: { id: string; num: number; label: string; family?: string; look?: VisitorLook; p: Pos; mutedUntil: number; ride?: { d: string; s: number } };
+  player?: { id: string; num: number; label: string; family?: string; outfit?: Outfit; look?: VisitorLook; p: Pos; mutedUntil: number; ride?: { d: string; s: number } };
 }
 
 /** One connection, as the world sees it (a WebSocket in the Durable Object; a fake in tests). */
@@ -132,7 +132,7 @@ export function cleanPos(raw: unknown): Pos | null {
 
 const pub = (s: Saved): Pub => {
   const p = s.player!;
-  return { id: p.id, n: p.label, ...(p.family ? { f: p.family } : {}), ...(p.look ? { l: p.look } : {}), p: p.p, ...(p.ride ? { r: [p.ride.d, p.ride.s] as [string, number] } : {}) };
+  return { id: p.id, n: p.label, ...(p.family ? { f: p.family } : {}), ...(p.family && p.outfit ? { o: p.outfit } : {}), ...(p.look ? { l: p.look } : {}), p: p.p, ...(p.ride ? { r: [p.ride.d, p.ride.s] as [string, number] } : {}) };
 };
 
 export class World {
@@ -236,8 +236,8 @@ export class World {
     const who = (m.who ?? {}) as Record<string, unknown>;
     if (!pos) { l.conn.close(CLOSE.badJoin, 'bad join'); this.leave(l.conn); return; }
     if (vehicleOf(pos[4]) >= 0 && this.driverOf(vehicleOf(pos[4]))) pos = [pos[0], pos[1], pos[2], pos[3]];   // someone else is driving that one: on foot
-    let family: string | undefined, look: VisitorLook | undefined, name: string | null = null;
-    if (who.kind === 'family' && typeof who.id === 'string' && FAMILY_ID.test(who.id)) family = who.id;
+    let family: string | undefined, outfit: Outfit | undefined, look: VisitorLook | undefined, name: string | null = null;
+    if (who.kind === 'family' && typeof who.id === 'string' && FAMILY_ID.test(who.id)) { family = who.id; outfit = cleanOutfit(who.o) ?? undefined; }
     else if (who.kind === 'mine') {
       look = cleanLook(who.look) ?? undefined;
       if (!look) { l.conn.close(CLOSE.badJoin, 'bad look'); this.leave(l.conn); return; }
@@ -249,7 +249,7 @@ export class World {
     const num = this.freeNumber();
     const label = name ?? `Visitor ${num}`;
     const id = this.hooks.random(6);
-    l.saved.player = { id, num, label, family, look, p: pos, mutedUntil: 0 };
+    l.saved.player = { id, num, label, family, ...(outfit ? { outfit } : {}), look, p: pos, mutedUntil: 0 };
     l.saved.joinedAt = now;
     l.conn.save(l.saved);
     l.conn.send(JSON.stringify({ t: 'welcome', you: id, label, max: WORLD.maxPlayers, chat: CHAT, players: this.players.filter((x) => x.id !== id), parked: [...this.parked].map(([v, at]) => [v, ...at]) }));
