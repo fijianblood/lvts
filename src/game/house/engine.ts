@@ -44,7 +44,7 @@ import { SuvaWorld } from '../suva/world.ts';
 import type { SuvaData } from '../suva/data.ts';
 import { drawMap, type MapSpot } from '../suva/mapDraw.ts';
 import { frame, groupPlacement, toMap, toRaiwai, vecToRaiwai, worldRing, insideEdge, ROAD_OUT, ROAD_OUT_WIDTH, type Frame } from '../suva/raiwaiPlace.ts';
-import { skyAt, hourOf, isDiwali, type Sky } from './daynight.ts';
+import { skyAt, gameHour, shiftTo, isDiwali, type Sky } from './daynight.ts';
 import * as D from './diwali.ts';
 import { PLAN, SIGNS, RAIWAI_TREES, POLE_RUNS, FACE_ANGLE, footprint, houseSpec, rng, type PlanItem } from './raiwaiPlan.ts';
 import { tagBricks, setPlasticCoat } from './bricks.ts';
@@ -68,6 +68,9 @@ const WAKE_HOUR = 7;
 /** Today's Riddle Hunt on this device: the posts solved and how many riddles each has asked (hopClimb.ts readProgress). */
 const RIDDLES_TODAY = 'noqublox-riddles-today';
 import { partModel, goldenChip, palm, bushTree, banana, breadfruit, van, paint, type Finish, type Detail } from './models.ts';
+import { HomeLife } from './homeLife.ts';
+import { switchedRoomAt, MENUS, type Menu, type MenuId, type Outcome } from './homeThings.ts';
+import { readOutfits, wearing, type Outfit } from './outfits.ts';
 
 export type GameState = 'intro' | 'playing' | 'paused' | 'won';
 
@@ -136,6 +139,10 @@ export interface EngineCallbacks extends ChoreCallbacks {
   onInCar?: (inCar: boolean) => void;
   /** The radio's station changed (its name, or null for off). */
   onRadio?: (station: string | null) => void;
+  /** Home life (homeThings.ts): a menu to pick from (the stove, Noqu Burger's counter), or null to close it. Answer with pickMenu(). */
+  onMenu?: (menu: Menu | null) => void;
+  /** You opened the wardrobe: show the clothes card (answer with setOutfit()). */
+  onClothes?: () => void;
 }
 
 export interface EngineOptions { touch: boolean; baseUrl: string }
@@ -530,7 +537,7 @@ interface Item {
   golden: boolean; taken: boolean; seen: boolean; phase: number; base: number;
 }
 interface Burst { mesh: THREE.InstancedMesh; vel: THREE.Vector3[]; t: number }
-type FocusKind = 'door' | 'window' | 'poster' | 'npc' | 'cat' | 'shop' | 'promo' | 'seat' | 'pew' | 'pray' | 'vehicle' | 'ride' | 'riddle' | 'kiosk' | 'plot' | 'buildhere' | 'bed' | 'fix' | 'generator' | 'pet' | 'crane' | ChoreFocus;
+type FocusKind = 'home' | 'door' | 'window' | 'poster' | 'npc' | 'cat' | 'shop' | 'promo' | 'seat' | 'pew' | 'pray' | 'vehicle' | 'ride' | 'riddle' | 'kiosk' | 'plot' | 'buildhere' | 'bed' | 'fix' | 'generator' | 'pet' | 'crane' | ChoreFocus;
 
 const HOP_BEST = 'noqublox-hop-best';
 
@@ -602,7 +609,9 @@ export class HouseEngine {
   /** In the water (swim.ts), and whether you've been told how swimming works. */
   private swimming = false;
   private toldSwim = false;
-  private hourShift = 0;
+  /** How far your own clock runs ahead of everyone's (ms), after a night's sleep. */
+  private clockShift = 0;
+  private nightTold = false;
   private hourNow = 12;
   private sleepUntil = -1;
   private riddleDone: boolean[] = RIDDLE_POSTS.map(() => false);
@@ -682,6 +691,14 @@ export class HouseEngine {
   private fixit = new FixIt();
   private smoke: THREE.Mesh[] = [];
   private lampGlow: THREE.Mesh | null = null;
+  /** Home life (homeLife.ts): switches, candles, cupboards, the TV and devices, cooking, Noqu Burger; and each switched room's ceiling lights. */
+  private home!: HomeLife;
+  private roomGlow = new Map<string, THREE.Mesh>();
+  private menuOpen: MenuId | null = null;
+  private nextBubble = 0;
+  private fanSwing = 0;
+  /** What each family character wears on this device (outfits.ts), by id. */
+  private outfits: Record<string, Outfit> = readOutfits();
   private fixAt: [number, number] = [0, 0];
   private fanHead?: THREE.Object3D;
   private clock?: { tex: THREE.CanvasTexture; redraw: () => void };
@@ -851,6 +868,8 @@ export class HouseEngine {
       onHint: (t) => this.cb.onHint?.(t),
     });
     this.minimap = new Minimap(hud.minimap);   // before the family: picking a character sets up the map
+    this.home = new HomeLife();
+    this.scene.add(this.home.group);
     this.buildFamily();
     this.reset();
     this.setupShadows();
@@ -936,7 +955,14 @@ export class HouseEngine {
 
     // furniture
     const glow: THREE.BufferGeometry[] = [];
-    for (const prim of PROPS) this.addPrim(prim, solid, glow);
+    // the ceiling lights of a room with a light switch go in that room's own glow (homeThings.ts), so the switch can turn them off
+    const glowRooms = new Map<string, THREE.BufferGeometry[]>();
+    for (const prim of PROPS) {
+      const room = prim.kind === 'box' && prim.emissive && !prim.tex ? switchedRoomAt((prim.min[0] + prim.max[0]) / 2, (prim.min[2] + prim.max[2]) / 2) : null;
+      this.addPrim(prim, solid, room ? (glowRooms.get(room) ?? glowRooms.set(room, []).get(room)!) : glow);
+    }
+    const lampMat = new THREE.MeshBasicMaterial({ color: '#fffdf5' });
+    for (const [room, list] of glowRooms) { const m = new THREE.Mesh(mergeGeometries(list), lampMat); this.roomGlow.set(room, m); this.scene.add(m); }
     this.buildSwings();
     // the signs drawn in code (coming-soon boards, the LvTS plaques…): one mesh per texture
     for (const [name, list] of this.namedPlanes) this.scene.add(new THREE.Mesh(mergeGeometries(list), new THREE.MeshStandardMaterial({ map: this.named.get(name) })));
@@ -1840,10 +1866,8 @@ export class HouseEngine {
   private buildFamily() {
     for (const c of CHARACTERS) {
       const spot = NPC_SPOTS[c.id];
-      const rig = buildFigure(c.look, spot.pose, spot.seat ?? 0.45);
       // the ones standing about stroll round near their spot now and then (the kids, Dec 2026), so they keep their arms and legs
-      const strolls = spot.pose === 'stand' && spot.seat === undefined;
-      if (strolls) bakeMoving(rig); else bakeStatic(rig);
+      const { rig, strolls } = this.familyRig(c, spot);
       rig.root.position.set(spot.pos[0], spot.pos[1], spot.pos[2]);
       rig.root.rotation.y = spot.yaw;
       this.scene.add(rig.root);
@@ -2203,7 +2227,7 @@ export class HouseEngine {
       this.scene.remove(this.player.root);
       this.player.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
     }
-    this.player = buildFigure(this.char.look, this.char.crawl ? 'crawl' : 'stand');
+    this.player = buildFigure(wearing(this.char.look, this.outfits[this.char.id]), this.char.crawl ? 'crawl' : 'stand');
     dressFigure(this.player, this.worn);
     this.player.root.visible = this.third;
     this.scene.add(this.player.root);
@@ -3722,6 +3746,7 @@ export class HouseEngine {
       if (done.job === 'power') this.updateDayNight();
     }
     if (this.lampGlow) this.lampGlow.visible = !this.fixit.blackout;
+    this.applyLights();
     // smoke from the broken-down car's bonnet
     const b = this.fixit.broken;
     if (b >= 0 && !this.smoke.length) {
@@ -3746,6 +3771,72 @@ export class HouseEngine {
     this.notice(st ? `📻 ${st.name}` : '📻 Radio off');
   }
 
+  /** Home life (homeThings.ts): what happened when you used something, or when a job finished: heard, said, a menu, stars. */
+  private homeOutcome(o: Outcome) {
+    if (o.sound === 'door') this.sfx.door(true);
+    else if (o.sound) this.sfx[o.sound]();
+    if (o.say) this.notice(o.say);
+    if (o.stars) this.chores.award(o.stars);
+    if (o.menu) { this.menuOpen = o.menu; this.cb.onMenu?.(MENUS[o.menu]); }
+    if (o.clothes) {
+      if (this.char.id === 'me') this.notice('👕 To change your own character\'s clothes, use "Change your character" on the start card.');
+      else this.cb.onClothes?.();
+    }
+    this.applyLights();
+  }
+
+  /** The menu's answer (HouseGame closes its card): the dish to cook or what to order, or -1 for none. */
+  pickMenu(choice: number) {
+    const m = this.menuOpen;
+    this.menuOpen = null;
+    if (m && choice >= 0) this.homeOutcome(this.home.state.pick(m, choice, this.time));
+  }
+
+  /** Each switched room's ceiling lights: on when its switch is on and the power's on. */
+  private applyLights() {
+    for (const [room, m] of this.roomGlow) m.visible = !this.fixit.blackout && this.home.state.lights[room] !== false;
+  }
+
+  /** Home life on a frame: doors and drawers, flames, the TV, steam, the meals; the jobs that finish; the pot bubbling. */
+  private stepHome(dt: number) {
+    this.home.step(dt, this.time, this.camera.position);
+    for (const o of this.home.state.step(this.time)) this.homeOutcome(o);
+    if (this.home.state.cooking && this.time > this.nextBubble) {
+      this.nextBubble = this.time + 1.8;
+      if (roomAt(this.pos[0], this.pos[1])?.id === 'kitchen') this.sfx.bubble();
+    }
+  }
+
+  /** What the character you're playing wears (outfits.ts), or null for their own clothes: on you, and on them as family on this device. */
+  setOutfit(o: Outfit | null) {
+    const id = this.char.id;
+    if (o) this.outfits[id] = o; else delete this.outfits[id];
+    const n = this.npcs.find((x) => x.id === id && !x.visitor);
+    if (n) {
+      const { rig } = this.familyRig(n.char, n.spot);
+      rig.root.position.copy(n.rig.root.position);
+      rig.root.rotation.y = n.rig.root.rotation.y;
+      rig.root.visible = n.rig.root.visible;
+      this.scene.remove(n.rig.root);
+      n.rig.root.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
+      this.scene.add(rig.root);
+      n.rig = rig;
+      n.baseQuat = rig.head.quaternion.clone();
+    }
+    const at = [this.pos[0], this.pos[1]] as const, yaw = this.yaw;
+    this.setCharacter(id);
+    this.pos[0] = at[0]; this.pos[1] = at[1]; this.yaw = yaw;
+  }
+
+  /** A family member's figure for their spot, in what they wear on this device. Those who stroll keep their arms and legs. */
+  private familyRig(c: Character, spot: NpcSpot) {
+    const rig = buildFigure(wearing(c.look, this.outfits[c.id]), spot.pose, spot.seat ?? 0.45);
+    const strolls = spot.pose === 'stand' && spot.seat === undefined;
+    if (strolls) bakeMoving(rig); else bakeStatic(rig);
+    rig.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+    return { rig, strolls };
+  }
+
   /** Use whatever you are looking at: a door, a window or the poster. */
   interact() {
     if (this.state === 'playing' && this.craneOn) { this.leaveCrane(); return; }
@@ -3753,6 +3844,7 @@ export class HouseEngine {
     const f = this.focus;
     if (f.kind === 'crane') { this.enterCrane(); this.sfx.pickup(); return; }
     if (this.riding) { this.alight(); return; }
+    if (f.kind === 'home') { this.homeOutcome(this.home.state.use(f.index, this.time)); return; }
     if (f.kind === 'vehicle' && f.index === this.fixit.broken) { this.notice("It won't start! Fix the engine first: stand by the bonnet. 🔧"); return; }
     if (f.kind === 'vehicle') {
       if (this.driving >= 0) this.exitCar(); else this.enterCar(f.index);
@@ -4038,8 +4130,8 @@ export class HouseEngine {
   /** Point the sky, sun, fill light and fog at the current local time (or the ?time= preview). */
   private updateDayNight(force = false) {
     // Sunset Drive keeps its stretch of road at golden hour (sunsetDrive.ts)
-    // after a night's sleep your day runs on from the morning (this game only)
-    const raw = ((this.timeOverride ?? hourOf(new Date())) + this.hourShift) % 24;
+    // the game's own clock (15 min of day, 5 of night, daynight.ts); after a night's sleep your day runs on from the morning
+    const raw = this.timeOverride ?? gameHour(Date.now() + this.clockShift);
     this.hourNow = raw;
     const hour = this.mode === 'explore' ? sunsetHour(raw, sunsetWeight(this.pos[0], this.pos[1])) : raw;
     const sky: Sky = skyAt(hour);
@@ -4048,9 +4140,18 @@ export class HouseEngine {
     this.hemi.color.copy(sky.hemiSky);
     this.hemi.groundColor.copy(sky.hemiGround);
     // a blackout at home: the lamps and the indoor light go
-    const dark = this.fixit.blackout && this.pos[0] > HOUSE.x0 - 1 && this.pos[0] < HOUSE.x1 + 1 && this.pos[1] > HOUSE.z0 - 1 && this.pos[1] < HOUSE.z1 + 1;
-    this.hemi.intensity = sky.hemiI * (dark ? 0.35 : 1);
-    this.scene.environmentIntensity = sky.env;
+    // indoors the ceiling lights count (homeThings.ts): on, a room is bright even at night; switched off it's dim (a
+    // little dim by day), and darker still in a blackout; lit candles help a little
+    let hemiI = sky.hemiI, env = sky.env;
+    if (this.pos[0] > HOUSE.x0 - 1 && this.pos[0] < HOUSE.x1 + 1 && this.pos[1] > HOUSE.z0 - 1 && this.pos[1] < HOUSE.z1 + 1) {
+      const room = roomAt(this.pos[0], this.pos[1])?.id;
+      const switched = room !== undefined && room !== 'veranda' && this.home?.state.lights[room] !== undefined;
+      if (this.fixit.blackout || (switched && this.home.state.lights[room] === false)) {
+        hemiI = hemiI * (this.fixit.blackout ? 0.35 : isNight(this.hourNow) ? 0.6 : 0.8) + (this.home?.state.candlesIn(room) ?? 0) * 0.1;
+      } else if (switched) { hemiI = Math.max(hemiI, 0.62); env = Math.max(env, 0.28); }
+    }
+    this.hemi.intensity = hemiI;
+    this.scene.environmentIntensity = env;
     this.renderer.toneMappingExposure = sky.exposure;
     (this.scene.fog as THREE.Fog).color.copy(sky.fog);
     if (this.stars) { const m = this.stars.material as THREE.PointsMaterial; m.opacity = sky.stars; this.stars.visible = sky.stars > 0.01; }
@@ -4206,13 +4307,18 @@ export class HouseEngine {
       if (this.mode === 'explore') this.stepSunset();
       if (this.sleepUntil >= 0 && this.time > this.sleepUntil) {
         this.sleepUntil = -1;
-        this.hourShift = (this.hourShift + ((WAKE_HOUR - this.hourNow + 24) % 24)) % 24;
+        this.clockShift += shiftTo(Date.now() + this.clockShift, WAKE_HOUR);
         this.updateDayNight(true);
         this.cb.onSleep?.(false);
         this.cb.onHint?.('☀️ Good morning! Time for chores?');
       }
+      // night falls every 20 minutes (15 of day, 5 of night): say so once a night
+      const night = isNight(this.hourNow);
+      if (night && !this.nightTold && this.timeOverride === undefined && this.sleepUntil < 0) this.notice('🌙 Night time! Sleep in a bed at home to skip it, or stay up: morning comes in 5 minutes.');
+      this.nightTold = night;
       if (this.mode === 'explore' && this.xmasLights.length) this.stepChristmas();
       this.chores.update(dt, this.pos);
+      this.stepHome(dt);
       if (room?.id === 'treehouse' && !this.lookedOut) {
         // the treehouse's reward: from up here you can see the whole compound
         this.lookedOut = true;
@@ -4315,8 +4421,10 @@ export class HouseEngine {
     this.bursts = this.bursts.filter((x) => x.t <= 0.7);
 
     // the fan oscillates and spins
-    if (this.fanHead) {
-      this.fanHead.rotation.y = Math.PI * 0.75 + Math.sin(this.time * 0.6) * 0.7;
+    if (this.fanHead && this.home.state.fan) {
+      // (switched off at the fan, homeThings.ts, it stops where it is)
+      this.fanSwing += dt * 0.6;
+      this.fanHead.rotation.y = Math.PI * 0.75 + Math.sin(this.fanSwing) * 0.7;
       (this.fanHead.userData.blades as THREE.Object3D).rotation.z += dt * 22;
     }
   }
@@ -4463,6 +4571,11 @@ export class HouseEngine {
     if (onPlot >= 0) consider('buildhere', onPlot, this.pos[0], this.pos[1], 1, 0);
     if (this.mode === 'explore') RIDDLE_POSTS.forEach((p, i) => { if (!this.riddleDone[i]) consider('riddle', i, p.x, p.z, 2.4, 0.5); });
     this.chores.candidates(consider);
+    // home life: switches, candles, cupboards, the TV and devices, the stove, the plates, Noqu Burger (homeThings.ts)
+    if (this.driving < 0 && !this.riding) {
+      const here = { room: roomAtLevel(this.pos[0], this.pos[1], this.floorY)?.id, explore: this.mode === 'explore', crawl: !!this.char.crawl };
+      this.home.state.things.forEach((t, i) => { if (this.home.state.available(i, here)) consider('home', i, t.x, t.z, t.reach, t.kind === 'cupboard' || t.kind === 'drawer' ? -0.15 : 0.1); });
+    }
     const b = best as { kind: FocusKind; index: number; score: number } | null;
     this.focus = b ? { kind: b.kind, index: b.index } : null;
     let text = '';
@@ -4483,6 +4596,7 @@ export class HouseEngine {
       }
     }
     if (b?.kind === 'riddle') text = `${key} · Read the riddle`;
+    if (b?.kind === 'home') text = this.home.state.prompt(b.index, key);
     if (b?.kind === 'kiosk') text = `${key} · USP Room Finder (3D campus map)`;
     if (b?.kind === 'bed') text = `${key} · Sleep till morning 💤`;
     if (b?.kind === 'fix') text = `${key} · Fix the ${this.cars[b.index]?.spec.name ?? 'car'}'s engine 🔧 (+${FIX_STARS} ⭐)`;
@@ -4799,6 +4913,9 @@ export class HouseEngine {
       pew: (i = 0) => this.sitInPew(i),
       salah: () => ({ seat: this.seat ? { ...this.seat } : null, salah: this.salah ? { ...this.salah } : null, off: turnToQibla(this.seat?.yaw ?? this.yaw), pose: this.poseNow(), third: this.third, feet: this.floorY, pos: [...this.pos], cam: this.camera.position.toArray(), shown: !!this.player?.root.visible }),
       faceQibla: () => { this.yaw = QIBLA_YAW; },
+      /** Home life (homeThings.ts): its state, and the game clock its jobs run on. */
+      home: () => this.home.state,
+      now: () => this.time,
       air: () => ({ air: this.air, feet: this.floorY, vy: this.vy }),
       character: (id: string) => this.setCharacter(id),
       view: () => this.toggleView(),

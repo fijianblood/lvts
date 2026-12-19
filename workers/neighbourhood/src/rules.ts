@@ -43,6 +43,15 @@ export function cleanName(raw: unknown): string | null {
 const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === 'string' && (list as readonly string[]).includes(v);
 
 /** A look built only from the allowed values, or null. */
+/** What a family character wears (the game's outfits.ts): a top and bottoms in two of the 16 colours, shorts or long. */
+export interface Outfit { shirt: string; pants: string; longPants: boolean }
+export function cleanOutfit(raw: unknown): Outfit | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (!oneOf(CLOTHES, r.shirt) || !oneOf(CLOTHES, r.pants) || typeof r.longPants !== 'boolean') return null;
+  return { shirt: r.shirt, pants: r.pants, longPants: r.longPants };
+}
+
 export function cleanLook(raw: unknown): VisitorLook | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;

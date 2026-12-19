@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HouseEngine } from './engine.ts';
 import { characterById, firstName, type Look } from './characters.ts';
+import { wearing, cleanOutfit } from './outfits.ts';
 import { visitorCharacter } from './neighbourhood.ts';
 import { WorldLink, type JoinWho, type LinkStatus, type Pub, type ReportWhy } from './online.ts';
 import { CHAT } from '../../../workers/neighbourhood/src/chat.ts';
@@ -28,7 +29,7 @@ const STATUS_LINE: Partial<Record<LinkStatus, string>> = {
 
 /** How another player looks, and the small line under their name. */
 function figureOf(p: Pub): { look: Look; crawl: boolean; sub?: string } | null {
-  if (p.f) { const c = characterById(p.f); return { look: c.look, crawl: !!c.crawl, sub: `as ${firstName(c)}` }; }
+  if (p.f) { const c = characterById(p.f); return { look: wearing(c.look, cleanOutfit(p.o)), crawl: !!c.crawl, sub: `as ${firstName(c)}` }; }
   if (p.l) return { look: visitorCharacter(p.n, p.l, p.id, false).look, crawl: false };
   return null;
 }

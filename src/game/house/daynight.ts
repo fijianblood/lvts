@@ -1,8 +1,10 @@
 // Day and night in Noqublox, and when the Diwali lights are lit.
 //
-// The sky, sun and fog follow the player's own clock: it is day when it is day
-// where they are, and dark at night. skyAt(hour) blends a few keyframes (night,
-// the warm glow at sunrise/sunset, and full day) so the change is smooth.
+// The game keeps its own clock, like Minecraft (the kids, Dec 2026): 15 minutes of
+// day, then 5 minutes of night, round and round (gameHour). It runs off the real
+// clock, so everyone online has the same day; sleeping in a bed skips your night.
+// skyAt(hour) blends a few keyframes (night, the warm glow at sunrise/sunset, and
+// full day) so the change is smooth.
 //
 // Diwali: the lights come on only on Diwali day (local date), all day and all
 // night, and are gone the next day. Add each year's date to DIWALI_DATES.
@@ -57,6 +59,34 @@ export function skyAt(hour: number): Sky {
   }
   return blend(NIGHT, NIGHT, 0);
 }
+
+// ── the game's own clock ───────────────────────────────────────────────────
+/** 15 minutes of day, then 5 minutes of night (ms). */
+export const DAY_MS = 15 * 60_000, NIGHT_MS = 5 * 60_000, CYCLE_MS = DAY_MS + NIGHT_MS;
+/** On the clock face: the day runs from 6:00 to 18:45 (when the beds offer sleep), the night from 18:45 round to 6:00. */
+export const DAWN = 6, DUSK = 18.75;
+const NIGHT_H = 24 - DUSK + DAWN;
+const mod = (a: number, n: number) => ((a % n) + n) % n;
+
+/** The game's hour (0–24) at a moment: ms since 1970, plus your own shift after a sleep. */
+export function gameHour(ms: number): number {
+  const t = mod(ms, CYCLE_MS);
+  if (t < DAY_MS) return DAWN + (t / DAY_MS) * (DUSK - DAWN);
+  return mod(DUSK + ((t - DAY_MS) / NIGHT_MS) * NIGHT_H, 24);
+}
+
+/** Where in the cycle (ms) the clock shows `hour`: gameHour turned round. */
+export function cycleAt(hour: number): number {
+  const h = mod(hour, 24);
+  if (h >= DAWN && h < DUSK) return ((h - DAWN) / (DUSK - DAWN)) * DAY_MS;
+  return DAY_MS + (mod(h - DUSK, 24) / NIGHT_H) * NIGHT_MS;
+}
+
+/** How long (ms) to move the clock on so that it shows `hour` at `ms` (never back). */
+export const shiftTo = (ms: number, hour: number) => mod(cycleAt(hour) - mod(ms, CYCLE_MS), CYCLE_MS);
+
+/** Real seconds until the next night (0 if it's night now). */
+export const secondsToNight = (ms: number) => Math.max(0, DAY_MS - mod(ms, CYCLE_MS)) / 1000;
 
 /** A date as a fractional local hour, e.g. 18:30 -> 18.5. */
 export function hourOf(d: Date): number {

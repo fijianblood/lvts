@@ -6,13 +6,14 @@
 import { API } from './neighbourhood.ts';
 import { cleanChat, CHAT_WHY } from '../../../workers/neighbourhood/src/chat.ts';
 import { CLOSE, type Pub, type ReportWhy } from '../../../workers/neighbourhood/src/world.ts';
-import type { VisitorLook } from '../../../workers/neighbourhood/src/rules.ts';
+import type { VisitorLook, Outfit } from '../../../workers/neighbourhood/src/rules.ts';
 
 export type { Pub, ReportWhy };
 export { REPORT_WHY } from '../../../workers/neighbourhood/src/world.ts';
 
 export type LinkStatus = 'off' | 'connecting' | 'online' | 'full' | 'banned' | 'offline';
-export type JoinWho = { kind: 'family'; id: string } | { kind: 'mine'; look: VisitorLook; id?: string; key?: string };
+/** `o`: what the family character wears (outfits.ts), so friends see it. */
+export type JoinWho = { kind: 'family'; id: string; o?: Outfit } | { kind: 'mine'; look: VisitorLook; id?: string; key?: string };
 /** Where you are: x, feet height, z, facing; then how you're posed (sitting, swinging…), left off when you're standing. */
 export type Pos = number[];
 
