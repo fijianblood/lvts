@@ -1,16 +1,11 @@
 // Talking to Loma's Worker (workers/loma): the chat and file uploads.
 
+import { WorkerError } from './workerError';
+
+export { WorkerError };
+
 // Set VITE_LOMA_API (ending in /) to test against a server on this computer.
 export const WORKER_URL: string = import.meta.env.VITE_LOMA_API || 'https://lvts-loma.lomavatatechfiji.workers.dev/';
-
-/** A problem the Worker explained (for example a file Claude couldn't read). Shown to the visitor. */
-export class WorkerError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
 
 /** True for the Worker version before file support, which answers every POST with this. */
 export const isOldWorker = (err: unknown) => err instanceof WorkerError && err.status === 400 && /No messages provided/.test(err.message);
@@ -26,7 +21,7 @@ export async function postChat(messages: unknown, knowledge: string, signal?: Ab
     signal,
   });
   const data = await response.json().catch(() => null);
-  if (!response.ok) throw new WorkerError(response.status, data?.error?.message ?? `Worker error: ${response.status}`);
+  if (!response.ok) throw new WorkerError(response.status, data?.error?.message ?? `Worker error: ${response.status}`, data?.error?.code);
   const content = data?.content;
   if (Array.isArray(content)) {
     const textBlock = content.find((b: { type: string }) => b.type === 'text');
@@ -44,7 +39,7 @@ export async function uploadFile(blob: Blob, name: string, type: string): Promis
   });
   const data = await response.json().catch(() => null);
   if (!response.ok || typeof data?.file_id !== 'string') {
-    throw new WorkerError(response.status, data?.error?.message ?? `Upload failed: ${response.status}`);
+    throw new WorkerError(response.status, data?.error?.message ?? `Upload failed: ${response.status}`, data?.error?.code);
   }
   return data.file_id;
 }

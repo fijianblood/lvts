@@ -21,7 +21,11 @@
 // and RiddleMaker (riddles.ts), which writes each day's new riddles for the Riddle Hunt.
 
 import Anthropic, { toFile } from '@anthropic-ai/sdk';
+import { whenCounterFails } from './limits.ts';
+import type { Usage } from './usage.ts';
 import { LIMITS, allowedOrigin, checkUpload, cleanKnowledge, cleanMessages, splitHandoff } from './validate.ts';
+// The daily counter (a Durable Object).
+export { Usage } from './usage.ts';
 // The Noqublox brick builder, for the Neighbourhood server only (a service binding, no web address).
 export { BrickBuilder } from './bricks.ts';
 // Noqublox's riddle brain, also for the Neighbourhood server only.
@@ -34,6 +38,7 @@ interface Env {
   ANTHROPIC_API_KEY: string;
   LOMA_MODEL?: string;
   DESK: DurableObjectNamespace<LomaDesk>;
+  USAGE: DurableObjectNamespace<Usage>;
   /** More site addresses, comma-separated, for testing on a computer. */
   EXTRA_ORIGINS?: string;
 }
@@ -77,6 +82,24 @@ function json(request: Request, body: unknown, status = 200): Response {
 
 const fail = (request: Request, status: number, message: string) => json(request, { error: { message } }, status);
 
+/** Counts this message or upload; false when the visitor's address is over today's limit (limits.ts). */
+async function allowed(request: Request, env: Env): Promise<boolean> {
+  try {
+    const counter = env.USAGE.get(env.USAGE.idFromName('site'));
+    return await counter.take(request.headers.get('CF-Connecting-IP') ?? 'unknown', 'chat');
+  } catch (err) {
+    console.error('daily counter:', (err as Error).message);
+    return whenCounterFails('chat');
+  }
+}
+
+const overLimit = (request: Request) => json(request, {
+  error: {
+    code: 'daily_limit',
+    message: "Loma has reached today's message limit for your connection. Please try again tomorrow, or message LvTS on WhatsApp 746 6941",
+  },
+}, 429);
+
 /** What to tell the visitor when a Claude API call fails. */
 function claudeError(request: Request, err: unknown): Response {
   if (err instanceof Anthropic.BadRequestError) return fail(request, 400, `Claude could not read that: ${err.message}`);
@@ -91,6 +114,7 @@ function claudeError(request: Request, err: unknown): Response {
 async function upload(request: Request, env: Env): Promise<Response> {
   const check = checkUpload(request.headers.get('Content-Length'), request.headers.get('Content-Type'), request.headers.get('X-File-Name'));
   if (!check.ok) return fail(request, check.status, check.error);
+  if (!(await allowed(request, env))) return overLimit(request);
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   try {
     const file = await toFile(request, check.name, { type: check.type });
@@ -125,6 +149,7 @@ export default {
     const data = (body ?? {}) as { messages?: unknown; knowledge?: unknown };
     const cleaned = cleanMessages(data.messages);
     if (!cleaned.ok) return fail(request, 400, cleaned.error);
+    if (!(await allowed(request, env))) return overLimit(request);
 
     const knowledge = cleanKnowledge(data.knowledge);
     const system = knowledge ? `${SYSTEM_PROMPT}\n\n<lvts_knowledge>\n${knowledge}\n</lvts_knowledge>` : SYSTEM_PROMPT;

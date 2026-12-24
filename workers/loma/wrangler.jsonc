@@ -18,12 +18,23 @@
   },
 
   // The desk (src/deskObject.ts): conversations where a visitor asked for a person.
-  "durable_objects": { "bindings": [{ "name": "DESK", "class_name": "LomaDesk" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LomaDesk"] }],
+  // The daily counter (src/usage.ts, numbers in src/limits.ts): keeps the Claude bill in check.
+  "durable_objects": {
+    "bindings": [
+      { "name": "DESK", "class_name": "LomaDesk" },
+      { "name": "USAGE", "class_name": "Usage" }
+    ]
+  },
+  // Steps already released must never change: add a new tag for each new class.
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["LomaDesk"] },
+    { "tag": "v2", "new_sqlite_classes": ["Usage"] }
+  ],
 
   // Logs in the Cloudflare dashboard (Workers → lvts-loma → Observability).
+  // invocation_logs stays off: those keep request headers, so visitors' internet addresses.
   "observability": {
-    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true, "persist": true }
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false, "persist": true }
   }
 
   // Secret (already saved on the Worker; never committed):

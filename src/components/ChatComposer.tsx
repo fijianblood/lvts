@@ -61,7 +61,8 @@ export default function ChatComposer({ input, setInput, onType, busy, onStop, on
               {a.status === 'reading' ? <Loader2 size={15} className="lvts-spin" /> : a.status === 'error' ? <AlertCircle size={15} /> : a.previewUrl
                 ? <img src={a.previewUrl} alt="" style={{ width: 22, height: 22, objectFit: 'cover', borderRadius: 4 }} />
                 : <FileKindIcon kind={a.kind} />}
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 180 }}>
+              <span role={a.status === 'error' ? 'alert' : undefined}
+                style={a.status === 'error' ? { whiteSpace: 'normal', overflowWrap: 'anywhere' } : { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 180 }}>
                 {a.status === 'error' ? a.error : a.name}
               </span>
               <button type="button" onClick={() => files?.remove(a.id)} aria-label={`Remove ${a.name}`}
@@ -126,8 +127,8 @@ export function ChatSmallPrint() {
         <div id="loma-privacy" role="note"
           style={{ textAlign: 'left', marginBottom: '0.6rem', background: '#fff', border: '1px solid #d8deea', borderRadius: 12, padding: '0.7rem 0.85rem', color: '#475569', lineHeight: 1.55 }}>
           Messages and files you send go to Loma’s AI (Claude, made by Anthropic) only to answer you. Uploaded files expire
-          automatically after 24 hours. If you ask for a person, LvTS can read this chat, and it is deleted 7 days after the last
-          message. Chats with files or with a person are never added to Loma’s shared answers. Please don’t share passwords, PINs or bank details.
+          automatically after 24 hours. Your chat with Loma stays in this browser tab: LvTS doesn’t save it or share it with other
+          visitors. If you ask for a person, LvTS can read this chat, and it is deleted 7 days after the last message. Please don’t share passwords, PINs or bank details.
         </div>
       )}
       <div>AI-generated content may be incorrect</div>

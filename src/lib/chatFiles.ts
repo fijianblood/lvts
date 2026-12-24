@@ -11,7 +11,8 @@ import {
   type ApiBlock, type FileKind, FILE_LIMITS, classifyFile, docxText, isKnownTextName, looksLikeText, pptxSlideText,
   unsupportedReason, xlsxSharedStrings, xlsxSheetText,
 } from './chatPayload';
-import { WorkerError, isOldWorker, uploadFile } from './lomaApi';
+import { isOldWorker, uploadFile } from './lomaApi';
+import { uploadProblem } from './workerError';
 
 export interface Attachment {
   id: string;
@@ -80,12 +81,6 @@ async function readText(file: File, unknownType: boolean): Promise<string> {
   const text = new TextDecoder('utf-8', { fatal: false }).decode(await file.arrayBuffer());
   if (!looksLikeText(text.slice(0, 20000))) throw new Error(unsupportedReason(file.name));
   return text;
-}
-
-/** Turns an upload problem into words for the visitor. */
-function uploadProblem(err: unknown, name: string): string {
-  if (err instanceof WorkerError) return `${name}: ${err.message}.`;
-  return `${name} couldn't be uploaded. Check your connection and try again.`;
 }
 
 /** A photo for a person at LvTS (they joined the chat): prepared here and not uploaded to Claude. */

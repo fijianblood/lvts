@@ -3,138 +3,21 @@ import { type ChatFile, type ChatMessage, WELCOME, findAnswer, uid, LVTS_KNOWLED
 import { type ApiBlock, type ApiMessage, fitHistory, hasFiles, toTextOnly } from './chatPayload';
 import type { Attachment } from './chatFiles';
 import { type LomaReply, WorkerError, isOldWorker, postChat } from './lomaApi';
+import { clearOldLomaMemory } from './lomaMemory';
+import { limitMessage } from './workerError';
 import { DeskSocket, type Entry, type ServerMsg, type Status } from './deskSocket';
 import { photoForDesk } from './deskPhoto';
 
-const LEARNED_KEY = 'lvts_loma_learned_v1';
-
-// ── Supabase ──────────────────────────────────────────────────────────────────
-const SUPABASE_URL = 'https://qcphrnyufiiqifsaqjij.supabase.co';
-const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFjcGhybnl1ZmlpcWlmc2FxamlqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA0MDUzMjEsImV4cCI6MjEwNTk4MTMyMX0.xGp8BKnEuv8QkFv98DfNAq7zRukGZomyfqv1RhwWaRY';
-
-async function saveToSupabase(question: string, answer: string, keywords: string[]) {
-  try {
-    await fetch(`${SUPABASE_URL}/rest/v1/loma_conversations`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': SUPABASE_KEY,
-        'Authorization': `Bearer ${SUPABASE_KEY}`,
-        'Prefer': 'return=minimal',
-      },
-      body: JSON.stringify({ question, answer, keywords }),
-    });
-  } catch {
-    // silent fail
-  }
-}
-
-async function loadFromSupabase(currentQuestion: string): Promise<Array<{ question: string; answer: string }>> {
-  try {
-    // Extract keywords from the current question
-    const keywords = currentQuestion
-      .toLowerCase()
-      .replace(/[^a-z0-9 ]/g, '')
-      .split(' ')
-      .filter(w => w.length > 3);
-
-    // Search for relevant rows matching keywords
-    let relevantRows: Array<{ question: string; answer: string }> = [];
-    if (keywords.length > 0) {
-      const keywordFilter = keywords.map(k => `keywords.cs.{"${k}"}`).join(',');
-      const relevantRes = await fetch(
-        `${SUPABASE_URL}/rest/v1/loma_conversations?select=question,answer&or=(${keywordFilter})&order=helpful_count.desc&limit=15`,
-        {
-          headers: {
-            'apikey': SUPABASE_KEY,
-            'Authorization': `Bearer ${SUPABASE_KEY}`,
-          },
-        }
-      );
-      if (relevantRes.ok) relevantRows = await relevantRes.json();
-    }
-
-    // Always load top 10 most helpful rows as general context
-    const topRes = await fetch(
-      `${SUPABASE_URL}/rest/v1/loma_conversations?select=question,answer&order=helpful_count.desc&limit=10`,
-      {
-        headers: {
-          'apikey': SUPABASE_KEY,
-          'Authorization': `Bearer ${SUPABASE_KEY}`,
-        },
-      }
-    );
-    const topRows = topRes.ok ? await topRes.json() : [];
-
-    // Merge — relevant rows first, then top rows, deduplicated
-    const seen = new Set<string>();
-    const merged: Array<{ question: string; answer: string }> = [];
-    for (const row of [...relevantRows, ...topRows]) {
-      if (!seen.has(row.question)) {
-        seen.add(row.question);
-        merged.push(row);
-      }
-    }
-    return merged;
-  } catch {
-    return [];
-  }
-}
-
-// ── localStorage ──────────────────────────────────────────────────────────────
-function loadLearned(): Array<{ keywords: string[]; answer: string }> {
-  try {
-    return JSON.parse(localStorage.getItem(LEARNED_KEY) || '[]');
-  } catch {
-    return [];
-  }
-}
-
-function saveLearnedEntry(question: string, answer: string): string[] {
-  try {
-    const existing = loadLearned();
-    const keywords = question
-      .toLowerCase()
-      .replace(/[^a-z0-9 ]/g, '')
-      .split(' ')
-      .filter(w => w.length > 3)
-      .slice(0, 6);
-    if (keywords.length === 0) return [];
-    existing.push({ keywords, answer });
-    localStorage.setItem(LEARNED_KEY, JSON.stringify(existing.slice(-100)));
-    return keywords;
-  } catch {
-    return [];
-  }
-}
-
-// ── Knowledge summary ─────────────────────────────────────────────────────────
-async function buildKnowledgeSummary(currentQuestion: string = ''): Promise<string> {
-  const local = loadLearned().slice(-10);
-  const localText = local
-    .map(e => `Q: ${e.keywords.join(', ')}\nA: ${e.answer}`)
-    .join('\n\n');
-
-  const shared = await loadFromSupabase(currentQuestion);
-  const sharedText = shared
-    .map(e => `Q: ${e.question}\nA: ${e.answer}`)
-    .join('\n\n');
-
-  return LVTS_KNOWLEDGE_SUMMARY +
-    (sharedText ? '\n\n--- Shared conversations ---\n\n' + sharedText : '') +
-    (localText ? '\n\n--- Local context ---\n\n' + localText : '');
-}
-
 // ── Claude via Worker ─────────────────────────────────────────────────────────
-async function askClaude(history: ApiMessage[], knowledge: string, signal: AbortSignal): Promise<LomaReply> {
+async function askClaude(history: ApiMessage[], signal: AbortSignal): Promise<LomaReply> {
   const fitted = fitHistory(history);
   try {
-    return await postChat(fitted, knowledge, signal);
+    return await postChat(fitted, LVTS_KNOWLEDGE_SUMMARY, signal);
   } catch (err) {
     // The Worker before file support refuses anything but plain text ("No messages provided").
     // Send the same conversation as text: text files still work, images and PDFs get a note.
     if (isOldWorker(err) && hasFiles(fitted)) {
-      return postChat(toTextOnly(fitted), knowledge, signal);
+      return postChat(toTextOnly(fitted), LVTS_KNOWLEDGE_SUMMARY, signal);
     }
     throw err;
   }
@@ -153,7 +36,7 @@ function saveTicket(t: Ticket | null) {
 
 // The conversation with Loma itself, kept in this browser tab so it follows the visitor through page loads.
 const CHAT_KEY = 'lvts_loma_chat_v1';
-interface SavedChat { messages: ChatMessage[]; history: ApiMessage[]; isPrivate: boolean; /** A question Loma hadn't answered when the page was left: put back in the message box. */ unasked?: string }
+interface SavedChat { messages: ChatMessage[]; history: ApiMessage[]; /** A question Loma hadn't answered when the page was left: put back in the message box. */ unasked?: string }
 function loadChat(): SavedChat | null {
   // A chat with a person comes back from the server instead.
   if (loadTicket()) return null;
@@ -200,8 +83,6 @@ export function useLvtsChat() {
   const [connected, setConnected] = useState(true);
   const hasWelcomed = useRef(!!saved);
   const historyRef = useRef<ApiMessage[]>(saved?.history ?? []);
-  // Once a visitor shares a file or asks for a person, nothing from this conversation is saved to Loma's memory.
-  const privateRef = useRef(saved?.isPrivate ?? false);
   // The latest values, for code that runs after a wait.
   const deskRef = useRef<DeskState>('none');
   const messagesRef = useRef<ChatMessage[]>(messages);
@@ -219,6 +100,15 @@ export function useLvtsChat() {
   /** The whole of the answer being typed out. */
   const typingOut = useRef<{ id: string; text: string; handoff: boolean } | null>(null);
   const streams = useRef<Set<number>>(new Set());
+
+  // Remove what earlier versions saved in the browser. Chats now stay in this tab only.
+  useEffect(() => {
+    try {
+      clearOldLomaMemory(window.localStorage);
+    } catch {
+      // reading window.localStorage throws when the browser blocks storage
+    }
+  }, []);
 
   // Loma is thinking or typing. The visitor can still write: that interrupts her.
   const busy = desk !== 'live' && (isTyping || messages.some(m => m.streaming));
@@ -389,7 +279,6 @@ export function useLvtsChat() {
   function askHuman(name: string, contact: string) {
     setDeskError('');
     if (deskRef.current !== 'none') return;
-    privateRef.current = true;
     starting.current = { name: name.trim(), contact: contact.trim() };
     setDesk('asking');
     connectDesk();
@@ -428,7 +317,7 @@ export function useLvtsChat() {
   const count = messages.length, settled = !messages.some(m => m.streaming);
   useEffect(() => {
     const whole = messagesRef.current.map(m => (m.streaming && m.id === typingOut.current?.id ? { ...m, text: typingOut.current.text, handoff: typingOut.current.handoff, streaming: false } : m));
-    saveChat({ messages: whole, history: historyRef.current, isPrivate: privateRef.current });
+    saveChat({ messages: whole, history: historyRef.current });
   }, [count, settled]);
 
   // After a reload, pick up a chat with LvTS where it was.
@@ -436,7 +325,6 @@ export function useLvtsChat() {
     const t = loadTicket();
     if (!t) return;
     ticket.current = t;
-    privateRef.current = true;
     connectDesk();
     return () => { socket.current?.close(); socket.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -484,20 +372,17 @@ export function useLvtsChat() {
     const mirrored = () => deskRef.current === 'waiting' || deskRef.current === 'loma' || deskRef.current === 'live';
     if (mirrored()) toDesk({ t: 'say', cid: id, text: [trimmed, ...files.map(f => `[Showed Loma a file: ${f.name}]`)].filter(Boolean).join('\n') });
     setIsTyping(true);
-    if (files.length) privateRef.current = true;
     remember({ role: 'user', content: files.length ? [...files.map(f => f.block as ApiBlock), { type: 'text', text: question }] : question });
     const control = new AbortController();
     asking.current = control;
     let reply: LomaReply;
-    let learned = false;
     try {
-      const knowledge = await buildKnowledgeSummary(question);
-      reply = await askClaude(historyRef.current, knowledge, control.signal);
-      learned = true;
+      reply = await askClaude(historyRef.current, control.signal);
     } catch (err) {
       if (mine !== round.current) return;
       console.warn('Claude unavailable, falling back:', err);
-      reply = files.length
+      const limit = limitMessage(err);
+      reply = limit ? { text: `${limit}.`, handoff: true } : files.length
         ? {
             text: err instanceof WorkerError
               ? `Sorry, I couldn't read that: ${err.message}. You can also send it to LvTS on [WhatsApp](https://wa.me/6797466941).`
@@ -511,8 +396,6 @@ export function useLvtsChat() {
     asking.current = null;
     if ((deskRef.current as DeskState) === 'live') { setIsTyping(false); return; }
     remember({ role: 'assistant', content: reply.text });
-    // Private conversations (files, or a person asked for) are never added to Loma's shared memory.
-    if (learned && !privateRef.current) void saveToSupabase(question, reply.text, saveLearnedEntry(question, reply.text));
     const answerId = uid();
     if (mirrored()) toDesk({ t: 'loma', cid: answerId, text: reply.text });
     streamMessage(reply.text, 0, reply.handoff && deskRef.current === 'none', answerId);
@@ -528,7 +411,6 @@ export function useLvtsChat() {
     setIsTyping(false);
     setDeskError('');
     historyRef.current = [];
-    privateRef.current = false;
     streamMessage(WELCOME, 200, false, 'welcome');
   }
 
