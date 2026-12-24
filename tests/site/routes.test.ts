@@ -57,7 +57,8 @@ test('titles and descriptions fit what Google shows', () => {
   assert.equal(new Set(ROUTES.map((r) => r.title)).size, ROUTES.length, 'every title is different');
 });
 
-test('the admin page is kept out of Google', () => {
+test('the admin pages are kept out of Google', () => {
+  assert.equal(routeById('loma-desk')?.index, false);
   assert.equal(routeById('neighbours-admin')?.index, false);
 });
 

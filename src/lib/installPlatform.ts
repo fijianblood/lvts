@@ -65,4 +65,4 @@ export function isSnoozed(snoozedAt: number | null, now: number): boolean {
 }
 
 /** Pages where a card at the top would get in the way (the game, the full-screen chat, webcam games, admin). */
-export const NO_CARD_PAGES = new Set(['house', 'ask', 'ask-old', 'chess', 'hand-tracker', 'neighbours-admin']);
+export const NO_CARD_PAGES = new Set(['house', 'ask', 'ask-old', 'chess', 'hand-tracker', 'neighbours-admin', 'loma-desk']);

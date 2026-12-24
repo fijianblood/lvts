@@ -1,12 +1,12 @@
 import { useRef, useState, type DragEvent } from 'react';
-import { readAttachment, type Attachment } from './chatFiles';
+import { readAttachment, readForPerson, type Attachment } from './chatFiles';
 import { FILE_LIMITS } from './chatPayload';
 import { uid } from './lvtsChat';
 
 // Files attached in Loma's chat before they are sent (used by ChatComposer).
 
-/** Attached files waiting to be sent, and the actions on them. */
-export function useAttachments() {
+/** Attached files waiting to be sent, and the actions on them. `toPerson`: they go to a person at LvTS, not to Claude. */
+export function useAttachments(toPerson = false) {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   // The latest list, so several quick adds can't go over the limit before React re-renders.
   const latest = useRef<Attachment[]>([]);
@@ -29,7 +29,7 @@ export function useAttachments() {
       ...extra.map((f): Attachment => ({ id: uid(), name: f.name, size: f.size, kind: 'unsupported', status: 'error', error: `Only ${FILE_LIMITS.perMessage} files can be sent at once.` })),
     ]);
     for (const p of pending) {
-      void readAttachment(p.file, p.id).then((done) => update((cur) => cur.map((a) => (a.id === p.id ? done : a))));
+      void (toPerson ? readForPerson : readAttachment)(p.file, p.id).then((done) => update((cur) => cur.map((a) => (a.id === p.id ? done : a))));
     }
   }
 

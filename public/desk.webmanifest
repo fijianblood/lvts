@@ -1,0 +1,15 @@
+{
+  "name": "Loma desk",
+  "short_name": "Loma desk",
+  "description": "For LvTS: join a visitor's chat with Loma.",
+  "id": "loma-desk",
+  "start_url": "./loma-desk/",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#1e2a5e",
+  "background_color": "#1e2a5e",
+  "icons": [
+    { "src": "./pwa-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./pwa-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

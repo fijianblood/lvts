@@ -9,3 +9,9 @@ test("Cloudflare's logs do not keep visitors' internet addresses", () => {
   assert.match(config, /"invocation_logs": false/);
   assert.doesNotMatch(config, /"invocation_logs": true/);
 });
+
+test('released database steps stay as they were, and the counter is a new step', () => {
+  const config = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
+  assert.match(config, /"tag": "v1", "new_sqlite_classes": \["LomaDesk"\]/);
+  assert.match(config, /"tag": "v2", "new_sqlite_classes": \["Usage"\]/);
+});

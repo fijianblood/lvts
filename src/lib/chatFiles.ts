@@ -83,6 +83,18 @@ async function readText(file: File, unknownType: boolean): Promise<string> {
   return text;
 }
 
+/** A photo for a person at LvTS (they joined the chat): prepared here and not uploaded to Claude. */
+export async function readForPerson(file: File, id: string): Promise<Attachment> {
+  const kind = classifyFile(file.name, file.type);
+  const base: Attachment = { id, name: file.name, size: file.size, kind, status: 'ready' };
+  if (kind !== 'image') return { ...base, status: 'error', error: 'Only photos can be sent to a person here. Please send other files on WhatsApp.' };
+  try {
+    return { ...base, previewUrl: (await prepareImage(file)).previewUrl };
+  } catch {
+    return { ...base, status: 'error', error: `${file.name} could not be opened.` };
+  }
+}
+
 /** Reads and uploads one attached file. Never throws: problems come back as status 'error' with a reason. */
 export async function readAttachment(file: File, id: string): Promise<Attachment> {
   const kind = classifyFile(file.name, file.type);
