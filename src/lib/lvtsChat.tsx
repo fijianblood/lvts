@@ -1,4 +1,5 @@
 import { LVTS_KNOWLEDGE } from '../data/lvtsKnowledge';
+import type { Source } from './sources';
 
 /** A file shown on a visitor's chat bubble. */
 export interface ChatFile {
@@ -19,6 +20,8 @@ export interface ChatMessage {
   name?: string;
   /** Shows a "Talk to a person" button under the message. */
   handoff?: boolean;
+  /** Web pages Loma used for this answer. */
+  sources?: Source[];
   /** Why it could not be delivered. */
   failed?: string;
 }

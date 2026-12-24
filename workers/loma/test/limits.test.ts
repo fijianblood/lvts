@@ -1,12 +1,13 @@
 // Run with: npm test (in workers/loma)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { type UsageStore, addSearches, addressKey, fijiDay, take, whenCounterFails } from '../src/limits.ts';
+import { type UsageStore, addWeb, addressKey, fijiDay, take, webLeft, whenCounterFails } from '../src/limits.ts';
 
 function memStore(): UsageStore & { days: () => string[] } {
   const m = new Map<string, number>();
   return {
     add(day, key, n) { const k = `${day}|${key}`; const v = (m.get(k) ?? 0) + n; m.set(k, v); return v; },
+    get: (day, key) => m.get(`${day}|${key}`) ?? 0,
     dropBefore(day) { for (const k of m.keys()) if (k.split('|')[0] < day) m.delete(k); },
     days: () => [...new Set([...m.keys()].map((k) => k.split('|')[0]))],
   };
@@ -15,30 +16,33 @@ const noon = new Date('2026-12-24T00:00:00Z'); // noon in Fiji
 
 test('a shared address gets 300 chats, then stops', () => {
   const s = memStore();
-  for (let i = 0; i < 300; i++) assert.equal(take(s, noon, 'a', 'chat'), true);
-  assert.equal(take(s, noon, 'a', 'chat'), false);
-  assert.equal(take(s, noon, 'b', 'chat'), true);
+  for (let i = 0; i < 300; i++) assert.equal(take(s, noon, 'a'), true);
+  assert.equal(take(s, noon, 'a'), false);
+  assert.equal(take(s, noon, 'b'), true);
 });
 
-test('web questions have their own limit of 30', () => {
+test('web questions have their own limit of 30, and only questions that used the web count', () => {
   const s = memStore();
-  for (let i = 0; i < 30; i++) assert.equal(take(s, noon, 'a', 'web'), true);
-  assert.equal(take(s, noon, 'a', 'web'), false);
-  assert.equal(take(s, noon, 'a', 'chat'), true);
+  for (let i = 0; i < 30; i++) { assert.equal(webLeft(s, noon, 'a'), true); addWeb(s, noon, 'a', 0); }
+  assert.equal(webLeft(s, noon, 'a'), false);
+  assert.equal(webLeft(s, noon, 'b'), true);
+  assert.equal(take(s, noon, 'a'), true);
 });
 
 test('the site stops searching at 200 a day', () => {
   const s = memStore();
-  assert.equal(addSearches(s, noon, 199), true);
-  assert.equal(addSearches(s, noon, 1), false);
+  addWeb(s, noon, 'a', 199);
+  assert.equal(webLeft(s, noon, 'b'), true);
+  addWeb(s, noon, 'b', 1);
+  assert.equal(webLeft(s, noon, 'c'), false);
 });
 
 test('the day changes at midnight in Fiji, limits start again and old counts go', () => {
   assert.equal(fijiDay(new Date('2026-12-24T11:59:59Z')), '2026-12-24');
   assert.equal(fijiDay(new Date('2026-12-24T12:00:00Z')), '2026-12-25');
   const s = memStore();
-  for (let i = 0; i < 301; i++) take(s, noon, 'a', 'chat');
-  assert.equal(take(s, new Date('2026-12-24T12:00:00Z'), 'a', 'chat'), true);
+  for (let i = 0; i < 301; i++) take(s, noon, 'a');
+  assert.equal(take(s, new Date('2026-12-24T12:00:00Z'), 'a'), true);
   assert.deepEqual(s.days(), ['2026-12-25']);
 });
 
@@ -50,6 +54,5 @@ test('IPv6 addresses count by network', () => {
 });
 
 test('a broken counter keeps chat open and web closed', () => {
-  assert.equal(whenCounterFails('chat'), true);
-  assert.equal(whenCounterFails('web'), false);
+  assert.deepEqual(whenCounterFails, { chat: true, web: false });
 });

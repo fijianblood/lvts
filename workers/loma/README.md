@@ -21,8 +21,14 @@ Claude.
   address a day (Fiji time). It is high because a school or a mobile network can share
   one address. The counts live in a Durable Object (`src/usage.ts`), which stores only a
   hash of the address with a salt that changes daily. If the counter fails, chat keeps
-  working. The web limits there (30 questions per address, 200 searches for the site)
-  are ready for when Loma gets web access; nothing uses them yet.
+  working and web lookups stop.
+- **The web** (`src/web.ts`): Claude's own web search and page reading. Limits: 3 searches
+  and 5 pages a question, 30 questions that use the web per address a day, 200 searches a
+  day for the site (US$10 per 1,000, plus tokens). It is off in a chat once a file is
+  shared. The stock exchange's site is blocked, and Loma gives no share prices, until SPX
+  and the Reserve Bank of Fiji have answered LvTS. If Claude refuses the web tools, Loma
+  answers without them (look for `web tools refused` in the logs). To switch the web off,
+  set `LOMA_WEB` to `off` in `wrangler.jsonc`.
 - **Who can call it:** only the site's two addresses (GitHub Pages and the
   Cloudflare copy).
 - **Model:** `LOMA_MODEL` in `wrangler.jsonc`.

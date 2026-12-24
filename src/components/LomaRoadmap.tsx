@@ -8,8 +8,8 @@ const EARLY_ACCESS_MESSAGE = "Bula LvTS, I'd like early access to Loma's new fea
 
 const STAGES = [
   {
-    icon: <MessageSquare size={22} />, color: '#16a34a', badge: 'Available now', title: 'Chat and files',
-    desc: 'Ask tech questions any time, and attach a photo, screenshot, PDF, Word, Excel or text file to ask about it.',
+    icon: <MessageSquare size={22} />, color: '#16a34a', badge: 'Available now', title: 'Chat, web and files',
+    desc: 'Ask tech questions any time, send a link or ask Loma to look something up, and attach a photo, screenshot, PDF, Word, Excel or text file to ask about it.',
   },
   {
     icon: <UserRound size={22} />, color: '#2563eb', badge: 'Coming next', title: 'Your own Loma account',

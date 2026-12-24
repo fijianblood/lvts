@@ -126,7 +126,8 @@ export function ChatSmallPrint() {
       {open && (
         <div id="loma-privacy" role="note"
           style={{ textAlign: 'left', marginBottom: '0.6rem', background: '#fff', border: '1px solid #d8deea', borderRadius: 12, padding: '0.7rem 0.85rem', color: '#475569', lineHeight: 1.55 }}>
-          Messages and files you send go to Loma’s AI (Claude, made by Anthropic) only to answer you. Uploaded files expire
+          Messages and files you send go to Loma’s AI (Claude, made by Anthropic) only to answer you. Loma can
+          search the web and open links through Claude, but not in a chat where you’ve shared a file. Uploaded files expire
           automatically after 24 hours. Your chat with Loma stays in this browser tab: LvTS doesn’t save it or share it with other
           visitors. If you ask for a person, LvTS can read this chat, and it is deleted 7 days after the last message. Please don’t share passwords, PINs or bank details.
         </div>

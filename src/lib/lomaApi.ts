@@ -1,5 +1,6 @@
 // Talking to Loma's Worker (workers/loma): the chat and file uploads.
 
+import { type Source, cleanSources } from './sources';
 import { WorkerError } from './workerError';
 
 export { WorkerError };
@@ -10,14 +11,14 @@ export const WORKER_URL: string = import.meta.env.VITE_LOMA_API || 'https://lvts
 /** True for the Worker version before file support, which answers every POST with this. */
 export const isOldWorker = (err: unknown) => err instanceof WorkerError && err.status === 400 && /No messages provided/.test(err.message);
 
-export interface LomaReply { text: string; /** Loma thinks a person should take this one. */ handoff: boolean }
+export interface LomaReply { text: string; /** Loma thinks a person should take this one. */ handoff: boolean; /** Web pages behind the answer. */ sources?: Source[] }
 
-/** Sends the conversation; returns Loma's reply. */
-export async function postChat(messages: unknown, knowledge: string, signal?: AbortSignal): Promise<LomaReply> {
+/** Sends the conversation; returns Loma's reply. `web` false: Loma may not search or open links. */
+export async function postChat(messages: unknown, knowledge: string, web: boolean, signal?: AbortSignal): Promise<LomaReply> {
   const response = await fetch(WORKER_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messages, knowledge }),
+    body: JSON.stringify({ messages, knowledge, web }),
     signal,
   });
   const data = await response.json().catch(() => null);
@@ -25,7 +26,7 @@ export async function postChat(messages: unknown, knowledge: string, signal?: Ab
   const content = data?.content;
   if (Array.isArray(content)) {
     const textBlock = content.find((b: { type: string }) => b.type === 'text');
-    if (textBlock?.text) return { text: textBlock.text, handoff: data.handoff === true };
+    if (textBlock?.text) return { text: textBlock.text, handoff: data.handoff === true, sources: cleanSources(data.sources) };
   }
   throw new Error('No text in response');
 }
