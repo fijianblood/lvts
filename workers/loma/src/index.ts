@@ -4,9 +4,9 @@
 //   POST /upload  - one file as the raw request body (Content-Type: its type,
 //                   X-File-Name: its name). Stored in Claude's Files API, where it
 //                   expires after 24 hours. Answers { file_id }.
-//   POST /        - the chat: { messages, knowledge }. Messages hold text and refer
-//                   to uploaded files by file id. The reply keeps the shape the site
-//                   has always read: { content: [{ type: 'text', text }] }.
+//   POST /        - the chat: { messages, knowledge, web }. Messages hold text and refer
+//                   to uploaded files by file id; web: false keeps a private chat off the
+//                   web. The reply: { content: [{ type: 'text', text }], sources: [{ url, title }] }.
 //   GET /desk     - a WebSocket: a visitor who asked for a person, or LvTS at /loma-desk/ (desk.ts)
 // Files go through /upload so the chat request stays small: Cloudflare's free plan
 // allows only about 10 ms of processing per request, and the upload is passed on
@@ -17,12 +17,14 @@
 //   ADMIN_TOKEN - the desk's key, the same one as the Noqublox admin page (set by the deploy workflow)
 // Setting (wrangler.jsonc "vars"):
 //   LOMA_MODEL - the Claude model Loma uses
+//   LOMA_WEB   - 'on' lets Loma search the web and open links (web.ts)
 // Also: BrickBuilder (bricks.ts), which turns what a Noqublox player types into bricks,
 // and RiddleMaker (riddles.ts), which writes each day's new riddles for the Riddle Hunt.
 
 import Anthropic, { toFile } from '@anthropic-ai/sdk';
 import { whenCounterFails } from './limits.ts';
 import type { Usage } from './usage.ts';
+import { type WebState, runChat } from './web.ts';
 import { LIMITS, allowedOrigin, checkUpload, cleanKnowledge, cleanMessages, splitHandoff } from './validate.ts';
 // The daily counter (a Durable Object).
 export { Usage } from './usage.ts';
@@ -37,6 +39,8 @@ export { LomaDesk } from './deskObject.ts';
 interface Env {
   ANTHROPIC_API_KEY: string;
   LOMA_MODEL?: string;
+  /** 'on' lets Loma search the web and open links. */
+  LOMA_WEB?: string;
   DESK: DurableObjectNamespace<LomaDesk>;
   USAGE: DurableObjectNamespace<Usage>;
   /** More site addresses, comma-separated, for testing on a computer. */
@@ -50,6 +54,7 @@ const SYSTEM_PROMPT = `You are Loma, the friendly assistant on the website of Lo
 
 Help visitors with:
 - Questions about LvTS services, prices and how to reach LvTS, using the LvTS knowledge below.
+- Links they send and things they want looked up, as set out under "The web" below.
 - Everyday tech problems: PCs and laptops, Windows, Wi-Fi and networking, printers, email, websites, security.
 - Files the visitor uploads (photos, screenshots, PDFs, documents, spreadsheets, code, data files): read them and answer the visitor's questions about them. Describe or summarise only what is actually in the file. If a file couldn't be read, or only its name was sent, say so instead of guessing.
 
@@ -82,14 +87,16 @@ function json(request: Request, body: unknown, status = 200): Response {
 
 const fail = (request: Request, status: number, message: string) => json(request, { error: { message } }, status);
 
-/** Counts this message or upload; false when the visitor's address is over today's limit (limits.ts). */
-async function allowed(request: Request, env: Env): Promise<boolean> {
+const address = (request: Request) => request.headers.get('CF-Connecting-IP') ?? 'unknown';
+const counter = (env: Env) => env.USAGE.get(env.USAGE.idFromName('site'));
+
+/** Counts this message or upload, and says what the visitor may still do today (limits.ts). */
+async function allowance(request: Request, env: Env): Promise<{ chat: boolean; web: boolean }> {
   try {
-    const counter = env.USAGE.get(env.USAGE.idFromName('site'));
-    return await counter.take(request.headers.get('CF-Connecting-IP') ?? 'unknown', 'chat');
+    return await counter(env).start(address(request));
   } catch (err) {
     console.error('daily counter:', (err as Error).message);
-    return whenCounterFails('chat');
+    return whenCounterFails;
   }
 }
 
@@ -114,7 +121,7 @@ function claudeError(request: Request, err: unknown): Response {
 async function upload(request: Request, env: Env): Promise<Response> {
   const check = checkUpload(request.headers.get('Content-Length'), request.headers.get('Content-Type'), request.headers.get('X-File-Name'));
   if (!check.ok) return fail(request, check.status, check.error);
-  if (!(await allowed(request, env))) return overLimit(request);
+  if (!(await allowance(request, env)).chat) return overLimit(request);
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   try {
     const file = await toFile(request, check.name, { type: check.type });
@@ -126,7 +133,7 @@ async function upload(request: Request, env: Env): Promise<Response> {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(request) });
     if (new URL(request.url).pathname === '/desk') {
       if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return fail(request, 426, 'WebSocket only');
@@ -146,26 +153,35 @@ export default {
     } catch {
       return fail(request, 400, 'The request is not valid JSON');
     }
-    const data = (body ?? {}) as { messages?: unknown; knowledge?: unknown };
+    const data = (body ?? {}) as { messages?: unknown; knowledge?: unknown; web?: unknown };
     const cleaned = cleanMessages(data.messages);
     if (!cleaned.ok) return fail(request, 400, cleaned.error);
-    if (!(await allowed(request, env))) return overLimit(request);
+    const may = await allowance(request, env);
+    if (!may.chat) return overLimit(request);
+    // Nothing from a file may end up in a search or a web address, even after the file has left the conversation.
+    const web: WebState = env.LOMA_WEB !== 'on' ? 'off' : cleaned.files > 0 || data.web === false ? 'file' : may.web ? 'on' : 'limit';
 
     const knowledge = cleanKnowledge(data.knowledge);
-    const system = knowledge ? `${SYSTEM_PROMPT}\n\n<lvts_knowledge>\n${knowledge}\n</lvts_knowledge>` : SYSTEM_PROMPT;
+    const known = knowledge ? `\n\n<lvts_knowledge>\n${knowledge}\n</lvts_knowledge>` : '';
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
 
     try {
-      const response = await client.messages.create({
+      // Today's date in Fiji: without it Loma can't tell whether a page is old.
+      const today = new Date().toLocaleDateString('en-GB', { timeZone: 'Pacific/Fiji', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      const response = await runChat((p) => client.messages.create({
         model: env.LOMA_MODEL || 'claude-haiku-5-5',
         max_tokens: 16000,
         // Chat answers: low effort keeps replies quick and cheap.
         output_config: { effort: 'low' },
         // Caches the conversation so follow-up questions about the same big file cost much less.
         cache_control: { type: 'ephemeral' },
-        system,
-        messages: cleaned.messages,
-      });
+        system: `${SYSTEM_PROMPT}\n\nToday in Fiji is ${today}.\n\n${p.rules}${known}`,
+        messages: p.messages,
+        ...(p.tools ? { tools: p.tools } : {}),
+      }), cleaned.messages, web);
+      if (response.searches + response.fetches > 0) {
+        ctx.waitUntil(counter(env).usedWeb(address(request), response.searches).catch((err: Error) => console.error('daily counter:', err.message)));
+      }
 
       if (response.stop_reason === 'refusal') {
         return json(request, {
@@ -173,11 +189,9 @@ export default {
           stop_reason: 'refusal',
         });
       }
-      // Send back only the text: thinking blocks stay on the server.
-      const text = response.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n\n').trim();
-      const reply = splitHandoff(text);
+      const reply = splitHandoff(response.text);
       if (!reply.text) return fail(request, 502, 'Loma had no answer');
-      return json(request, { content: [{ type: 'text', text: reply.text }], handoff: reply.handoff, stop_reason: response.stop_reason, model: response.model });
+      return json(request, { content: [{ type: 'text', text: reply.text }], sources: response.sources, handoff: reply.handoff, stop_reason: response.stop_reason, model: response.model });
     } catch (err) {
       return claudeError(request, err);
     }

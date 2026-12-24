@@ -4,20 +4,21 @@ import { type ApiBlock, type ApiMessage, fitHistory, hasFiles, toTextOnly } from
 import type { Attachment } from './chatFiles';
 import { type LomaReply, WorkerError, isOldWorker, postChat } from './lomaApi';
 import { clearOldLomaMemory } from './lomaMemory';
+import type { Source } from './sources';
 import { limitMessage } from './workerError';
 import { DeskSocket, type Entry, type ServerMsg, type Status } from './deskSocket';
 import { photoForDesk } from './deskPhoto';
 
 // ── Claude via Worker ─────────────────────────────────────────────────────────
-async function askClaude(history: ApiMessage[], signal: AbortSignal): Promise<LomaReply> {
+async function askClaude(history: ApiMessage[], web: boolean, signal: AbortSignal): Promise<LomaReply> {
   const fitted = fitHistory(history);
   try {
-    return await postChat(fitted, LVTS_KNOWLEDGE_SUMMARY, signal);
+    return await postChat(fitted, LVTS_KNOWLEDGE_SUMMARY, web, signal);
   } catch (err) {
     // The Worker before file support refuses anything but plain text ("No messages provided").
     // Send the same conversation as text: text files still work, images and PDFs get a note.
     if (isOldWorker(err) && hasFiles(fitted)) {
-      return postChat(toTextOnly(fitted), LVTS_KNOWLEDGE_SUMMARY, signal);
+      return postChat(toTextOnly(fitted), LVTS_KNOWLEDGE_SUMMARY, web, signal);
     }
     throw err;
   }
@@ -36,7 +37,7 @@ function saveTicket(t: Ticket | null) {
 
 // The conversation with Loma itself, kept in this browser tab so it follows the visitor through page loads.
 const CHAT_KEY = 'lvts_loma_chat_v1';
-interface SavedChat { messages: ChatMessage[]; history: ApiMessage[]; /** A question Loma hadn't answered when the page was left: put back in the message box. */ unasked?: string }
+interface SavedChat { messages: ChatMessage[]; history: ApiMessage[]; /** A file was shared, so Loma stays off the web. */ sharedFile?: boolean; /** A question Loma hadn't answered when the page was left: put back in the message box. */ unasked?: string }
 function loadChat(): SavedChat | null {
   // A chat with a person comes back from the server instead.
   if (loadTicket()) return null;
@@ -83,6 +84,8 @@ export function useLvtsChat() {
   const [connected, setConnected] = useState(true);
   const hasWelcomed = useRef(!!saved);
   const historyRef = useRef<ApiMessage[]>(saved?.history ?? []);
+  // Once a file is shared, Loma stays off the web in this chat, so nothing in it can end up in a search.
+  const sharedFile = useRef(saved?.sharedFile ?? false);
   // The latest values, for code that runs after a wait.
   const deskRef = useRef<DeskState>('none');
   const messagesRef = useRef<ChatMessage[]>(messages);
@@ -121,7 +124,7 @@ export function useLvtsChat() {
   function remember(m: ApiMessage) { historyRef.current = [...historyRef.current, m].slice(-10); }
   function note(text: string, handoff = false) { change(prev => [...prev, { id: uid(), role: 'note', text, at: Date.now(), handoff }]); }
 
-  function streamMessage(fullText: string, initialDelay = 0, handoff = false, id = uid()) {
+  function streamMessage(fullText: string, initialDelay = 0, handoff = false, id = uid(), sources?: Source[]) {
     const timeout = window.setTimeout(() => {
       streams.current.delete(timeout);
       setIsTyping(false);
@@ -132,7 +135,7 @@ export function useLvtsChat() {
         // About the same time for a long answer as for a short one.
         i += Math.max(2, Math.ceil(fullText.length / 120));
         const done = i >= fullText.length;
-        change(prev => prev.map(m => (m.id === id ? { ...m, text: fullText.slice(0, i), streaming: !done, handoff: done && handoff } : m)));
+        change(prev => prev.map(m => (m.id === id ? { ...m, text: fullText.slice(0, i), streaming: !done, handoff: done && handoff, sources: done ? sources : undefined } : m)));
         if (done) { window.clearInterval(interval); streams.current.delete(interval); }
       }, 18);
       streams.current.add(interval);
@@ -317,7 +320,7 @@ export function useLvtsChat() {
   const count = messages.length, settled = !messages.some(m => m.streaming);
   useEffect(() => {
     const whole = messagesRef.current.map(m => (m.streaming && m.id === typingOut.current?.id ? { ...m, text: typingOut.current.text, handoff: typingOut.current.handoff, streaming: false } : m));
-    saveChat({ messages: whole, history: historyRef.current });
+    saveChat({ messages: whole, history: historyRef.current, sharedFile: sharedFile.current });
   }, [count, settled]);
 
   // After a reload, pick up a chat with LvTS where it was.
@@ -372,12 +375,13 @@ export function useLvtsChat() {
     const mirrored = () => deskRef.current === 'waiting' || deskRef.current === 'loma' || deskRef.current === 'live';
     if (mirrored()) toDesk({ t: 'say', cid: id, text: [trimmed, ...files.map(f => `[Showed Loma a file: ${f.name}]`)].filter(Boolean).join('\n') });
     setIsTyping(true);
+    if (files.length) sharedFile.current = true;
     remember({ role: 'user', content: files.length ? [...files.map(f => f.block as ApiBlock), { type: 'text', text: question }] : question });
     const control = new AbortController();
     asking.current = control;
     let reply: LomaReply;
     try {
-      reply = await askClaude(historyRef.current, control.signal);
+      reply = await askClaude(historyRef.current, !sharedFile.current, control.signal);
     } catch (err) {
       if (mine !== round.current) return;
       console.warn('Claude unavailable, falling back:', err);
@@ -398,7 +402,7 @@ export function useLvtsChat() {
     remember({ role: 'assistant', content: reply.text });
     const answerId = uid();
     if (mirrored()) toDesk({ t: 'loma', cid: answerId, text: reply.text });
-    streamMessage(reply.text, 0, reply.handoff && deskRef.current === 'none', answerId);
+    streamMessage(reply.text, 0, reply.handoff && deskRef.current === 'none', answerId, reply.sources);
   }
 
   function resetChat() {
@@ -411,6 +415,7 @@ export function useLvtsChat() {
     setIsTyping(false);
     setDeskError('');
     historyRef.current = [];
+    sharedFile.current = false;
     streamMessage(WELCOME, 200, false, 'welcome');
   }
 

@@ -66,6 +66,9 @@ Each page has its own Google title, description and link-preview image.
 - **Stage 1, make it safe** (PR #79): shared answers off (nothing from one visitor's chat reaches another), 300 messages
   plus uploads a day per internet address (`workers/loma/src/limits.ts`), request logs off because they hold addresses.
   By hand after merging: run `supabase/migrations/002_lock_loma_conversations.sql` in the old Supabase project.
+- **Stage 2, web and links** (`workers/loma/src/web.ts`): Loma searches the web and opens links, and lists the pages she looked
+  at under the answer. Off in a chat once a file is shared. No SPX share prices until SPX and the Reserve Bank of Fiji
+  answer. Off switch: `LOMA_WEB` in `workers/loma/wrangler.jsonc`.
 - Describe it to visitors as an "AI assistant" (its brain is Claude by Anthropic).
 - Plan: accounts (sign in by email link, owner-only to start), saved chats, memory, then files,
   then MediTrack in accounts, then customer accounts. The database setup is ready in

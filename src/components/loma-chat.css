@@ -131,3 +131,10 @@ body.ld-on nav:has(.dock) { display: none !important; }
   .ld-chat .lc-head { padding-top: max(14px, env(safe-area-inset-top)); }
   .ld-back { display: grid; }
 }
+
+/* The web pages behind an answer */
+.lc-sources { margin-top: 0.55rem; padding-top: 0.5rem; border-top: 1px solid #e2e8f0; font-size: 0.78rem; line-height: 1.45; color: #475569; }
+.lc-sources ul { list-style: none; margin: 0.15rem 0 0; padding: 0; }
+.lc-sources li { padding: 0.25rem 0; overflow-wrap: anywhere; }
+.lc-sources a { color: #1d4ed8; text-decoration: underline; }
+.lc-sources span { color: #64748b; }

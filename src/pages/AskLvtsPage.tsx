@@ -26,7 +26,7 @@ export default function AskLvtsPage() {
           <span className="grad-text">Loma</span>
         </h1>
         <p style={{ color: '#64748b', fontSize: '1rem', lineHeight: 1.75 }}>
-          Ask about PC and laptop problems, Windows, websites or our store, or attach a photo, screenshot, PDF or document and ask about it. Need a person? Tap the headset and LvTS can join the chat.
+          Ask about PC and laptop problems, Windows, websites or our store, send a link, ask Loma to look something up, or attach a photo, screenshot, PDF or document and ask about it. Need a person? Tap the headset and LvTS can join the chat.
         </p>
       </div>
 

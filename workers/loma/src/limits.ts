@@ -2,13 +2,10 @@
 // Plain rules with no Cloudflare imports, so test/limits.test.ts can run them with
 // node --test. The counts are kept by the Usage Durable Object (usage.ts).
 
-/** 'chat': a message or an upload. 'web': a question that looks something up online. */
-export type UsageKind = 'chat' | 'web';
-
 export const DAILY = {
   /** Messages plus uploads per internet address. High because a school or a mobile network can share one address. */
   chatPerVisitor: 300,
-  /** Web or GitHub questions per internet address. */
+  /** Questions that looked something up online, per internet address. */
   webPerVisitor: 30,
   /** Web searches for the whole site. */
   searchesPerSite: 200,
@@ -17,6 +14,8 @@ export const DAILY = {
 export interface UsageStore {
   /** Adds n and returns the new total for that day and key. */
   add(day: string, key: string, n: number): number;
+  /** The total for that day and key; 0 when there is none. */
+  get(day: string, key: string): number;
   /** Forgets every day before this one. */
   dropBefore(day: string): void;
 }
@@ -37,22 +36,26 @@ export function addressKey(ip: string): string {
   return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':');
 }
 
-/** Counts one use; false when the visitor is over today's limit. */
-export function take(store: UsageStore, now: Date, visitor: string, kind: UsageKind): boolean {
+/** Counts one message or upload; false when the visitor is over today's limit. */
+export function take(store: UsageStore, now: Date, visitor: string): boolean {
   const day = fijiDay(now);
   store.dropBefore(day);
-  const limit = kind === 'web' ? DAILY.webPerVisitor : DAILY.chatPerVisitor;
-  return store.add(day, `${kind}:${visitor}`, 1) <= limit;
+  return store.add(day, `chat:${visitor}`, 1) <= DAILY.chatPerVisitor;
 }
 
-/** Counts searches made for the whole site; false once today's total reaches the limit. */
-export function addSearches(store: UsageStore, now: Date, n: number): boolean {
+/** Whether this visitor, and the site, may still look things up today. Counts nothing: most messages don't use the web. */
+export function webLeft(store: UsageStore, now: Date, visitor: string): boolean {
+  const day = fijiDay(now);
+  return store.get(day, `web:${visitor}`) < DAILY.webPerVisitor && store.get(day, 'searches') < DAILY.searchesPerSite;
+}
+
+/** Counts a question that used the web, and the searches it made. Questions asked at the same moment can go slightly over. */
+export function addWeb(store: UsageStore, now: Date, visitor: string, searches: number): void {
   const day = fijiDay(now);
   store.dropBefore(day);
-  return store.add(day, 'searches', n) < DAILY.searchesPerSite;
+  store.add(day, `web:${visitor}`, 1);
+  if (searches > 0) store.add(day, 'searches', searches);
 }
 
 /** If the counter can't be reached: ordinary chat keeps working, web lookups (which cost more) stop. */
-export function whenCounterFails(kind: UsageKind): boolean {
-  return kind === 'chat';
-}
+export const whenCounterFails = { chat: true, web: false };

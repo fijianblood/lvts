@@ -20,6 +20,12 @@ export function MessageRow({ message: m, mine, children }: { message: ChatMessag
         {photo ? <a href={photo} target="_blank" rel="noopener noreferrer"><img className="lc-photo" src={photo} alt={m.files![0].name} /></a> : m.files && <BubbleFiles files={m.files} />}
         {markdown ? <div className="lc-md"><ReactMarkdown components={markdownComponents}>{m.text}</ReactMarkdown></div>
           : m.text && <div className={`lc-plain${m.streaming ? ' lc-typing' : ''}`}>{m.text}</div>}
+        {!!m.sources?.length && (
+          <div className="lc-sources">
+            <div>Pages Loma looked at</div>
+            <ul>{m.sources.map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer nofollow">{s.title}</a> {s.title !== s.site && <span>{s.site}</span>}</li>)}</ul>
+          </div>
+        )}
         {children}
         {m.failed && <div className="lc-failed" role="alert">Not sent. {m.failed}</div>}
         {!m.streaming && <span className="lc-time">{timeOf(m.at)}</span>}
