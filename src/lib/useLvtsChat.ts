@@ -4,6 +4,7 @@ import { type ApiBlock, type ApiMessage, fitHistory, hasFiles, toTextOnly } from
 import type { Attachment } from './chatFiles';
 import { WorkerError, isOldWorker, postChat } from './lomaApi';
 import { clearOldLomaMemory } from './lomaMemory';
+import { limitMessage } from './workerError';
 
 // ── Claude via Worker ─────────────────────────────────────────────────────────
 async function askClaude(history: ApiMessage[]): Promise<string> {
@@ -95,7 +96,8 @@ export function useLvtsChat(autoWelcome: boolean) {
       streamMessage(answer, 0);
     } catch (err) {
       console.warn('Claude unavailable, falling back:', err);
-      const reply = files.length
+      const limit = limitMessage(err);
+      const reply = limit ? `${limit}.` : files.length
         ? (err instanceof WorkerError
             ? `Sorry, I couldn't read that: ${err.message}. You can also send it to LvTS on [WhatsApp](https://wa.me/6797466941).`
             : "Sorry, I couldn't read your file just now. Please try again in a moment, or send it to LvTS on [WhatsApp](https://wa.me/6797466941).")
