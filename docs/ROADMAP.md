@@ -61,8 +61,9 @@ Last updated: 7 December 2026.
   as the Worker secret `ANTHROPIC_API_KEY`. Visitors can attach photos, PDFs,
   Word/Excel/PowerPoint and text files (up to 50 MB each, stored in Claude's Files
   API for 24 hours), and minimize the chat. The privacy note is behind a small
-  "Privacy" link under the message box. Shared answers in
-  Supabase (`loma_conversations`); conversations with files are never saved there.
+  "Privacy" link under the message box. Shared answers
+  (Supabase `loma_conversations`) were turned off in December 2026: Loma remembers only the
+  current chat, and nothing is saved or shared between visitors.
 
 ## Noqublox: the kids' ideas (13 Dec 2026)
 
@@ -100,10 +101,9 @@ Proposed stack (services already in use):
 
 Steps:
 
-1. **Lock down security first.** The Supabase key in `src/lib/useLvtsChat.ts`
-   is public (normal for Supabase), so `loma_conversations` must have
-   row-level security that limits what that key can do. Check and fix before
-   any personal data goes in.
+1. **Lock down security first.** The site no longer uses `loma_conversations`.
+   Run `supabase/migrations/002_lock_loma_conversations.sql` in Supabase to close the
+   old table to the public before any personal data goes in.
 2. **Accounts and memory:** sign-in (email and/or Google), saved chats, saved
    facts per person.
 3. **Photos and PDFs:** private per account; Loma can read them.

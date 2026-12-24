@@ -124,8 +124,8 @@ function PrivacyLink() {
         <div id="loma-privacy" role="note"
           style={{ textAlign: 'left', marginTop: '0.35rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '0.6rem 0.75rem', fontSize: '0.72rem', color: '#475569', lineHeight: 1.55 }}>
           Messages and files you send go to Loma’s AI (Claude, made by Anthropic) only to answer you. Uploaded files expire
-          automatically after 24 hours, and LvTS doesn’t keep them. Chats that include files are never added to Loma’s shared
-          answers. Please don’t share passwords, PINs or bank details.
+          automatically after 24 hours, and LvTS doesn’t keep them. LvTS doesn’t save your chats or share them with other
+          visitors. Please don’t share passwords, PINs or bank details.
         </div>
       )}
     </div>
