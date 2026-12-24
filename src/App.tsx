@@ -23,6 +23,8 @@ import { BASE, hrefFor } from './links';
 const HouseHuntPage = lazy(() => import('./pages/HouseHuntPage'));
 // LvTS only (not linked anywhere): approve visitors' neighbourhood characters.
 const NeighbourhoodAdminPage = lazy(() => import('./pages/NeighbourhoodAdminPage'));
+// LvTS only (not linked anywhere): join the chat of a visitor who asked for a person.
+const LomaDeskPage = lazy(() => import('./pages/LomaDeskPage'));
 // Neuron Lab and its Learn page load only when someone opens them.
 const NeuronLabPage = lazy(() => import('./pages/NeuronLabPage'));
 const NeuronLearnPage = lazy(() => import('./pages/NeuronLearnPage'));
@@ -124,6 +126,7 @@ function renderPage(page: string, onNav: (p: string) => void) {
     case 'ask':      return <AskLvtsPage />;
     case 'ask-old':  return <AskLvtsPage />; // old address: currentPage moves it to /loma/
     case 'neighbours-admin': return <Suspense fallback={null}><NeighbourhoodAdminPage /></Suspense>;
+    case 'loma-desk': return <Suspense fallback={<PageLoading what="the desk" />}><LomaDeskPage /></Suspense>;
     case 'neuron-lab': return <Suspense fallback={<PageLoading what="Neuron Lab" />}><NeuronLabPage onNav={onNav} /></Suspense>;
     case 'neuron-learn': return <Suspense fallback={<PageLoading what="the guide" />}><NeuronLearnPage onNav={onNav} /></Suspense>;
     case 'chess': return <Suspense fallback={<PageLoading what="LvTS Chess" />}><ChessPage onNav={onNav} /></Suspense>;

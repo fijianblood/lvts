@@ -4,6 +4,7 @@ name: Deploy Loma chat server
 # "lvts-loma". This deploys it when its folder changes on main, using the same
 # Cloudflare secrets as the neighbourhood server:
 #   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+#   NEIGHBOURHOOD_ADMIN_TOKEN (also the key for /loma-desk/, where LvTS joins a visitor's chat)
 # The Claude key stays a secret on the Worker itself (ANTHROPIC_API_KEY); deploying
 # new code keeps it.
 
@@ -59,6 +60,16 @@ jobs:
       - name: Deploy
         if: steps.ready.outputs.go == 'true'
         run: npx wrangler deploy
+      - name: Set the desk's admin key
+        if: steps.ready.outputs.go == 'true'
+        env:
+          ADMIN_TOKEN: ${{ secrets.NEIGHBOURHOOD_ADMIN_TOKEN }}
+        run: |
+          if [ ${#ADMIN_TOKEN} -lt 16 ]; then
+            echo "::warning::Loma's desk is off: NEIGHBOURHOOD_ADMIN_TOKEN is missing or shorter than 16 characters."
+          else
+            printf '%s' "$ADMIN_TOKEN" | npx wrangler secret put ADMIN_TOKEN
+          fi
       - name: Check it answers the website
         if: steps.ready.outputs.go == 'true'
         working-directory: .

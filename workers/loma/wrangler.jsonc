@@ -17,6 +17,10 @@
     "RIDDLE_MODEL": "claude-sonnet-5-5"
   },
 
+  // The desk (src/deskObject.ts): conversations where a visitor asked for a person.
+  "durable_objects": { "bindings": [{ "name": "DESK", "class_name": "LomaDesk" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LomaDesk"] }],
+
   // Logs in the Cloudflare dashboard (Workers → lvts-loma → Observability).
   "observability": {
     "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true, "persist": true }
@@ -24,4 +28,5 @@
 
   // Secret (already saved on the Worker; never committed):
   //   ANTHROPIC_API_KEY - the Claude API key
+  //   ADMIN_TOKEN       - the key for /loma-desk/ (set by the deploy workflow from NEIGHBOURHOOD_ADMIN_TOKEN)
 }

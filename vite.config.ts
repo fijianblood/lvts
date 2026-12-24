@@ -64,6 +64,8 @@ function pageFiles(base: string): Plugin {
     html = swap(html, tag('property', 'og:image'), `<meta property="og:image" content="${img}" />`, 'og:image')
     html = swap(html, tag('property', 'og:image:alt'), `<meta property="og:image:alt" content="${esc(r.heading)}" />`, 'og:image:alt')
     html = swap(html, tag('name', 'twitter:image'), `<meta name="twitter:image" content="${img}" />`, 'twitter:image')
+    // The desk installs as its own app (public/desk.webmanifest), so a tapped alert opens the desk.
+    if (r.id === 'loma-desk') html = swap(html, /<link rel="manifest" href="[^"]*"/, `<link rel="manifest" href="${base}desk.webmanifest"`, 'manifest link')
     if (r.index === false) html = html.replace('</title>', '</title>\n    <meta name="robots" content="noindex" />')
     return swap(html, /<div id="root"><\/div>/, `<div id="root">${body(r.heading, r.description)}</div>`, '<div id="root">')
   }
@@ -187,6 +189,8 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
+          // Phone alerts for the desk (only LvTS's own devices ever get them).
+          importScripts: ['desk-push.js'],
           // Precache only the true app shell: the eagerly-loaded entry JS/CSS,
           // the HTML shell, and small icons. ToolsPage's heavy dynamic imports
           // (heic2any, jspdf, html2canvas) and all photos/videos are NOT
@@ -201,7 +205,8 @@ export default defineConfig(({ mode }) => {
           // target="_blank" link straight to e.g. /lvts/rammap.png gets
           // intercepted as a navigation and incorrectly redirected to index.html.
           // The same goes for the standalone pages, at the address Cloudflare redirects them to (no ".html").
-          navigateFallbackDenylist: [/\.[a-zA-Z0-9]{2,5}$/, ...standalonePages().map((f) => addressPattern(base + f.replace(/\.html$/, '')))],
+          // The desk page comes from the server too, because it has its own manifest.
+          navigateFallbackDenylist: [/\.[a-zA-Z0-9]{2,5}$/, addressPattern(`${base}loma-desk`), ...standalonePages().map((f) => addressPattern(base + f.replace(/\.html$/, '')))],
           runtimeCaching: [
             {
               // Any other hashed JS/CSS chunk (dynamic imports like jspdf,
