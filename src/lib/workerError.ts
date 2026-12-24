@@ -17,3 +17,11 @@ export class WorkerError extends Error {
 export function limitMessage(err: unknown): string | null {
   return err instanceof WorkerError && err.code === 'daily_limit' ? err.message : null;
 }
+
+/** Turns an upload problem into words for the visitor. */
+export function uploadProblem(err: unknown, name: string): string {
+  const limit = limitMessage(err);
+  if (limit) return `${limit}.`;
+  if (err instanceof WorkerError) return `${name}: ${err.message}.`;
+  return `${name} couldn't be uploaded. Check your connection and try again.`;
+}

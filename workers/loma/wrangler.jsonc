@@ -25,8 +25,9 @@
   },
 
   // Logs in the Cloudflare dashboard (Workers → lvts-loma → Observability).
+  // invocation_logs stays off: those keep request headers, so visitors' internet addresses.
   "observability": {
-    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true, "persist": true }
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false, "persist": true }
   }
 
   // Secret (already saved on the Worker; never committed):

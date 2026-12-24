@@ -53,7 +53,8 @@ export default function ChatComposer({ input, setInput, busy, onSend, files, inp
               {a.status === 'reading' ? <Loader2 size={15} className="lvts-spin" /> : a.status === 'error' ? <AlertCircle size={15} /> : a.previewUrl
                 ? <img src={a.previewUrl} alt="" style={{ width: 22, height: 22, objectFit: 'cover', borderRadius: 4 }} />
                 : <FileKindIcon kind={a.kind} />}
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 180 }}>
+              <span role={a.status === 'error' ? 'alert' : undefined}
+                style={a.status === 'error' ? { whiteSpace: 'normal', overflowWrap: 'anywhere' } : { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 180 }}>
                 {a.status === 'error' ? a.error : a.name}
               </span>
               <button type="button" onClick={() => remove(a.id)} aria-label={`Remove ${a.name}`}
