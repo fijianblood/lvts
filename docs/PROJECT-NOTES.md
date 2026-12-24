@@ -59,6 +59,10 @@ Each page has its own Google title, description and link-preview image.
 ## Loma (AI chat)
 - Runs on Claude through the Cloudflare Worker `lvts-loma`. Visitors can attach photos, PDFs,
   Word, Excel, PowerPoint and text files (up to 50 MB each, kept 24 hours), and minimize the chat.
+- One conversation is shared by the chat window and the Loma page (`LomaChatProvider`, `LomaChatPanel`), and is kept in the browser tab so it follows the visitor between pages and reloads. Sending a message or tapping Stop interrupts Loma.
+- **A person can join** (merged at the owner's request, 24 Dec 2026): the visitor taps the headset, LvTS joins
+  from `/loma-desk/` (not linked; same admin key as the Noqublox admin page). See `workers/loma/README.md`, "The desk".
+  Tested in headless Chrome against a local copy of the server with a stand-in for Claude; phone alerts not tested on a real phone.
 - Describe it to visitors as an "AI assistant" (its brain is Claude by Anthropic).
 - Plan: accounts (sign in by email link, owner-only to start), saved chats, memory, then files,
   then MediTrack in accounts, then customer accounts. The database setup is ready in

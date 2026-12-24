@@ -9,10 +9,18 @@ export interface ChatFile {
 
 export interface ChatMessage {
   id: string;
-  role: 'user' | 'bot';
+  /** 'human' is a person at LvTS who joined; 'note' is a line such as "Josese has joined the conversation". */
+  role: 'user' | 'bot' | 'human' | 'note';
   text: string;
   streaming?: boolean;
   files?: ChatFile[];
+  at: number;
+  /** The person's name, on a 'human' message. */
+  name?: string;
+  /** Shows a "Talk to a person" button under the message. */
+  handoff?: boolean;
+  /** Why it could not be delivered. */
+  failed?: string;
 }
 
 export const WHATSAPP_URL = 'https://wa.me/6797466941';
@@ -46,7 +54,8 @@ function hasKeyword(text: string, keyword: string): boolean {
   return words.every(w => hasWord(text, w));
 }
 
-export function findAnswer(input: string): string {
+/** The ready-made answer when Claude can't be reached; `handoff` when there isn't one. */
+export function findAnswer(input: string): { text: string; handoff: boolean } {
   const text = input.toLowerCase();
   let best: { score: number; answer: string } | null = null;
   for (const entry of LVTS_KNOWLEDGE) {
@@ -56,12 +65,26 @@ export function findAnswer(input: string): string {
     }
     if (score > 0 && (!best || score > best.score)) best = { score, answer: entry.answer };
   }
-  return best ? best.answer : NO_MATCH;
+  return best ? { text: best.answer, handoff: false } : { text: NO_MATCH, handoff: true };
 }
 
 export function uid() {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
+
+/** When a message was sent: the time, with the day when it wasn't today. */
+export function timeOf(at: number): string {
+  const d = new Date(at);
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${time}`;
+}
+
+/** A link to one of this site's own pages opens in this tab, so the chat comes along; others open a new tab. */
+const ownPage = (href?: string) => {
+  if (!href) return undefined;
+  const m = href.match(/^https:\/\/(?:fijianblood\.github\.io\/lvts|lvts\.lomavatatechfiji\.workers\.dev)(?:\/(.*))?$/i);
+  return m ? `${import.meta.env.BASE_URL}${m[1] ?? ''}` : undefined;
+};
 
 export const markdownComponents = {
   p: (props: React.ComponentProps<'p'>) => <p style={{ margin: '0 0 0.5em' }} {...props} />,
@@ -69,7 +92,7 @@ export const markdownComponents = {
   ol: (props: React.ComponentProps<'ol'>) => <ol style={{ margin: '0 0 0.5em', paddingLeft: '1.2em' }} {...props} />,
   li: (props: React.ComponentProps<'li'>) => <li style={{ margin: '0.15em 0' }} {...props} />,
   a: (props: React.ComponentProps<'a'>) => (
-    <a {...props} target="_blank" rel="noopener noreferrer" style={{ color: '#2563eb', textDecoration: 'underline' }} />
+    <a {...props} {...(ownPage(props.href) ? { href: ownPage(props.href) } : { target: '_blank', rel: 'noopener noreferrer' })} style={{ color: '#2563eb', textDecoration: 'underline' }} />
   ),
   strong: (props: React.ComponentProps<'strong'>) => <strong style={{ fontWeight: 700 }} {...props} />,
   code: (props: React.ComponentProps<'code'>) => (

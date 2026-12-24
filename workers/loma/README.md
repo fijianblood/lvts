@@ -24,6 +24,12 @@ Claude.
   Neighbourhood server only): once a day `RIDDLE_MODEL` writes children's riddles
   and `LOMA_MODEL` answers each one blind; only those it gets right and passes are
   kept. See the Neighbourhood server's README, "Daily riddles".
+- **The desk** (`src/desk.ts`, `src/deskObject.ts`): a visitor taps the headset (or the
+  button Loma offers when she ends a reply with `[[HUMAN]]`), LvTS opens `/loma-desk/`,
+  signs in with the admin key and joins the same chat over a WebSocket (`GET /desk`).
+  Loma stays quiet until LvTS hands back. Chats are deleted 7 days after the last message.
+  `ADMIN_TOKEN` is the Noqublox admin key, set by the deploy workflow. Phone alerts
+  (`src/push.ts`) carry no words; their signing key makes itself.
 - **Key:** the Worker secret `ANTHROPIC_API_KEY` (Cloudflare dashboard → Workers →
   lvts-loma → Settings → Variables and Secrets). Deploying new code keeps it.
 
@@ -31,6 +37,9 @@ Claude.
 npm ci
 npm test            # the message checks
 npx tsc --noEmit    # type-check
+# try the site against a local copy:
+npx wrangler dev --var ADMIN_TOKEN:at-least-16-characters --var EXTRA_ORIGINS:http://localhost:5173
+# then, in the repo's top folder: VITE_LOMA_API=http://localhost:8787/ npm run dev
 ```
 
 Deploys automatically from `main` when this folder changes

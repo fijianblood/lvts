@@ -167,6 +167,13 @@ export const ROUTES: PageRoute[] = [
     description: 'LvTS admin page.',
     heading: 'Neighbourhood admin',
   },
+  {
+    // LvTS only: join the chat of a visitor who asked for a person. Not linked anywhere.
+    id: 'loma-desk', label: 'Loma desk', slug: 'loma-desk', index: false,
+    title: 'Loma desk | LvTS',
+    description: 'For LvTS staff: join a visitor’s chat with Loma.',
+    heading: 'Loma desk',
+  },
 ];
 
 export const routeById = (id: string): PageRoute | undefined => ROUTES.find((r) => r.id === id);

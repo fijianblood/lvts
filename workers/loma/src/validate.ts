@@ -126,3 +126,10 @@ export function checkUpload(contentLength: string | null, contentType: string | 
   }
   return { ok: true, type: type as (typeof UPLOAD_TYPES)[number], name };
 }
+
+/** Takes Loma's [[HUMAN]] mark out of a reply; `handoff` says the site should offer a person. */
+export function splitHandoff(text: string): { text: string; handoff: boolean } {
+  const cut = text.replace(/\s*\[\[\s*human\s*\]\]/gi, '').trim();
+  const handoff = cut !== text.trim();
+  return { text: cut || (handoff ? 'You can talk to a person at LvTS: tap the button below.' : ''), handoff };
+}
