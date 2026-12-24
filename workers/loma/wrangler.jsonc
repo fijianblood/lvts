@@ -10,6 +10,13 @@
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
 
+  // One Durable Object counts each day's messages, so the Claude bill can't run away
+  // (src/limits.ts has the numbers, src/usage.ts keeps the counts).
+  "durable_objects": {
+    "bindings": [{ "name": "USAGE", "class_name": "Usage" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Usage"] }],
+
   "vars": {
     // The Claude model Loma answers with.
     "LOMA_MODEL": "claude-haiku-5-5",
