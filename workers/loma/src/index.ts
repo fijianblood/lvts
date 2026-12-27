@@ -23,6 +23,7 @@
 import Anthropic, { toFile } from '@anthropic-ai/sdk';
 import { whenCounterFails } from './limits.ts';
 import type { Usage } from './usage.ts';
+import { INSURANCE_PROMPT, NOT_SURE, splitSources, unknownFigures } from './insurance.ts';
 import { LIMITS, allowedOrigin, checkUpload, cleanKnowledge, cleanMessages, splitHandoff } from './validate.ts';
 // The daily counter (a Durable Object).
 export { Usage } from './usage.ts';
@@ -37,6 +38,7 @@ export { LomaDesk } from './deskObject.ts';
 interface Env {
   ANTHROPIC_API_KEY: string;
   LOMA_MODEL?: string;
+  INSURANCE_MODEL?: string;
   DESK: DurableObjectNamespace<LomaDesk>;
   USAGE: DurableObjectNamespace<Usage>;
   /** More site addresses, comma-separated, for testing on a computer. */
@@ -125,6 +127,47 @@ async function upload(request: Request, env: Env): Promise<Response> {
   }
 }
 
+/** POST /insurance: BSP Life's products, explained only from its brochures (insurance.ts). Text only. */
+async function insurance(request: Request, env: Env): Promise<Response> {
+  const length = Number(request.headers.get('Content-Length') ?? 0);
+  if (length > 100_000) return fail(request, 413, 'That message is too large');
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return fail(request, 400, 'The request is not valid JSON');
+  }
+  const cleaned = cleanMessages((body as { messages?: unknown } | null)?.messages);
+  if (!cleaned.ok) return fail(request, 400, cleaned.error);
+  // Files would bring in facts that aren't from the brochures.
+  if (cleaned.messages.some((m) => typeof m.content !== 'string')) return fail(request, 400, 'Only text can be sent here');
+  if (!(await allowed(request, env))) return overLimit(request);
+
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  try {
+    const response = await client.messages.create({
+      model: env.INSURANCE_MODEL || 'claude-sonnet-5-5',
+      max_tokens: 8000,
+      output_config: { effort: 'low' },
+      // The brochures are the same every time, so they are cached.
+      system: [{ type: 'text', text: INSURANCE_PROMPT, cache_control: { type: 'ephemeral' } }],
+      messages: cleaned.messages,
+    });
+    const text = response.stop_reason === 'refusal' ? '' : response.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n\n');
+    const reply = splitSources(text);
+    if (!reply.text) return json(request, { text: "Sorry, I can't help with that one. For BSP Life insurance, call 132 700.", sources: [] });
+    const visitor = cleaned.messages.filter((m) => m.role === 'user').map((m) => m.content).join('\n');
+    const unknown = unknownFigures(reply.text, visitor);
+    if (unknown.length) {
+      console.warn('insurance: figures not in the brochures', unknown.join(' '));
+      return json(request, { text: NOT_SURE, sources: reply.sources });
+    }
+    return json(request, reply);
+  } catch (err) {
+    return claudeError(request, err);
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(request) });
@@ -136,6 +179,7 @@ export default {
     }
     if (request.method !== 'POST') return fail(request, 405, 'Method not allowed');
     if (new URL(request.url).pathname === '/upload') return upload(request, env);
+    if (new URL(request.url).pathname === '/insurance') return insurance(request, env);
 
     const length = Number(request.headers.get('Content-Length') ?? 0);
     if (length > LIMITS.maxChatBytes) return fail(request, 413, 'That message is too large; attach files instead of pasting them');
