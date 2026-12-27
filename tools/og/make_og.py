@@ -37,10 +37,10 @@ PURPLE = (124, 58, 237)
 # and description.
 PAGES = {
     'insurance': dict(color='#0f766e', kicker='Loma Insurance', headline='BSP Life insurance, made simple',
-                      sub='What each product covers, its limits and waiting periods, from BSP Life’s brochures.',
+                      sub='What each product covers, limits, waiting periods and ways to pay.',
                       chips=[('Life insurance', '7 products'),
                              ('Health insurance', '3 plans'),
-                             ('From the brochures', 'With links to check')]),
+                             ('From BSP Life’s website', 'With links to check')]),
     'services': dict(color='#2563eb', kicker='PS5 service · Suva', headline='PS5 overheating or loud?',
                      sub='Full teardown, deep dust clean and fresh liquid metal, in Raiwai, Suva.',
                      chips=[('Deep dust clean', 'Fan, heatsink and vents'),

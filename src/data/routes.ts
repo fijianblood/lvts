@@ -165,7 +165,7 @@ export const ROUTES: PageRoute[] = [
     // and add it to SITE_PAGES.
     id: 'insurance', label: 'Loma Insurance', slug: 'loma-insurance', index: false,
     title: 'Loma Insurance: BSP Life Cover Explained Simply | LvTS',
-    description: "Ask Loma about BSP Life's life and health insurance in Fiji: what each product covers, limits, waiting periods and how to apply, from its brochures.",
+    description: "Ask Loma about BSP Life's life and health insurance in Fiji: what each product covers, limits, published prices, ways to pay and how to apply.",
     heading: 'Loma Insurance: BSP Life cover, explained simply',
   },
   {

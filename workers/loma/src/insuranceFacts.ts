@@ -1,10 +1,15 @@
-// What Loma may say about BSP Life insurance (insurance.ts). Taken only from BSP Life's own
-// brochures, listed in brochures.ts, and checked by eye against the printed pages in December 2026.
+// What Loma may say about BSP Life insurance (insurance.ts). Taken only from BSP Life's website
+// (www.bsplife.com.fj): the product brochures there, listed in brochures.ts and checked by eye
+// against the printed pages in December 2026, plus the web pages where a brochure is silent.
 //
 // Rules for changing this file:
-//  - Only add what a brochure page shows. Don't use BSP Life's web pages (some figures there are
-//    older than the brochures) or text hidden inside the PDFs (Premier Care's holds a price list
-//    that isn't on the printed page).
+//  - Where a web page and the 2026 brochure disagree, the brochure wins (some web pages are older:
+//    Premier Care's still has a $20 a day cash allowance; the brochure has $50).
+//  - Don't use text hidden inside the PDFs, such as the price lists in the health brochures that
+//    aren't on the printed page, unless BSP Life confirms it.
+//  - Prices: Value Health Care's come from /value-care-benefits-limits/ (February 2025). Only ages
+//    up to 38 are here. For 39 and over that page is lower than the list hidden in the 2026 PDF, so
+//    Loma sends people to the quote tool until BSP Life confirms the current rates.
 //  - Where a brochure is silent or unclear, say so under NOT STATED, so Loma doesn't fill the gap.
 //  - When BSP Life issues a new brochure, update the facts, the edition and the link together.
 
@@ -56,14 +61,24 @@ const HEALTH_OPTIONS = `Optional benefits (extra cost, can't be bought alone; ch
 3. Dental and Optical Care: $69.46 per insured per year. 9-month waiting period. Dental (fillings except gold, diagnostic services, dental maintenance): 80% back up to $250 a year per insured. Optical (optometrist, contact lenses, prescription lenses, frames): 80% back up to $250 a year per insured.
 4. Allied Health Care: $46.31 per insured per year. 12-month waiting period. Acupuncturist, chiropractor, dietician, physiotherapist and speech therapist: 80% back up to $50 per visit and $400 a year per insured.`;
 
-const HEALTH_NOTES = `Not covered (the brochure says this list is not complete; the full one is in BSP Health Care's General Terms and Conditions): all existing medical conditions; all congenital conditions; conditions related to drug and alcohol abuse; conditions related to STIs, HIV infection and AIDS; air ambulance services.
-Important: prior approval from BSP Health Care is required to use the hospitalisation benefits. Nothing is paid for conditions sustained during the relevant waiting period. Limits are yearly and per insured unless stated otherwise; "per policy" means the most a family or individual can claim. Treatment not available at an Approved Private Medical Facility is referred to the Local Public Hospital. Only for Fiji residents, including overseas expatriates with a work visa valid for at least 3 years. Dependents must be totally reliant on the Primary Insured, as a biological or adopted child or under legal guardianship, with proof. It is important to disclose any existing medical condition or symptom from before the policy starts. The issuer is BSP Health Care (Fiji) Limited. The brochure is not a legally binding document.`;
+const HEALTH_NOTES = `Not covered (BSP Life says this list is not complete; the full one is in BSP Health Care's General Terms and Conditions): all existing medical conditions; all congenital conditions; conditions related to drug and alcohol abuse; conditions related to STIs, HIV infection and AIDS; air ambulance services.
+Important: prior approval from BSP Health Care is required to use the hospitalisation benefits. Nothing is paid for conditions sustained during the relevant waiting period. Limits are yearly and per insured unless stated otherwise; "per policy" means the most a family or individual can claim. Treatment not available at an Approved Private Medical Facility is referred to the Local Public Hospital. Only for Fiji residents, including overseas expatriates with a work visa valid for at least 3 years. Dependents must be totally reliant on the Primary Insured, as a biological or adopted child or under legal guardianship, with proof. It is important to disclose any existing medical condition or symptom from before the policy starts. The issuer is BSP Health Care (Fiji) Limited. The information published is not a legally binding document.`;
 
 const PRIVATE_COMMON = `prosthesis $1,000 a year per condition; prosthesis follow-up care $1,000 a year per condition; consultations before and after an operation; transport subsidy up to $150 per trip, 2 trips per hospital stay; ambulance costs reimbursed for hospitalisation or medical emergencies`;
 const PUBLIC_COMMON = `single room if one is available; prosthesis $1,000 a year per condition; prosthesis follow-up care $1,000 a year per condition; consultations before and after an operation; cash allowance of $50 a day up to $1,000 per hospital stay, if the stay is more than 48 hours, claimed after discharge; ambulance costs reimbursed for hospitalisation or medical emergencies`;
 const WAIT_90 = `Hospital waiting period: one-off 90 days from the start of cover. No waiting period for conditions arising from an accident. BSP Health Care pays the hospital directly or reimburses the cost.`;
 const LOYALTY = `Loyalty benefits: funeral assistance of $2,500 per death of the Primary Insured or Insured Spouse, up to $5,000 per policy, after one year of continuous cover. Free medical check-up for the Primary Insured and Insured Spouse at an Approved Private Medical Facility after every two full years of continuous cover, once the third year's first instalment is paid.
 Maternity: 80% of charged costs back, up to $3,500 a year per policy, at any registered public or private hospital in Fiji, Australia, New Zealand or India. 12-month waiting period from the start of cover.`;
+
+const VHC_PRICES = `Main premium per year, from the rates on BSP Life's website (optional benefits cost extra; a live quote confirms the current price):
+- Birth to 13: $346.60 single rate. 14-18: $377.54 single rate. (Both only as part of family cover.)
+- 19-23: $377.92 single, $1,563.47 family.
+- 24-28: $374.87 single, $1,557.53 family.
+- 29-33: $397.46 single, $1,601.60 family.
+- 34-38: $515.72 single, $1,832.20 family.
+- 39 and over: the price goes up with age. Don't give a figure; send them to the quote tool or BSP Life.`;
+
+const HEALTH_PAY = `How often you can pay: weekly, fortnightly, monthly, quarterly, six-monthly or yearly are the choices in BSP Life's online quote tool. (Premier Outpatient can only be paid quarterly, half-yearly or yearly.)`;
 
 const FACTS: Record<string, string> = {
   'bula-secure': `Life insurance with one single premium, paid once before the policy starts. Pays cash back in the later years.
@@ -78,12 +93,14 @@ NOT STATED: the premium for any age or amount; bonus rates; what happens if you 
   'bula-secure-plus': `Life insurance with one single premium, paid once before the policy starts. Pays everything at the end, with no cash back along the way.
 Term: 10 years. Sum insured: $50,000 to $2,000,000 (the maximum per life). Age: cover available from birth to age 60. Worldwide cover, 24/7.
 No underwriting for sums insured of $1,000,000 or less per life insured.
-Payout at maturity: the sum insured plus accumulated bonuses. Bonuses are on a compounding basis. Policy debts are taken off all payments.
+Payout at maturity: the sum insured plus accumulated bonuses. Bonuses are on a compounding basis.
+Price example on BSP Life's website, for a 40-year-old female: $100,000 (100k) sum insured, premium of $76,000 (76k) paid once, and at maturity in the 10th year $100,000 plus an estimated $28,000 (28k) in bonuses. It is only an illustration: bonus rates are not guaranteed. Other ages and amounts have different prices.
+Policy debts are taken off all payments.
 ${INTERIM}
 ${SECURE_DEATH('policy debts and any bereavement support paid')}
 ${SECURE_APPLY}
-NOT STATED: the premium for any age or amount; bonus rates; what happens if you cancel early; exclusions.`,
-  'bula-delite': `Life insurance with cash back every 3 years at lower premiums, compared with other BSP Life products that have a shorter premium payment term. The brochure says it is more suited to job starters, low to middle income earners, and customers adding to an existing policy.
+NOT STATED: the premium for other ages or amounts; bonus rates; what happens if you cancel early; exclusions.`,
+  'bula-delite': `Life insurance with cash back every 3 years at lower premiums, compared with other BSP Life products that have a shorter premium payment term. BSP Life says it is more suited to job starters, low to middle income earners, and customers adding to an existing policy.
 Terms: 15, 18, 21 or 24 years.
 Payouts: 10% of the sum insured every 3 years, then the balance plus declared bonuses at the end. The final payment is 60% for the 15-year term (year 15), 50% for 18 years, 40% for 21 years and 30% for 24 years. The total is 100% of the sum insured, with bonuses (if declared) on top.
 Bonuses are declared annually and added on a compounding basis. Worldwide cover. Policy debts are taken off all payments.
@@ -95,6 +112,7 @@ Bereavement support (built in): $3,000 or 10% of the death benefit, whichever is
 Death benefit: sum insured plus declared bonuses. If the life insured is under 10 years old: total premiums paid plus compound interest at a rate decided at the time.
 ${RIDERS}
 To apply: fill in the form with a licensed insurance advisor; telling BSP Life material facts about health is very important. Bring a copy of a valid ID card or passport, proof of current residential address, occupation and source of income. More information or a medical examination may be required.
+How often you can pay: BSP Life's website says its regular-premium life products can be paid weekly, fortnightly, monthly, quarterly, six-monthly or yearly.
 NOT STATED: the premium for any age or amount; how many years premiums are paid; minimum or maximum sum insured; age limits to join; bonus rates; cash value; exclusions.`,
   'bula-scholar': `Life insurance and savings designed for periods of education, job search and higher education.
 Terms: 15, 20 or 25 years. Premiums are paid for 10 years only.
@@ -110,11 +128,11 @@ ${MEDICALS}
 NOT STATED: the premium for any age or amount; minimum or maximum sum insured; age limits to join; bonus rates; how much the cash value is; exclusions.`,
   'bula-prime': `Life insurance and savings, designed with retirement and other life goals in mind.
 Terms: 15, 20 or 25 years. Premiums are paid for the first 10 years only, whatever the term. Bula Prime premiums are fixed and do not increase each year.
-Payouts: 20% of the sum insured in each of the last four years before maturity, then 20% plus declared bonuses at the end. For a 15-year term that is years 11, 12, 13, 14 and 15; for 20 years, years 16 to 20; for 25 years, years 21 to 25. The brochure calls this an illustration only.
-Annual bonuses on a compounding basis. The brochure says the longer the term, the more bonuses build up.
+Payouts: 20% of the sum insured in each of the last four years before maturity, then 20% plus declared bonuses at the end. For a 15-year term that is years 11, 12, 13, 14 and 15; for 20 years, years 16 to 20; for 25 years, years 21 to 25. BSP Life calls this an illustration only.
+Annual bonuses on a compounding basis. BSP Life says the longer the term, the more bonuses build up.
 Death: guaranteed payout of 100% of the sum insured plus declared bonuses. Policy arrears are taken off all payments.
-Cover is available up to age 74. Worldwide, 24/7.
-Spouse (legal or de facto) can be second life insured with a Term Life rider and/or Accidental Death Benefit rider. The brochure's example: a 30-year-old female can be added for an extra $100,000 of Term Life cover for less than $6 per week.
+Age to join: from 17, up to 59 for the 15-year term, 54 for 20 years and 49 for 25 years. Cover is available up to age 74. Worldwide, 24/7.
+Spouse (legal or de facto) can be second life insured with a Term Life rider and/or Accidental Death Benefit rider. BSP Life's example: a 30-year-old female can be added for an extra $100,000 of Term Life cover for less than $6 per week.
 ${TERMINAL}
 ${INTERIM}
 Cash value: builds up if the policy stays in force for two consecutive years and two years of premiums are fully paid.
@@ -123,10 +141,10 @@ Premiums depend on your age, the term and the underwriting result. Rider premium
 ${CHANNELS}
 How often you can pay: lump sum of the full 10 years in one payment (if death occurs before the 10th year, premiums paid in advance are refunded); yearly, half-yearly or quarterly; monthly, semi-monthly, fortnightly or weekly.
 ${MEDICALS}
-NOT STATED: the main premium for any age or amount; minimum or maximum sum insured; minimum or maximum age to join; bonus rates; how much the cash value is; exclusions.`,
+NOT STATED: the main premium for any age or amount; minimum or maximum sum insured; bonus rates; how much the cash value is; exclusions.`,
   'bula-elite': `Life insurance with cash back every 3 years and the full sum insured at the end.
 Terms: 15, 21 or 25 years. Premiums for the base cover are fixed and only paid over the first 10 years, whatever the term.
-Payouts: 10% of the base sum insured every 3 years, then 100% of the base sum insured plus declared bonuses at the end. Example table in the brochure (an illustration only), before bonuses: 15 years, 10% in years 3, 6, 9 and 12 and 100% in year 15, total 140%. 21 years, 10% in years 3, 6, 9, 12, 15 and 18 and 100% in year 21, total 160%. 25 years, 10% in years 3, 6, 9, 12, 15, 18 and 21 and 100% in year 25, total 170%.
+Payouts: 10% of the base sum insured every 3 years, then 100% of the base sum insured plus declared bonuses at the end. Example table (an illustration only), before bonuses: 15 years, 10% in years 3, 6, 9 and 12 and 100% in year 15, total 140%. 21 years, 10% in years 3, 6, 9, 12, 15 and 18 and 100% in year 21, total 160%. 25 years, 10% in years 3, 6, 9, 12, 15, 18 and 21 and 100% in year 25, total 170%.
 Death: guaranteed 100% of the base sum insured plus declared bonuses. If total premiums less earlier cash payouts are more than the sum insured, then total premiums less earlier payouts, plus declared bonuses, is paid instead.
 Bonuses are declared annually and added on a compounding basis. Worldwide cover, 24 hours a day. Policy debts are taken off all payments.
 Spouse (legal or de facto) can be second life insured with a term life rider, and with the accidental death rider.
@@ -139,7 +157,7 @@ ${CHANNELS}
 How often you can pay: lump sum; yearly, half-yearly or quarterly; monthly or fortnightly.
 ${MEDICALS}
 NOT STATED: the premium for any age or amount; minimum or maximum sum insured; age limits to join; bonus rates; how much the cash value is; exclusions.`,
-  'bula-saver-flexi': `A savings plan with life insurance, with a term you choose to suit your needs.
+  'bula-saver-flexi': `A savings plan with life insurance, with a term you choose to suit your needs. The shortest term is 10 years. The oldest age to join is 65 next birthday.
 Premiums for the base cover are fixed and paid over the whole policy term.
 At maturity: guaranteed payment of the sum insured plus accrued bonuses, less any policy debts.
 Death benefit: the beneficiaries receive the sum insured plus accrued bonuses, less any policy debts.
@@ -151,9 +169,12 @@ Premiums depend on your age, the term and the underwriting result. Rider premium
 ${CHANNELS}
 How often you can pay: lump sum; yearly, half-yearly or quarterly; monthly or fortnightly.
 ${MEDICALS}
-NOT STATED: the shortest or longest term; the premium for any age or amount; minimum or maximum sum insured; age limits to join; bonus rates; how much the cash value is; exclusions.`,
-  'value-health-care': `Health insurance for individuals, families and group schemes. The brochure describes it as medical insurance at affordable rates.
+NOT STATED: the longest term; the premium for any age or amount; minimum or maximum sum insured; youngest age to join; bonus rates; how much the cash value is; exclusions.`,
+  'value-health-care': `Health insurance for individuals, families and group schemes. BSP Life describes it as medical insurance at affordable rates.
 ${HEALTH_AGES}
+${WAIT_90}
+${VHC_PRICES}
+${HEALTH_PAY}
 Approved Private Medical Facility: $20,000 limit per condition per year. Includes day care, hospitalisation and surgery at charged costs under the facility's schedule of fees; ${PRIVATE_COMMON}; 24-hour admission coverage, which covers the admission deposit up to $750 per admission.
 Any Local Public Hospital: $20,000 limit per condition per year. Includes ${PUBLIC_COMMON}.
 Specialised treatment by BSP Health Care's preferred provider: combined limit of $150,000 per condition. In Fiji if available; if not, in India; if not available in Fiji and you are not in a condition to travel to India, in New Zealand or Australia. Covers treatment, travel, meals and accommodation, and if medically necessary the same for an accompanying person and medical attendant.
@@ -161,7 +182,7 @@ Loyalty benefit: funeral assistance of $1,500 per death of the Primary Insured o
 ${FAMILY}
 ${HEALTH_OPTIONS}
 ${HEALTH_NOTES}
-NOT STATED: the main premium for any age; the waiting period for hospital, day care and surgery (the other two health plans state 90 days, but this brochure does not give one, so say that and suggest asking BSP Life); any maternity benefit; any free medical check-up; choosing your own overseas provider.`,
+NOT STATED: the current main premium for age 39 and over; any maternity benefit; any free medical check-up; choosing your own overseas provider.`,
   'premier-care': `Health insurance for individuals, families and group schemes, for hospital treatment in Fiji and overseas.
 ${HEALTH_AGES}
 ${WAIT_90}
@@ -174,6 +195,7 @@ ${FAMILY}
 ${HEALTH_OPTIONS}
 A family member can't have more benefits than the Primary Insured.
 ${HEALTH_NOTES}
+${HEALTH_PAY}
 NOT STATED: the main premium for any age.`,
   'premier-plus': `BSP Health Care's top health plan, for individuals, families and group schemes, for hospital treatment in Fiji and overseas.
 ${HEALTH_AGES}
@@ -187,10 +209,11 @@ ${FAMILY}
 ${HEALTH_OPTIONS}
 A family member can't have more benefits than the Primary Insured.
 ${HEALTH_NOTES}
+${HEALTH_PAY}
 NOT STATED: the main premium for any age.`,
 };
 
-/** Everything Loma may use, one <brochure> per product. */
+/** Everything Loma may use, one <product> per product. */
 export const INSURANCE_FACTS: string = BROCHURES
-  .map((b) => `<brochure id="${b.id}" name="${b.name}" type="${b.kind} insurance" edition="${b.edition}">\n${FACTS[b.id]}\n</brochure>`)
+  .map((b) => `<product id="${b.id}" name="${b.name}" type="${b.kind} insurance" edition="${b.edition}">\n${FACTS[b.id]}\n</product>`)
   .join('\n\n');

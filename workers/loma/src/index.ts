@@ -127,7 +127,7 @@ async function upload(request: Request, env: Env): Promise<Response> {
   }
 }
 
-/** POST /insurance: BSP Life's products, explained only from its brochures (insurance.ts). Text only. */
+/** POST /insurance: BSP Life's products, explained only from its website (insurance.ts). Text only. */
 async function insurance(request: Request, env: Env): Promise<Response> {
   const length = Number(request.headers.get('Content-Length') ?? 0);
   if (length > 100_000) return fail(request, 413, 'That message is too large');
@@ -159,7 +159,7 @@ async function insurance(request: Request, env: Env): Promise<Response> {
     const visitor = cleaned.messages.filter((m) => m.role === 'user').map((m) => m.content).join('\n');
     const unknown = unknownFigures(reply.text, visitor);
     if (unknown.length) {
-      console.warn('insurance: figures not in the brochures', unknown.join(' '));
+      console.warn('insurance: figures not in the facts', unknown.join(' '));
       return json(request, { text: NOT_SURE, sources: reply.sources });
     }
     return json(request, reply);
