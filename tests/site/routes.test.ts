@@ -60,6 +60,7 @@ test('titles and descriptions fit what Google shows', () => {
 test('the admin pages are kept out of Google', () => {
   assert.equal(routeById('loma-desk')?.index, false);
   assert.equal(routeById('neighbours-admin')?.index, false);
+  assert.equal(routeById('insurance')?.index, false); // being tested: remove this line when it is published
 });
 
 test('no page address would overwrite a file in public/', () => {

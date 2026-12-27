@@ -161,6 +161,14 @@ export const ROUTES: PageRoute[] = [
     title: p.seoTitle, description: p.description, heading: p.title,
   })),
   {
+    // Being tested: not in the menu, the sitemap or Google yet. To publish it, take out index: false
+    // and add it to SITE_PAGES.
+    id: 'insurance', label: 'Loma Insurance', slug: 'loma-insurance', index: false,
+    title: 'Loma Insurance: BSP Life Cover Explained Simply | LvTS',
+    description: "Ask Loma about BSP Life's life and health insurance in Fiji: what each product covers, limits, waiting periods and how to apply, from its brochures.",
+    heading: 'Loma Insurance: BSP Life cover, explained simply',
+  },
+  {
     // LvTS only: approve visitors' neighbourhood characters. Not linked anywhere.
     id: 'neighbours-admin', label: 'Admin', slug: 'neighbours-admin', index: false,
     title: 'Neighbourhood admin | LvTS',

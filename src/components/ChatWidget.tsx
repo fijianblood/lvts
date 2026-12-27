@@ -40,7 +40,8 @@ export default function ChatWidget({ page }: { page: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const replies = messages.filter(isReply).length;
   const unread = !isOpen && replies > seen;
-  const hidden = page === 'ask' || page === 'loma-desk';
+  // (The insurance page has its own chat, which answers only from the brochures.)
+  const hidden = page === 'ask' || page === 'loma-desk' || page === 'insurance';
   const person = desk === 'live' ? agent : undefined;
   const name = desk === 'live' ? agent : 'Loma';
 
