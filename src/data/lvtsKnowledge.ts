@@ -113,7 +113,7 @@ export const LVTS_KNOWLEDGE: KnowledgeEntry[] = [
     answer:
       "**PC & laptop repair**\n\n" +
       "We repair desktops and laptops — hardware issues (screens, batteries, won't turn on), software problems, virus removal, and general troubleshooting.\n\n" +
-      "Pricing depends on the issue, so the best way to get an accurate quote is to [message us on WhatsApp](https://wa.me/6797466941) with what's wrong, or call **833 1088 / 746 6941**. We're in Raiwai, Suva if you'd rather drop it off.\n\n" +
+      "**Repairs start from FJD $25.** The final price depends on the issue, and we quote it upfront before any work starts, with no hidden fees. For an accurate quote, [message us on WhatsApp](https://wa.me/6797466941) with what's wrong, or call **833 1088 / 746 6941**. We're in Raiwai, Suva if you'd rather drop it off.\n\n" +
       "If it's a Windows 11 software issue, try asking me about the specific symptom (e.g. \"my PC is slow\", \"black screen\", \"Wi-Fi not working\") — I might be able to walk you through a fix right now.",
   },
   {
