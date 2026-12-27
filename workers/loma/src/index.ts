@@ -43,8 +43,8 @@ interface Env {
   EXTRA_ORIGINS?: string;
 }
 
-/** The site's addresses: GitHub Pages first (also the answer to any other caller), then the Cloudflare copy. */
-const ALLOWED_ORIGINS = ['https://fijianblood.github.io', 'https://lvts.lomavatatechfiji.workers.dev'] as const;
+/** The site's addresses: GitHub Pages first (also the answer to any other caller), then its own domain and the Cloudflare copy. */
+const ALLOWED_ORIGINS = ['https://fijianblood.github.io', 'https://lomavata.com.fj', 'https://www.lomavata.com.fj', 'https://lvts.lomavatatechfiji.workers.dev'] as const;
 
 const SYSTEM_PROMPT = `You are Loma, the friendly assistant on the website of LomaVata Tech Services (LvTS), a locally owned IT business in Raiwai, Suva, Fiji, founded by Josese Sahib. "Loma Vata" means togetherness.
 
