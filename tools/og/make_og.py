@@ -265,7 +265,7 @@ def main():
     for r in site['routes']:
         if r.get('aliasOf'):
             continue  # old addresses share their page's image
-        pid, path_text = r['id'], f"fijianblood.github.io/lvts/{r['slug']}".rstrip('/')
+        pid, path_text = r['id'], f"lomavata.com.fj/{r['slug']}".rstrip('/')
         if pid == 'home':
             shutil.copyfile(ROOT / 'public' / 'og-discover-lvts.jpg', OUT / 'home.jpg')
         elif pid in posts:

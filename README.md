@@ -1,7 +1,7 @@
 # LomaVata Tech Services website
 
 The official website of LomaVata Tech Services (LvTS), Raiwai, Suva, Fiji:
-<https://fijianblood.github.io/lvts/>
+<https://lomavata.com.fj/>
 
 React + TypeScript, built with Vite. The plan, the owner's decisions and what
 comes next are in [`docs/ROADMAP.md`](docs/ROADMAP.md).

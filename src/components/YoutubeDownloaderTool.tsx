@@ -196,7 +196,7 @@ export default function YoutubeDownloaderTool() {
           <a href={CONTACT.whatsappUrl} target="_blank" rel="noopener noreferrer" style={{ ...link, color: '#fff', fontWeight: 700 }}>{CONTACT.whatsapp}</a>
           {' | '}✉️ <a href={`mailto:${CONTACT.email}`} style={link}>{CONTACT.email}</a>
           <br />
-          🌐 <a href={SITE_URL} style={link}>fijianblood.github.io/lvts</a>
+          🌐 <a href={SITE_URL} style={link}>lomavata.com.fj</a>
           {' | '}Facebook <b>@lvtsfiji</b>{' | '}TikTok <b>@fijianblood8</b>
         </div>
       </div>

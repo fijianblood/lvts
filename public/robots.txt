@@ -2,4 +2,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://fijianblood.github.io/lvts/sitemap.xml
+Sitemap: https://lomavata.com.fj/sitemap.xml

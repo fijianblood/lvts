@@ -2,7 +2,7 @@
 
 The game was called the House Hunt, then Vaqara Raiwai; it's now **Noqublox**.
 *Noqu* is iTaukei for "my", so it reads as "my blox". You play in Raiwai, by
-USP and around the blocks. The page is at `/noqublox/` (fijianblood.github.io/lvts/noqublox/);
+USP and around the blocks. The page is at `/noqublox/` (lomavata.com.fj/noqublox/);
 old `#house` links already shared still work, they move to it.
 
 A first-person 3D walk through the house and the compound around it,
