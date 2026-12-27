@@ -25,6 +25,9 @@ import { raiwaiVehicleFor, type Side } from '../suva/raiwaiLink.ts';
 import { SuvaData } from '../suva/data.ts';
 import type { Menu } from './homeThings.ts';
 import { countdown, countdownText } from './newYear.ts';
+import { electionDays, electionText } from './election.ts';
+import { sendWaiting } from './voteBox.ts';
+import { VoteCard } from './VoteCard.tsx';
 import { readOutfits, saveOutfit, outfitOf, wearing, type Outfit } from './outfits.ts';
 
 // Drive around Suva (OpenStreetMap, the Monsta Autocare car wash): only loaded when someone asks for it
@@ -316,10 +319,19 @@ export default function HouseGame() {
   const [hop, setHop] = useState<{ time: number | null; best: number | null }>({ time: null, best: null });
   // the USP Room Finder kiosk at the campus (sunsetDrive.ts)
   const [kiosk, setKiosk] = useState(false);
+  // the Noqublox Vote's card, in the polling place (VoteCard.tsx)
+  const [voting, setVoting] = useState(false);
   // home life (homeThings.ts): the stove's and Noqu Burger's menus; the clothes card at the wardrobe; what each family character wears
   const [menu, setMenu] = useState<Menu | null>(null);
   const [clothes, setClothes] = useState<Outfit | null>(null);
   const [outfits, setOutfits] = useState(readOutfits);
+  // the days to Election Day (election.ts), looked at again every minute, and a ballot that couldn't be sent last time
+  const [elDays, setElDays] = useState(() => electionDays(new Date()));
+  useEffect(() => {
+    void sendWaiting();
+    const t = window.setInterval(() => setElDays(electionDays(new Date())), 60_000);
+    return () => window.clearInterval(t);
+  }, []);
   // the New Year countdown (newYear.ts): looked at again every minute, so it goes down when the day changes in Fiji
   const [newYear, setNewYear] = useState(() => countdown(new Date()));
   useEffect(() => {
@@ -462,6 +474,18 @@ export default function HouseGame() {
     if (!touch && engineRef.current?.state === 'playing') engineRef.current.requestLock();
   }, [touch]);
   useEffect(() => { if (kiosk && phase !== 'playing') closeKiosk(); }, [kiosk, phase, closeKiosk]);
+  const closeVote = useCallback(() => {
+    setVoting(false);
+    engineRef.current?.setUiOpen(false);
+    if (!touch && engineRef.current?.state === 'playing') engineRef.current.requestLock();
+  }, [touch]);
+  useEffect(() => {
+    if (!voting) return;
+    if (phase !== 'playing') { closeVote(); return; }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); closeVote(); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [voting, phase, closeVote]);
   // Build Zone: approved builds from the server (on the way in, when LvTS approves one, and every 2 minutes), plus your own waiting ones
   useEffect(() => {
     if (mode !== 'explore' || phase !== 'playing') return;
@@ -591,6 +615,7 @@ export default function HouseGame() {
           },
           onBuildPlot: (plot) => { setShop(null); setPromo(null); setKiosk(false); setBuildMsg(''); setBuildOn(null); setBuildPlot(plot); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); },
           onSleep: (on) => setAsleep(on),
+          onVote: () => { setShop(null); setPromo(null); setVoting(true); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); },
           onKiosk: () => { setShop(null); setPromo(null); setKiosk(true); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); },
           onChores: (c) => setChores(c),
           onWork: (w) => setWork(w),
@@ -899,6 +924,7 @@ export default function HouseGame() {
           {mode === 'explore' && tower && <span className="hh-pill" title="Noqu Tower: floors built by everyone (the building site just past the west end of McFarlane Road)">🏗️ {tower.floors}/{FLOORS_MAX}</span>}
           {mode === 'explore' && hop.time !== null && <span className="hh-pill hh-stars" title={`Hop & Climb${hop.best !== null ? ` · best ${hop.best.toFixed(1)} s` : ''}`}>🧗 {hop.time.toFixed(1)} s</span>}
           {newYear && <span className="hh-pill hh-ny" title="New Year countdown (Fiji time): one less each new day">🎆 <span className="hh-ny-long">{countdownText(newYear)}</span><span className="hh-ny-short">{newYear.days === 0 ? 'Happy New Year!' : `${newYear.days} day${newYear.days === 1 ? '' : 's'}`}</span></span>}
+          {elDays !== null && <span className="hh-pill hh-ny hh-el" title="Days to Fiji's General Election and National Referendum, Wednesday 3 February 2027 (Fiji time)">🗳️ <span className="hh-ny-long">{electionText(elDays)}</span><span className="hh-ny-short">{elDays === 0 ? 'Today!' : `${elDays} day${elDays === 1 ? '' : 's'}`}</span></span>}
           {perk && <span className={`hh-pill hh-perk hh-perk-${perk.tone}`} title={perk.title} aria-live="polite">{perk.text}</span>}
           {chores && !chores.baby && (
             <span className="hh-pill hh-stars" title="Stars from chores (kept on this device)">
@@ -975,6 +1001,8 @@ export default function HouseGame() {
       )}
 
       {phase === 'playing' && asleep && <div className="hh-sleep" role="status"><span>💤 Sleeping…</span></div>}
+
+      {phase === 'playing' && voting && !talk && <VoteCard onClose={closeVote} />}
 
       {/* The USP Room Finder kiosk: Samuel Ganey Tubuna's 3D campus map, on his own site */}
       {phase === 'playing' && kiosk && !talk && (
@@ -1562,6 +1590,20 @@ body.hh-playing .dock, body.hh-playing .lvts-chat-bubble { opacity: 0 !important
 .hh-riddle { border-color: #a78bfa; }
 .hh-ny { background: #13254a; color: #fde68a; }
 .hh-ny-short { display: none; }
+.hh-el { background: #2b2154; }
+.hh-vote { max-height: calc(100% - 24px); overflow-y: auto; }
+.hh-vote-on { background: #ddd6fe; border-color: #6d28d9; }
+.hh-vote-on:hover { background: #ddd6fe; }
+.hh-vote-tick { margin-left: auto; }
+.hh-vote-go { display: block; width: 100%; margin-top: 10px; padding: 12px; border: 0; border-radius: 12px; background: #4c3a8c; color: #fff; font: 700 0.95rem system-ui, sans-serif; cursor: pointer; }
+.hh-vote-go:disabled { opacity: 0.45; cursor: default; }
+.hh-vote-real { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(76, 58, 140, 0.25); font-size: 0.8rem; line-height: 1.4; }
+.hh-vote-real p { margin: 4px 0; }
+.hh-vote-real a { color: #4c1d95; font-weight: 700; text-decoration: underline; }
+.hh-vote-res { margin: 8px 0; font-size: 0.85rem; }
+.hh-vote-res div { position: relative; display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; padding: 5px 8px; border-radius: 8px; overflow: hidden; background: #f5f3ff; }
+.hh-vote-res span { position: relative; z-index: 1; }
+.hh-vote-res i { position: absolute; inset: 0 auto 0 0; background: #c4b5fd; }
 .hh-clothes { border-color: #fbbf24; width: min(420px, 86%); }
 .hh-clothes-top { display: flex; align-items: center; gap: 10px; }
 .hh-clothes-top svg { flex: none; border-radius: 12px; background: #fef3c7; }

@@ -138,10 +138,10 @@ both ends are on the real road (within 1.5 m).
   up to the edge.
 - **Beyond the edge** the real map is: flat ground at the road's level (OpenStreetMap has
   no heights), its buildings, roads, parks and water, streamed in about a kilometre
-  round you. The hills and sea of the hand-built map are hidden once you are well out.
-- **The only way out is the west end.** The edge is walled everywhere else, as it was, but
-  the west wall has a gap (`WEST_EXIT` in `layout.ts`) where McFarlane Road leaves. East
-  is the real road's dead end at USP, so the east end is still a wall.
+  round you. The made-up hills and open sea only show until the real map has loaded.
+- **In and out on any side** (Dec 2026): no wall on the edge. `raiwaiPlace.ts` `roadsIn` carries the real roads
+  on inside until something is in the way; `NEAR_HOUSES` keeps every real house round the edge. The engine gives
+  `SuvaWorld` Raiwai's lawn (`lawn`), which also makes the ground and roads take the light and the houses brick.
 - **Other players:** the shared-world server (`workers/neighbourhood`) used to clamp
   positions to the Raiwai map; it now allows `WORLD_REACH` (15 km) so friends can follow
   you out into Suva. It must be redeployed (its action runs on merge to main).

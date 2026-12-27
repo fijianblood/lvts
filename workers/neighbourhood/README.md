@@ -105,6 +105,12 @@ Fiji) and the game carries on with everyone exploring on their own.
   3 pallets wait at once. Every change goes to everyone in the shared world
   (`{ t: 'tower', floors, loads, pallets }`).
 - LvTS can set the count on the admin page (`POST /admin/tower`).
+
+## The Noqublox Vote
+
+- `GET /vote`, `POST /vote { voter, picks }`, `GET /admin/vote` (`src/vote.ts`). One vote per device, up to 15 from one
+  connection. The roll (hashes) and the counts are separate tables, so nobody can tell how anyone voted.
+- The counts are only public after 6 pm in Fiji on 3 February 2027. A game vote: never parties or the real referendum.
 - The machines are shared vehicles (vehicles 8–10, one driver each, the dump truck
   has a passenger seat). How full the truck is stays on each player's own device.
 

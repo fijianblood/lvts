@@ -230,6 +230,12 @@ for (const [x, z] of [[176, 214], [228, 206], [182, 262], [232, 258]]) items.pus
 
 export const PLAN: PlanItem[] = items;
 
+/** Where a countdown sign stands on the front lawn of each house along McFarlane Road (election season, election.ts). */
+export const YARD_SIGNS: { x: number; z: number }[] = PLAN.filter((it) => it.kind === 'house' && !it.far && (it.face === 's' || it.face === 'n')).map((it) => {
+  const f = footprint(it);
+  return it.face === 's' ? { x: f.x0 + 1.6, z: Math.min(f.z1 + 1.8, 21.2) } : { x: f.x0 + 1.6, z: Math.max(f.z0 - 1.2, 32.1) };
+});
+
 // ── trees, power poles ─────────────────────────────────────────────────────
 export interface TreeSpot { kind: 'mango' | 'palm' | 'bougainvillea' | 'breadfruit'; x: number; z: number; s: number; far?: boolean }
 export const RAIWAI_TREES: TreeSpot[] = [];
@@ -269,7 +275,7 @@ for (let i = RAIWAI_TREES.length - 1; i >= 0; i--) {
 
 /** Wooden power poles: along the north verge of McFarlane Road and the east side of the side road. Each run is wired. */
 export const POLE_RUNS: [number, number][][] = [
-  Array.from({ length: 10 }, (_, i) => -58 + i * 28).filter((x) => !(x > 8 && x < 20) && !(x > 31 && x < 43)).map((x): [number, number] => [x, 21.6]),
+  Array.from({ length: 10 }, (_, i) => -58 + i * 28).filter((x) => !(x > 8 && x < 20) && !(x > 31 && x < 43)).map((x): [number, number] => [x === 26 ? 31 : x, 21.6]),
   Array.from({ length: 4 }, (_, i) => -34 + i * 18).map((z): [number, number] => [SIDE_ROAD.x1 + 0.6, z]),
 ];
 

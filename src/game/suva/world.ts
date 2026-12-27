@@ -12,6 +12,7 @@ import type { Building, Ring, Road } from './format.ts';
 import { BUILDING_KINDS, TRACK, SERVICE, TUNNEL, POI_EMOJI, POI_LABEL, AREA_KINDS } from './format.ts';
 import { ringArea, ringArea2, lineLength, ringsOverlap } from './geo.ts';
 import { stayLabel } from './search.ts';
+import { brickify } from '../house/bricks.ts';
 import { WALLS, ROOFS, SEA, LAND, AREA_COLOR, WATERWAY, hash, roadTexture, streetSign, nameTag, LABEL_STYLE, type RoadStyle } from './look.ts';
 
 /** Tiles this close to the car are loaded, and ones this far are let go (m). */
@@ -83,6 +84,22 @@ function ribbon(p: Ring, w: number, pos: number[], uv: number[]) {
   }
 }
 
+/**
+ * Flat things as geometry that takes the sun: every triangle turned to face up (they come wound either way), normals straight
+ * up, and the ground's texture laid by position (4 m a tile, as in Raiwai) unless it has its own.
+ */
+function litFlat(pos: number[], extra: { col?: number[]; uv?: number[] }): THREE.BufferGeometry {
+  const uv = extra.uv ?? pos.flatMap((_, i) => (i % 3 === 0 ? [pos[i] / 4, -pos[i + 2] / 4] : []));
+  const swap = (a: number[], i: number, j: number, n: number) => { for (let k = 0; k < n; k++) { const t = a[i * n + k]; a[i * n + k] = a[j * n + k]; a[j * n + k] = t; } };
+  const nor: number[] = [];
+  for (let v = 0; v < pos.length / 3; v += 3) {
+    const [ax, az, bx, bz, cx, cz] = [pos[v * 3], pos[v * 3 + 2], pos[v * 3 + 3], pos[v * 3 + 5], pos[v * 3 + 6], pos[v * 3 + 8]];
+    if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) < 0) { swap(pos, v + 1, v + 2, 3); swap(uv, v + 1, v + 2, 2); if (extra.col) swap(extra.col, v + 1, v + 2, 3); }
+    nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+  }
+  return geometry(pos, { col: extra.col, uv, nor });
+}
+
 // ── buildings ──────────────────────────────────────────────────────────────
 const K = (name: (typeof BUILDING_KINDS)[number]) => BUILDING_KINDS.indexOf(name);
 
@@ -113,8 +130,10 @@ function buildingColors(b: Building): { wall: THREE.Color; roof: THREE.Color } {
 }
 
 /** All of a tile's buildings as one mesh: walls and flat roofs, coloured per building. Fills the collider as it goes. */
-function buildingsMesh(tile: LoadedTile, key: string, collider: Collider, exclude: Ring[], keep?: (b: Building) => boolean): THREE.Mesh | null {
+function buildingsMesh(tile: LoadedTile, key: string, collider: Collider, exclude: Ring[], keep?: (b: Building) => boolean, bricks = false): THREE.Mesh | null {
   const pos: number[] = [], nor: number[] = [], col: number[] = [];
+  /** Vertices that are windows and doors (not built from bricks): [from, to). */
+  const smooth: [number, number][] = [];
   for (const b of tile.buildings) {
     const ring = b.p, n = ring.length / 2;
     if (n < 3 || (keep && !keep(b))) continue;
@@ -142,6 +161,7 @@ function buildingsMesh(tile: LoadedTile, key: string, collider: Collider, exclud
       const j = (i + 1) % n, len = Math.hypot(ring[j * 2] - ring[i * 2], ring[j * 2 + 1] - ring[i * 2 + 1]);
       if (len > longLen) { longLen = len; longest = i; }
     }
+    const glassFrom = pos.length / 3;
     if (b.k !== K('shed') && b.k !== K('industrial')) for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const x1 = ring[i * 2], z1 = ring[i * 2 + 1], ex = ring[j * 2] - x1, ez = ring[j * 2 + 1] - z1, len = Math.hypot(ex, ez);
@@ -162,6 +182,7 @@ function buildingsMesh(tile: LoadedTile, key: string, collider: Collider, exclud
         if (y1 - y0 > 0.4) quad(t - 0.5, t + 0.5, y0, y1, glass);
       }
     }
+    smooth.push([glassFrom, pos.length / 3]);
     if (homely && n <= 12) {
       let cx = 0, cz = 0;
       for (let i = 0; i < n; i++) { cx += ring[i * 2]; cz += ring[i * 2 + 1]; }
@@ -190,7 +211,18 @@ function buildingsMesh(tile: LoadedTile, key: string, collider: Collider, exclud
     collider.add(key, ring);
   }
   if (!pos.length) return null;
-  const mesh = new THREE.Mesh(geometry(pos, { nor, col }), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const g = geometry(pos, { nor, col });
+  let mat: THREE.Material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  if (bricks) {
+    // the same brick look as Raiwai's houses (bricks.ts)
+    const w = new Float32Array(pos.length / 3).fill(1);
+    for (const [a, b] of smooth) w.fill(0, a, b);
+    g.setAttribute('brickw', new THREE.BufferAttribute(w, 1));
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42 });
+    brickify(m);
+    mat = m;
+  }
+  const mesh = new THREE.Mesh(g, mat);
   mesh.frustumCulled = true;
   return mesh;
 }
@@ -210,7 +242,7 @@ export class SuvaWorld {
   private built = new Map<string, TileObj>();
   private loading = new Set<string>();
   private signMats = new Map<string, THREE.SpriteMaterial>();
-  private roadMats = new Map<RoadStyle, THREE.MeshBasicMaterial>();
+  private roadMats = new Map<RoadStyle, THREE.MeshBasicMaterial | THREE.MeshLambertMaterial>();
   private poleGeo = new THREE.BoxGeometry(0.14, 3.6, 0.14);
   private poleMat = new THREE.MeshLambertMaterial({ color: '#6b7078' });
   private beamGeo = new THREE.CylinderGeometry(0.7, 0.7, 90, 12, 1, true);
@@ -231,9 +263,12 @@ export class SuvaWorld {
   /** Tiles this close to you are loaded, and ones this far are let go (m). */
   private loadR: number;
   private dropR: number;
+  /** Raiwai's lawn: the ground is this instead of a plain colour, everything flat takes the light of the time of day, and the buildings are brick. */
+  private lawn?: THREE.Texture;
 
-  constructor(data: SuvaData, opts: { loadR?: number; dropR?: number } = {}) {
+  constructor(data: SuvaData, opts: { loadR?: number; dropR?: number; lawn?: THREE.Texture } = {}) {
     this.data = data;
+    this.lawn = opts.lawn;
     this.loadR = opts.loadR ?? LOAD_R;
     this.dropR = opts.dropR ?? DROP_R;
     this.buildStatic();
@@ -263,9 +298,9 @@ export class SuvaWorld {
     for (const ring of base.land) if (ring.length >= 6) flatPolygon(ring, 0, c, pos, col);
     // like the sea and the roads: drawn first and never tested against depth, so whatever stands in front (the car, the
     // buildings, and Raiwai's own ground when this world is the surroundings of the hand-built Raiwai) simply covers it
-    const landMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const landMat = this.lawn ? new THREE.MeshStandardMaterial({ map: this.lawn, roughness: 0.5 }) : new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
     landMat.depthTest = false; landMat.depthWrite = false;
-    const land = new THREE.Mesh(geometry(pos, { col }), landMat);
+    const land = new THREE.Mesh(this.lawn ? litFlat(pos, {}) : geometry(pos, { col }), landMat);
     land.renderOrder = -9;
     land.frustumCulled = false;
     this.root.add(land);
@@ -274,19 +309,24 @@ export class SuvaWorld {
     for (const r of base.water) if (r.length >= 6) flatPolygon(r, 0, color(AREA_COLOR[AREA_KINDS.indexOf('water')]), pw, cw);
     for (const r of base.parks) if (r.length >= 6) flatPolygon(r, 0, color(AREA_COLOR[AREA_KINDS.indexOf('park')]), pw, cw);
     if (pw.length) {
-      const m = new THREE.MeshBasicMaterial({ vertexColors: true });
-      const mesh = new THREE.Mesh(geometry(pw, { col: cw }), m);
+      const m = this.flatMat({ vertexColors: true });
+      const mesh = new THREE.Mesh(this.flatGeo(pw, { col: cw }), m);
       mesh.renderOrder = flat(m, -8.5);
       mesh.frustumCulled = false;
       this.root.add(mesh);
     }
   }
 
-  private roadMat(style: RoadStyle): THREE.MeshBasicMaterial {
+  /** A material for something flat: lit by the time of day when this is Raiwai's surroundings, plain otherwise. */
+  private flatMat(p: THREE.MeshBasicMaterialParameters & THREE.MeshLambertMaterialParameters) { return this.lawn ? new THREE.MeshLambertMaterial(p) : new THREE.MeshBasicMaterial(p); }
+  private flatGeo(pos: number[], extra: { col?: number[]; uv?: number[] }) { return this.lawn ? litFlat(pos, extra) : geometry(pos, extra); }
+
+  private roadMat(style: RoadStyle): THREE.MeshBasicMaterial | THREE.MeshLambertMaterial {
     let m = this.roadMats.get(style);
     if (!m) {
-      m = new THREE.MeshBasicMaterial({ map: roadTexture(style) });
-      m.depthTest = false; m.depthWrite = false; m.side = THREE.DoubleSide;
+      m = this.flatMat({ map: roadTexture(style) });
+      m.depthTest = false; m.depthWrite = false;
+      if (!this.lawn) m.side = THREE.DoubleSide;
       this.roadMats.set(style, m);
     }
     return m;
@@ -335,13 +375,13 @@ export class SuvaWorld {
     if (tile.areas.length) {
       const pos: number[] = [], col: number[] = [];
       for (const a of [...tile.areas].sort((p, q) => ringArea(q.p) - ringArea(p.p))) if (a.p.length >= 6) flatPolygon(a.p, 0, color(AREA_COLOR[a.k] ?? '#dddddd'), pos, col);
-      if (pos.length) { const m = new THREE.MeshBasicMaterial({ vertexColors: true }); const mesh = keep(new THREE.Mesh(geometry(pos, { col }), m)); mesh.renderOrder = flat(m, -8); }
+      if (pos.length) { const m = this.flatMat({ vertexColors: true }); const mesh = keep(new THREE.Mesh(this.flatGeo(pos, { col }), m)); mesh.renderOrder = flat(m, -8); }
     }
     // rivers and drains
     if (tile.waterways.length) {
       const pos: number[] = [], uv: number[] = [];
       for (const w of tile.waterways) ribbon(w.p, w.w, pos, uv);
-      if (pos.length) { const m = new THREE.MeshBasicMaterial({ color: WATERWAY }); const mesh = keep(new THREE.Mesh(geometry(pos, {}), m)); mesh.renderOrder = flat(m, -7); }
+      if (pos.length) { const m = this.flatMat({ color: WATERWAY }); const mesh = keep(new THREE.Mesh(this.flatGeo(pos, {}), m)); mesh.renderOrder = flat(m, -7); }
     }
     // roads, one mesh for each look; the smallest first so the main roads lie on top
     const byStyle = new Map<RoadStyle, { pos: number[]; uv: number[] }>();
@@ -356,11 +396,11 @@ export class SuvaWorld {
     for (const style of ['path', 'track', 'minor', 'main'] as RoadStyle[]) {
       const g = byStyle.get(style);
       if (!g || !g.pos.length) continue;
-      const mesh = keep(new THREE.Mesh(geometry(g.pos, { uv: g.uv }), this.roadMat(style)));
+      const mesh = keep(new THREE.Mesh(this.flatGeo(g.pos, { uv: g.uv }), this.roadMat(style)));
       mesh.renderOrder = order++ * 0.1 - 5;
     }
     // buildings
-    const bm = buildingsMesh(tile, key, this.collider, this.exclude, this.keep);
+    const bm = buildingsMesh(tile, key, this.collider, this.exclude, this.keep, !!this.lawn);
     if (bm) keep(bm);
 
     // street signs: a green sign on a post by each named road, once per road

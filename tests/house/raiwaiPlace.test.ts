@@ -1,6 +1,6 @@
 // Raiwai and the real Suva as one world (src/game/suva/raiwaiPlace.ts): the hand-built map's road lies on the real
 // McFarlane Road, the real road leads out of the west end, nothing from OpenStreetMap is inside the hand-built map,
-// and a walker, a car and a bus can go out through the gap in the edge. Run with: node --test tests/house/
+// and you can go out and in on any side (Dec 2026). Run with: node --test tests/house/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,10 +9,12 @@ import { SuvaData } from '../../src/game/suva/data.ts';
 import { Collider } from '../../src/game/suva/collider.ts';
 import { ringsOverlap, pointInRing, segDist2 } from '../../src/game/suva/geo.ts';
 import { BUS_DIMS, busBumpers } from '../../src/game/suva/buses.ts';
-import { HAND_ROAD, ROAD_OUT, ROAD_OUT_WIDTH, frame, toMap, toRaiwai, vecToRaiwai, groupPlacement, worldRing, insideEdge, latLonOf } from '../../src/game/suva/raiwaiPlace.ts';
+import { HAND_ROAD, ROAD_OUT, frame, toMap, toRaiwai, vecToRaiwai, groupPlacement, worldRing, insideEdge, latLonOf, roadsIn } from '../../src/game/suva/raiwaiPlace.ts';
 import { DIMS, bumpers, drive, nextSpeed, steerFor } from '../../src/game/house/vehicles.ts';
 import { buildStaticWorld, blocked, moveAndSlide } from '../../src/game/house/collision.ts';
-import { WORLD_EDGE, WEST_EXIT, MCFARLANE, ROAD_Y, beyondEdge, heightAt, floorAt } from '../../src/game/house/layout.ts';
+import { SERVICE, TUNNEL } from '../../src/game/suva/format.ts';
+import { inSea, SEA } from '../../src/game/house/swim.ts';
+import { WORLD_EDGE, EDGE_SLOPE, MCFARLANE, ROAD_Y, beyondEdge, heightAt, floorAt } from '../../src/game/house/layout.ts';
 
 const OSM_DIR = 'public/osm/suva/';
 const open = () => SuvaData.open('', (url) => Promise.resolve(JSON.parse(readFileSync(join(OSM_DIR, url), 'utf8'))));
@@ -75,7 +77,7 @@ test('raiwaiPlace: both ends of the hand-built road lie on the real McFarlane Ro
   assert.ok(lat < -18.13 && lat > -18.15 && lon > 178.44 && lon < 178.45, `in Raiwai on the map (${lat.toFixed(5)}, ${lon.toFixed(5)})`);
 });
 
-test('raiwaiPlace: the real road past the west end (ROAD_OUT) is the real road, and it comes out in the gap in the edge', async () => {
+test('raiwaiPlace: the real road past the west end (ROAD_OUT) is the real road, out to the edge', async () => {
   const data = await open();
   const f = frame(data.index.origin);
   const roads = await realRoad(data);
@@ -87,14 +89,6 @@ test('raiwaiPlace: the real road past the west end (ROAD_OUT) is the real road, 
   for (let i = 1; i < ROAD_OUT.length; i++) assert.ok(ROAD_OUT[i][0] < ROAD_OUT[i - 1][0], 'it runs west');
   const last = ROAD_OUT[ROAD_OUT.length - 1];
   assert.ok(last[0] < WORLD_EDGE.x0, 'it reaches the edge of the hand-built map, where the real map takes over');
-  // where the real road crosses the edge it is in the gap, with room for the road's width and a bus either side
-  const crossing: number[] = [];
-  for (let i = 1; i < ROAD_OUT.length; i++) {
-    const [a, b] = [ROAD_OUT[i - 1], ROAD_OUT[i]];
-    if (a[0] >= WORLD_EDGE.x0 && b[0] <= WORLD_EDGE.x0) crossing.push(a[1] + ((b[1] - a[1]) * (WORLD_EDGE.x0 - a[0])) / (b[0] - a[0]));
-  }
-  assert.equal(crossing.length, 1);
-  assert.ok(crossing[0] - ROAD_OUT_WIDTH / 2 - 2 > WEST_EXIT.z0 && crossing[0] + ROAD_OUT_WIDTH / 2 + 2 < WEST_EXIT.z1, `the road crosses the edge at z ${crossing[0].toFixed(1)}, well inside the gap ${WEST_EXIT.z0} to ${WEST_EXIT.z1}`);
   // and it carries on as the real road outside the edge
   const [X, Z] = toMap(f, last[0] - 6, last[1] + 1);
   assert.equal(data.roadAt(X, Z, 12)?.road.n, 'McFarlane Road', 'the real road is there just past the edge');
@@ -124,30 +118,55 @@ test('raiwaiPlace: nothing from OpenStreetMap stands inside the hand-built map, 
   assert.ok(pointInRing(...toMap(f, 100, 30), ring), 'the middle of the hand-built map is inside the ring');
 });
 
-test('raiwaiPlace: out in the real Suva the ground is flat at the road level, and the edge is walled except at the gap', () => {
+test('raiwaiPlace: out in the real Suva the ground is flat, and Raiwai comes down to it at the edge with no step', () => {
+  const e = WORLD_EDGE;
   for (const [x, z] of [[-151, 0], [-400, -50], [-160, 30], [500, 100], [0, 300], [10, -200]]) {
     assert.equal(heightAt(x, z), ROAD_Y, `(${x}, ${z}) is at the road's level`);
     assert.equal(floorAt(x, z, ROAD_Y + 0.3), ROAD_Y);
   }
-  // across the gap there is no step: the ground inside is at the road's level too
-  for (let z = WEST_EXIT.z0; z <= WEST_EXIT.z1; z += 1) assert.equal(heightAt(WORLD_EDGE.x0 + 0.5, z), ROAD_Y, `no step at z ${z}`);
-  assert.ok(beyondEdge(WORLD_EDGE.x0 - 1, 30) && !beyondEdge(WORLD_EDGE.x0 + 1, 30));
-  // a walker goes straight through the gap, and is stopped by the wall anywhere else on the west edge, and on the other edges
-  const walk = (x: number, z: number, dx: number, dz: number, n = 60): [number, number] => {
-    let p: [number, number] = [x, z];
-    for (let i = 0; i < n; i++) p = moveAndSlide(p, dx, dz, 0.3, explore, [], ROAD_Y);
-    return p;
-  };
-  const through = walk(WORLD_EDGE.x0 + 6, 30, -0.4, 0);
-  assert.ok(through[0] < WORLD_EDGE.x0 - 10, `through the gap to x ${through[0].toFixed(1)}`);
-  const wall = walk(WORLD_EDGE.x0 + 6, 10, -0.4, 0);
-  assert.ok(wall[0] > WORLD_EDGE.x0, `stopped by the wall at z 10 (x ${wall[0].toFixed(1)})`);
-  assert.ok(walk(WORLD_EDGE.x0 + 6, 80, -0.4, 0)[0] > WORLD_EDGE.x0, 'and at z 80');
-  assert.ok(walk(WORLD_EDGE.x1 - 6, 30, 0.4, 0)[0] < WORLD_EDGE.x1, 'and the east edge is a wall');
-  assert.ok(walk(60, WORLD_EDGE.z0 + 6, 0, -0.4)[1] > WORLD_EDGE.z0, 'and the north edge');
-  // from outside, back in, only by the gap
-  assert.ok(walk(WORLD_EDGE.x0 - 8, 30, 0.4, 0)[0] > WORLD_EDGE.x0 + 10, 'in by the gap');
-  assert.ok(walk(WORLD_EDGE.x0 - 8, 90, 0.4, 0)[0] < WORLD_EDGE.x0, 'not in through the wall');
+  // all the way round, just inside the edge is level with just outside it
+  for (let x = e.x0; x <= e.x1; x += 5) for (const z of [e.z0 + 0.1, e.z1 - 0.1]) assert.ok(Math.abs(heightAt(x, z) - ROAD_Y) < 0.03, `no step at ${x}, ${z}`);
+  for (let z = e.z0; z <= e.z1; z += 5) for (const x of [e.x0 + 0.1, e.x1 - 0.1]) assert.ok(Math.abs(heightAt(x, z) - ROAD_Y) < 0.03, `no step at ${x}, ${z}`);
+  // the slope is gentle enough for the bus: a vehicle won't go where a bumper's ground is over 0.6 m off its middle's (engine carHits)
+  const reach = Math.max(...bumpers(0, 0, 0, DIMS.bus).map(([x, z]) => Math.hypot(x, z)));
+  assert.ok((3 / EDGE_SLOPE) * reach < 0.6, `a bus on the edge's slope: ${((3 / EDGE_SLOPE) * reach).toFixed(2)} m over its length`);
+  assert.equal(heightAt(-150 + EDGE_SLOPE, -60), heightAt(-60, -60), 'and further in the ground is as it was');
+});
+
+const walk = (x: number, z: number, dx: number, dz: number, n = 90): [number, number] => {
+  let p: [number, number] = [x, z];
+  for (let i = 0; i < n; i++) p = moveAndSlide(p, dx, dz, 0.3, explore, [], floorAt(p[0], p[1], heightAt(p[0], p[1])));
+  return p;
+};
+test('raiwaiPlace: you walk out of Raiwai and back in on every side, not only by the road', () => {
+  const e = WORLD_EDGE, tried = { west: 0, east: 0, north: 0, south: 0 }, through = { ...tried };
+  const go = (side: keyof typeof tried, x: number, z: number, dx: number, dz: number, out: (p: [number, number]) => boolean) => { tried[side]++; if (out(walk(x, z, dx, dz))) through[side]++; };
+  for (let z = e.z0 + 4; z < e.z1; z += 4) {
+    go('west', e.x0 + 8, z, -0.4, 0, (p) => p[0] < e.x0 - 5); go('west', e.x0 - 8, z, 0.4, 0, (p) => p[0] > e.x0 + 5);
+    go('east', e.x1 - 3, z, 0.4, 0, (p) => p[0] > e.x1 + 5); go('east', e.x1 + 8, z, -0.4, 0, (p) => p[0] < e.x1 - 3);
+  }
+  for (let x = e.x0 + 4; x < e.x1; x += 4) {
+    go('north', x, e.z0 + 8, 0, -0.4, (p) => p[1] < e.z0 - 5); go('north', x, e.z0 - 8, 0, 0.4, (p) => p[1] > e.z0 + 5);
+    if (x < 220) { go('south', x, e.z1 - 8, 0, 0.4, (p) => p[1] > e.z1 + 5); go('south', x, e.z1 + 8, 0, -0.4, (p) => p[1] < e.z1 - 5); }
+  }
+  for (const s of ['west', 'east', 'north', 'south'] as const) assert.ok(through[s] / tried[s] > 0.95, `${s}: ${through[s]} of ${tried[s]} walks got across`);
+});
+
+test('raiwaiPlace: the real roads run on into Raiwai on every side, clear of everything, and cross the lagoon on dry land', async () => {
+  const data = await open(), f = frame(data.index.origin);
+  const roads = [];
+  for (const t of data.tilesNear(...toMap(f, 75, 67), 320)) roads.push(...(await data.tile(...t))!.roads.filter((r) => r.c <= SERVICE && !(r.f & TUNNEL)));
+  const clear = (x: number, z: number, r: number) => !inSea(x, z) && !blocked([x, z], r, explore, [], heightAt(x, z));
+  const into = roadsIn(roads, f, clear);
+  const e = WORLD_EDGE, sides = new Set<string>();
+  for (const r of into) {
+    const [x, z] = r.p[0];
+    sides.add(x < e.x0 ? 'west' : x > e.x1 ? 'east' : z < e.z0 ? 'north' : 'south');
+    for (const [px, pz] of r.p.slice(1)) assert.ok(insideEdge(px, pz) && clear(px, pz, r.w / 2), `${r.name} is clear at ${px.toFixed(0)}, ${pz.toFixed(0)}`);
+  }
+  assert.deepEqual([...sides].sort(), ['east', 'north', 'south', 'west'], into.map((r) => r.name).join(', '));
+  // both roads from the south get over the water
+  for (const n of ['Nailuva Road', 'Rakua Street']) assert.ok(into.some((r) => r.name === n && r.p[0][1] > e.z1 && r.p[r.p.length - 1][1] < SEA.z0), `${n} crosses the lagoon`);
 });
 
 /** The real McFarlane Road as one line from its south-east end to its north-west end (map metres), its pieces chained at their shared ends. */
@@ -169,8 +188,8 @@ function chain(roads: Awaited<ReturnType<typeof realRoad>>): [number, number][] 
 }
 
 /**
- * Drive a vehicle along the road's middle (steering to follow it) from 40 m inside the hand-built road's west end, out through
- * the gap and on down the real road for `metres`: does any bumper touch a solid of Raiwai (walls, fences, the edge) or a
+ * Drive a vehicle along the road's middle (steering to follow it) from 40 m inside the hand-built road's west end, out over
+ * the edge and on down the real road for `metres`: does any bumper touch a solid of Raiwai (walls, fences, the edge) or a
  * building of the real Suva?
  */
 async function driveOut(kind: 'car' | 'bus', metres: number) {
@@ -209,7 +228,7 @@ async function driveOut(kind: 'car' | 'bus', metres: number) {
 }
 
 for (const kind of ['car', 'bus'] as const) {
-  test(`raiwaiPlace: a ${kind} drives out of the hand-built road, through the gap and on down the real McFarlane Road without touching anything`, async () => {
+  test(`raiwaiPlace: a ${kind} drives out of the hand-built road, over the edge and on down the real McFarlane Road without touching anything`, async () => {
     const r = await driveOut(kind, 300);
     assert.equal(typeof r === 'string' ? r : 'ok', 'ok', typeof r === 'string' ? r : '');
     if (typeof r !== 'string') {

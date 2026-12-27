@@ -162,7 +162,7 @@ export function storeMine(m: Mine | null) {
 export const DEFAULT_LOOK: VisitorLook = { size: 'adult', skin: '#93603f', hair: '#16110e', hairStyle: 'short', shirt: '#3b82f6', pants: '#1f2937', longPants: false, beard: false, earrings: false };
 
 // ── Talking to the server ──────────────────────────────────────────────────
-async function call<T>(method: string, path: string, body?: unknown): Promise<{ ok: boolean; status: number; data: T | { error: string } }> {
+export async function call<T>(method: string, path: string, body?: unknown): Promise<{ ok: boolean; status: number; data: T | { error: string } }> {
   if (!API) return { ok: false, status: 0, data: { error: 'Sharing is not switched on yet.' } };
   try {
     const res = await fetch(API + path, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
