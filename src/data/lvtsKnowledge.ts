@@ -85,7 +85,7 @@ export const LVTS_KNOWLEDGE: KnowledgeEntry[] = [
       "- State machines, event structures, queues, data logging and charts\n" +
       "- Controlling your project from a web page (LabVIEW Web Services)\n\n" +
       "You build the project and LvTS coaches you, so you understand it for your demo. We don't do graded work for you.\n\n" +
-      "See the [LabVIEW Help page](https://fijianblood.github.io/lvts/labview/) or [send your brief and deadline on WhatsApp](https://wa.me/6797466941) for a free first look and a quote.",
+      "See the [LabVIEW Help page](https://lomavata.com.fj/labview/) or [send your brief and deadline on WhatsApp](https://wa.me/6797466941) for a free first look and a quote.",
   },
   {
     id: 'ps5-service',
@@ -101,7 +101,7 @@ export const LVTS_KNOWLEDGE: KnowledgeEntry[] = [
       "- Checking the liquid metal on the processor, and applying a fresh layer if it has dried or spread\n" +
       "- Testing under load before you collect it\n\n" +
       "We service the PS5 (original) and PS5 Slim, disc and digital. The price is quoted before we start. If it's still under Sony's warranty, check with your seller first.\n\n" +
-      "[Book on WhatsApp](https://wa.me/6797466941) or call **833 1088**. More on the [Services page](https://fijianblood.github.io/lvts/services/).",
+      "[Book on WhatsApp](https://wa.me/6797466941) or call **833 1088**. More on the [Services page](https://lomavata.com.fj/services/).",
   },
   {
     id: 'computer-laptop-repair',
@@ -893,7 +893,7 @@ export const LVTS_KNOWLEDGE: KnowledgeEntry[] = [
       "- Switch its two inputs between 0 and 1 and move its weights and bias with sliders\n" +
       "- Pick a lesson (AND, OR or NOT) and press teach: it fixes its own mistakes until all four answers are right\n" +
       "- Try XOR to see why real AI needs many neurons in layers\n\n" +
-      "No sign-in, and nothing is sent anywhere. [Open the Neuron Lab](https://fijianblood.github.io/lvts/neuron-lab/), or read the plain-language guide [How AI learns](https://fijianblood.github.io/lvts/neuron-lab/learn/), from 1943 to chatbots and how to start learning AI at home.",
+      "No sign-in, and nothing is sent anywhere. [Open the Neuron Lab](https://lomavata.com.fj/neuron-lab/), or read the plain-language guide [How AI learns](https://lomavata.com.fj/neuron-lab/learn/), from 1943 to chatbots and how to start learning AI at home.",
   },
   {
     // The Install button in the footer (src/components/InstallApp.tsx). Keywords all say LvTS, Loma or
@@ -908,6 +908,6 @@ export const LVTS_KNOWLEDGE: KnowledgeEntry[] = [
       "You can install the LvTS website as a free app, with no app store and nothing to pay:\n" +
       "- **Android phone, or Chrome or Edge on a computer:** scroll to the bottom of any page and tap **Install the app**\n" +
       "- **iPhone or iPad:** tap Share (in Safari on iOS 26, tap ••• first, then Share), then **Add to Home Screen**, then **Add**\n\n" +
-      "It opens from your home screen like any app, with Loma, Noqublox and the free tools one tap away. [Open the LvTS site](https://fijianblood.github.io/lvts/)",
+      "It opens from your home screen like any app, with Loma, Noqublox and the free tools one tap away. [Open the LvTS site](https://lomavata.com.fj/)",
   },
 ];

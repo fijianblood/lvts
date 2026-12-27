@@ -1,6 +1,6 @@
 # LvTS website roadmap
 
-The plan for fijianblood.github.io/lvts, kept here so any future work session
+The plan for lomavata.com.fj, kept here so any future work session
 can pick up where the last one stopped. Update it when a step is done or the
 plan changes.
 
@@ -138,7 +138,7 @@ Open questions for the owner:
 
 ## Google and growth
 
-- Re-submit `https://fijianblood.github.io/lvts/sitemap.xml` in Search Console
+- Re-submit `https://lomavata.com.fj/sitemap.xml` in Search Console
   after big changes.
 - Google Business Profile: right category, photos, real customer reviews.
 - Links from other Fiji websites (clients, partners, directories).

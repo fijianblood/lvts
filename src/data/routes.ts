@@ -2,7 +2,7 @@
 //
 // Pages used to be #hash links (fijianblood.github.io/lvts/#services), but
 // Google ignores everything after the #, so only the home page could ever be
-// found. Each page now has a real address (fijianblood.github.io/lvts/services/).
+// found. Each page now has a real address (lomavata.com.fj/services/).
 //
 // This file is plain data with no React, because two things read it:
 //  - the app (src/App.tsx) to switch pages and update the tab title, and
@@ -16,7 +16,7 @@
 import { BLOG_POSTS } from './blogPosts.ts';
 
 /** The main address. The Cloudflare copy points search engines here too. */
-export const SITE_URL = 'https://fijianblood.github.io/lvts/';
+export const SITE_URL = 'https://lomavata.com.fj/';
 
 export interface PageRoute {
   /** The page's id inside the app (renderPage in App.tsx, SITE_PAGES). */

@@ -1,5 +1,5 @@
 // LvTS Kit Firmware for the duinotech Learning Kit (Arduino Uno compatible)
-// LomaVata Tech Services - https://fijianblood.github.io/lvts/labview/
+// LomaVata Tech Services - https://lomavata.com.fj/labview/
 //
 // One serial protocol for every part of the kit, so LabVIEW (NI-VISA), a web
 // page (Web Serial) or the Arduino Serial Monitor can drive it the same way.

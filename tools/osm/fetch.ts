@@ -15,7 +15,7 @@ import { join, resolve } from 'node:path';
 import { REGIONS } from './regions.ts';
 
 const API = process.env.OSM_API ?? 'https://api.openstreetmap.org/api/0.6/map.json';
-const UA = 'lvts-noqublox-map-builder/1.0 (+https://fijianblood.github.io/lvts/)';
+const UA = 'lvts-noqublox-map-builder/1.0 (+https://lomavata.com.fj/)';
 const PAUSE_MS = 1500;
 
 function arg(name: string, fallback?: string): string | undefined {

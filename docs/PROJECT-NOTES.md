@@ -5,7 +5,7 @@ re-explained. Last updated 8 December 2026.
 
 ## The business and the site
 - LomaVata Tech Services (LvTS), Raiwai, Suva, Fiji. Phone 833 1088, WhatsApp +679 746 6941.
-- Website: https://fijianblood.github.io/lvts (repo `fijianblood/lvts`). Copy on Cloudflare:
+- Website: https://lomavata.com.fj (repo `fijianblood/lvts`). Copy on Cloudflare:
   https://lvts.lomavatatechfiji.workers.dev
 - **The official LvTS website, not a portfolio.** Goal: rank well on Google and bring in work.
 - Built with React + TypeScript + Vite. Pushing to `main` publishes it automatically.

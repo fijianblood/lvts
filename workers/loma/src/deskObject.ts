@@ -6,7 +6,7 @@ import { Desk, type Conn, type Who } from './desk.ts';
 import { b64url, makeVapid, pushEndpoint, sendPush, type VapidKeys } from './push.ts';
 
 interface DeskEnv { ADMIN_TOKEN?: string }
-const CONTACT = 'https://fijianblood.github.io/lvts/';
+const CONTACT = 'https://lomavata.com.fj/';
 const DAY = 86_400_000;
 
 export class LomaDesk extends DurableObject<DeskEnv> {

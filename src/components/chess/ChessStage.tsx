@@ -78,7 +78,7 @@ export default function ChessStage({ board, status, moves, running }: {
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: '0.25rem 0.9rem', fontFamily: mono, fontSize: 'clamp(0.68rem,1.8vw,0.85rem)', color: '#cfd6ea', marginTop: '0.3rem' }}>
         <span>LomaVata Tech Services</span>
         <a href={CONTACT.phoneHref} style={{ color: 'inherit' }}>Call {CONTACT.phone}</a>
-        <span>fijianblood.github.io/lvts</span>
+        <span>lomavata.com.fj</span>
         <span>TikTok @fijianblood8</span>
         <span>FB @lvtsfiji</span>
       </div>
