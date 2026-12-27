@@ -465,7 +465,7 @@ export function damodarCity(y: number): { rooms: Room[]; barriers: Barrier[]; pr
     { x: 22.0, z: K + 2.6, kind: 'ute', color: '#1d1f22', facing: -1, across: true },
     { x: 29.8, z: K + 2.6, kind: 'suv', color: '#8a1c1c', facing: -1, across: true },
     { x: -3.7, z: W - 2.4, kind: 'suv', color: '#2f4a7a', facing: 1, across: true },
-    { x: 16.4, z: W - 2.4, kind: 'suv', color: '#f2f2f0', facing: 1, across: true },
+    // (the bays from 4.5 to 20.5 are kept for the trucks and supercars you drive: vehicles.ts)
     { x: 26.8, z: W - 2.6, kind: 'ute', color: '#c9ccce', facing: 1, across: true },
     { x: 34.6, z: W - 2.4, kind: 'suv', color: '#4b5157', facing: 1, across: true },
   ];

@@ -48,7 +48,7 @@ import { skyAt, gameHour, shiftTo, isDiwali, type Sky } from './daynight.ts';
 import * as D from './diwali.ts';
 import { PLAN, YARD_SIGNS, SIGNS, RAIWAI_TREES, POLE_RUNS, FACE_ANGLE, footprint, houseSpec, rng, type PlanItem } from './raiwaiPlan.ts';
 import { tagBricks, setPlasticCoat } from './bricks.ts';
-import { VEHICLES, DIMS, MACHINE_KINDS, vehicleModel, nextSpeed, steerFor, drive, bumpers, outline, poseForVehicle, vehicleForPose, rigPose, applyRig, type VehicleModel, type VehicleSpec, type VehicleKind } from './vehicles.ts';
+import { glance, VEHICLES, DIMS, MACHINE_KINDS, vehicleModel, nextSpeed, steerFor, drive, bumpers, outline, poseForVehicle, vehicleForPose, rigPose, applyRig, type VehicleModel, type VehicleSpec, type VehicleKind } from './vehicles.ts';
 import { RIDE_SEATS, inVehicle, pickSeat, alightSpot } from './rides.ts';
 import { vehicleBody, walkerBody } from './crowd.ts';
 import { PLOTS, ZONE_Y, PLATE, PLOT_SIZE, PLOT_COUNT, ZONE_PLOT_COUNT, CELL, GRID, localBrickBox, toPlot, fromPlot, onPlot, plotMiddle, brickColor, buildObstacles, type Build, type Plot } from './buildZone.ts';
@@ -3200,8 +3200,17 @@ export class HouseEngine {
     const [nx, nz, ny] = drive(c.x, c.z, c.yaw, c.speed, c.steer, d, dt);
     // a vehicle that's already wedged in something (a building it slid into) can always drive out of it
     if (this.carHits(this.driving, nx, nz, ny) && !this.carHits(this.driving, c.x, c.z, c.yaw)) {
-      if (Math.abs(c.speed) > 3) this.sfx.boing();
-      c.speed *= -0.25;
+      const past = glance(c.x, c.z, c.yaw, nx, nz, (x, z, yaw) => this.carHits(this.driving, x, z, yaw));
+      if (past) {
+        // only brushing it: slide on past
+        const k = Math.hypot(past[0] - c.x, past[1] - c.z) / Math.hypot(nx - c.x, nz - c.z);
+        [c.x, c.z] = past;
+        c.y = floorAt(c.x, c.z, c.y);
+        c.speed *= 1 - (1 - k) * 0.2;
+      } else {
+        if (Math.abs(c.speed) > 3) this.sfx.boing();
+        c.speed *= -0.25;
+      }
     } else {
       c.x = nx; c.z = nz; c.yaw = ny;
       c.y = floorAt(c.x, c.z, c.y);

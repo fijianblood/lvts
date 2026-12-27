@@ -2,7 +2,7 @@
 // pose other players see. Run with: node --test tests/house/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { VEHICLES, DIMS, nextSpeed, steerFor, drive, bumpers, outline, poseForVehicle, vehicleForPose, DRIVE_POSE } from '../../src/game/house/vehicles.ts';
+import { VEHICLES, DIMS, nextSpeed, steerFor, drive, glance, bumpers, outline, poseForVehicle, vehicleForPose, DRIVE_POSE } from '../../src/game/house/vehicles.ts';
 import { buildStaticWorld, blocked, circleHitsOBB, type OBB } from '../../src/game/house/collision.ts';
 import { floorAt, heightAt, roomAtLevel, MCFARLANE, PARKED } from '../../src/game/house/layout.ts';
 import { BUS_DIMS } from '../../src/game/suva/buses.ts';
@@ -120,4 +120,32 @@ test('vehicles: the Nasese bus can drive the whole of McFarlane Road, both ways,
   }
   // it starts at the stop by the pool, on the south side, nose to the west (and the whole road is clear along z 25.4 to 26, past the cars parked along the north kerb and the van opposite the gate)
   assert.ok(b.z > MCFARLANE.z0 && b.z < MCFARLANE.z1 && -Math.sin(b.yaw) < -0.9);
+});
+
+test('every vehicle can leave where it is parked: whichever way you steer, it is never pinned (the Zane 1 supercar was, Dec 2026)', () => {
+  const world = buildStaticWorld({ mode: 'explore' });
+  VEHICLES.forEach((v, i) => {
+    const d = DIMS[v.kind], others = VEHICLES.filter((_, j) => j !== i).map((o) => outline(o.x, o.z, o.yaw, DIMS[o.kind]));
+    const hits = (x: number, z: number, yaw: number) => bumpers(x, z, yaw, d).some(([px, pz]) => {
+      const y = floorAt(x, z, heightAt(x, z) + 0.3), room = roomAtLevel(px, pz, y);
+      return blocked([px, pz], d.halfW * 0.9, world, others, y + 0.25) || (!!room && !room.outside) || Math.abs(floorAt(px, pz, y) - y) > 0.6;
+    });
+    assert.ok(!hits(v.x, v.z, v.yaw), `${v.id} starts clear`);
+    for (const side of [-1, 0, 1]) {
+      // the better of forward and back: how far it gets in 4 seconds
+      const far = [1, -1].map((fwd) => {
+        let x = v.x, z = v.z, yaw = v.yaw, speed = 0, steer = 0, best = 0;
+        for (let k = 0; k < 240; k++) {
+          speed = nextSpeed(speed, fwd, d, 1 / 60);
+          steer += (steerFor(side, speed, d) - steer) * (1 - Math.exp(-8 / 60));
+          const [nx, nz, ny] = drive(x, z, yaw, speed, steer, d, 1 / 60);
+          if (!hits(nx, nz, ny)) { x = nx; z = nz; yaw = ny; }
+          else { const p = glance(x, z, yaw, nx, nz, hits); if (p) [x, z] = p; else speed *= -0.25; }
+          best = Math.max(best, Math.hypot(x - v.x, z - v.z));
+        }
+        return best;
+      });
+      assert.ok(Math.max(...far) > 1.5, `${v.id} steering ${side}: got ${Math.max(...far).toFixed(1)} m`);
+    }
+  });
 });
