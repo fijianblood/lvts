@@ -60,7 +60,8 @@ export default function InsurancePage() {
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#0f766e', marginBottom: '0.75rem' }}>
           <ShieldCheck size={16} /> Life and health insurance
         </div>
-        <h1 style={{ fontFamily: "'Syne',sans-serif", fontWeight: 800, fontSize: 'clamp(1.9rem,5vw,3rem)', color: '#0f172a', lineHeight: 1.12, margin: '0 0 1rem' }}>BSP Life insurance, explained simply</h1>
+        <h1 style={{ fontFamily: "'Syne',sans-serif", fontWeight: 800, fontSize: 'clamp(1.9rem,5vw,3rem)', color: '#0f172a', lineHeight: 1.12, margin: '0 0 0.5rem' }}>Loma Insurance</h1>
+        <p style={{ color: '#0f766e', fontWeight: 700, fontSize: '1.1rem', margin: '0 0 0.9rem' }}>BSP Life’s products, explained simply</p>
         <p style={{ color: '#475569', fontSize: '1rem', lineHeight: 1.75, margin: 0 }}>
           Ask Loma what each product covers, its limits, waiting periods and how to apply. Answers come only from BSP Life’s brochures, with a link so you can check.
         </p>
@@ -69,7 +70,7 @@ export default function InsurancePage() {
       <div className="lc lc-page" role="region" aria-label="Chat with Loma about insurance">
         <div className="lc-head">
           <LomaAvatar />
-          <div className="lc-head-name"><b>Loma</b><span className="lc-online">AI · Insurance information</span></div>
+          <div className="lc-head-name"><b>Loma Insurance</b><span className="lc-online">AI · Information only</span></div>
           {messages.length > 1 && <button type="button" className="lc-hbtn" onClick={reset} aria-label="New chat" title="New chat"><RotateCcw size={18} /></button>}
         </div>
         <div ref={logRef} className="lc-log" role="log" aria-label="Messages">

@@ -36,7 +36,7 @@ PURPLE = (124, 58, 237)
 # Keep these true to the page. Pages not listed here use their route's heading
 # and description.
 PAGES = {
-    'insurance': dict(color='#0f766e', kicker='Ask Loma · Insurance', headline='BSP Life insurance, made simple',
+    'insurance': dict(color='#0f766e', kicker='Loma Insurance', headline='BSP Life insurance, made simple',
                       sub='What each product covers, its limits and waiting periods, from BSP Life’s brochures.',
                       chips=[('Life insurance', '7 products'),
                              ('Health insurance', '3 plans'),
