@@ -23,9 +23,14 @@ jobs:
         with:
           node-version: 20
           cache: npm
+      # Says where GitHub Pages serves the site: "/lvts" at fijianblood.github.io, or
+      # nothing once a custom domain is set in Settings -> Pages.
+      - id: pages
+        uses: actions/configure-pages@v5
       - run: npm ci
       - run: npm run build
         env:
+          SITE_BASE: ${{ steps.pages.outputs.base_path }}/
           # House Hunt prize codes, set in Settings → Secrets and variables → Actions.
           # Leave it unset and the game runs with its demo code.
           HOUSE_PRIZE_CODES: ${{ secrets.HOUSE_PRIZE_CODES }}

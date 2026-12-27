@@ -4,10 +4,15 @@ import { join } from 'node:path'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { VitePWA } from 'vite-plugin-pwa'
 import { encodePrizeCodes } from './src/game/house/prizeCodec.ts'
 import { SHOP_PROMOS, PROMO_CODE } from './src/game/house/promos.ts'
-import { LISTED_ROUTES, ROUTES, canonicalFor, ogImageFor, pathFor, type PageRoute } from './src/data/routes.ts'
+import { LISTED_ROUTES, ROUTES, SITE_URL, canonicalFor, ogImageFor, pathFor, type PageRoute } from './src/data/routes.ts'
+import { BLOG_POSTS, type BlogPost } from './src/data/blogPosts.ts'
 
 /**
  * The standalone pages in public/ (the Little Chef, Noqu Vuli and MediTrack games shown in frames, the
@@ -42,10 +47,25 @@ function pageFiles(base: string): Plugin {
   }
   const listed = LISTED_ROUTES
   const links = listed.map((r) => `<a href="${pathFor(r.id, base)}" style="color:#2563eb;margin:0 .5rem;white-space:nowrap">${esc(r.label)}</a>`).join(' ')
-  const body = (heading: string, text: string) =>
+  const postOf = (r: PageRoute) => BLOG_POSTS.find((p) => `post-${p.slug}` === r.id)
+  // A Markdown post's whole text, so search engines and AI assistants that don't run JavaScript can read it.
+  const article = (p?: BlogPost) => !p || p.interactive ? '' :
+    `<article style="text-align:left;line-height:1.8;margin:0 0 2rem">${renderToStaticMarkup(createElement(ReactMarkdown, { remarkPlugins: [remarkGfm] }, readFileSync(`src/blog/posts/${p.slug}.md`, 'utf8')))}</article>`
+  // Details for Google (schema.org): the site's name on the home page, the article's on a blog post.
+  const publisher = { '@type': 'Organization', name: 'LomaVata Tech Services', url: SITE_URL, logo: `${SITE_URL}logo.jpg` }
+  function schemaFor(r: PageRoute) {
+    const p = postOf(r)
+    if (r.id === 'home') return { '@context': 'https://schema.org', '@type': 'WebSite', name: 'LomaVata Tech Services', alternateName: ['LvTS', 'LomaVata'], url: SITE_URL }
+    if (p) return {
+      '@context': 'https://schema.org', '@type': 'BlogPosting', headline: p.title, description: p.description, datePublished: p.date,
+      image: ogImageFor(r.id), mainEntityOfPage: canonicalFor(r.id), author: { '@type': 'Person', name: p.author }, publisher,
+    }
+    return null
+  }
+  const body = (heading: string, text: string, more = '') =>
     `<div style="max-width:760px;margin:0 auto;padding:120px 24px 60px;text-align:center;font-family:'Space Grotesk',system-ui,sans-serif;color:#0f172a">` +
     `<h1 style="font-family:'Syne',system-ui,sans-serif;font-size:clamp(1.6rem,4vw,2.3rem);line-height:1.2;margin:0 0 1rem">${esc(heading)}</h1>` +
-    `<p style="color:#475569;line-height:1.7;margin:0 0 1.5rem">${esc(text)}</p>` +
+    `<p style="color:#475569;line-height:1.7;margin:0 0 1.5rem">${esc(text)}</p>${more}` +
     `<nav aria-label="Pages" style="font-size:.9rem;line-height:2.2">${links}</nav></div>`
 
   function pageHtml(shell: string, r: PageRoute) {
@@ -67,7 +87,9 @@ function pageFiles(base: string): Plugin {
     // The desk installs as its own app (public/desk.webmanifest), so a tapped alert opens the desk.
     if (r.id === 'loma-desk') html = swap(html, /<link rel="manifest" href="[^"]*"/, `<link rel="manifest" href="${base}desk.webmanifest"`, 'manifest link')
     if (r.index === false) html = html.replace('</title>', '</title>\n    <meta name="robots" content="noindex" />')
-    return swap(html, /<div id="root"><\/div>/, `<div id="root">${body(r.heading, r.description)}</div>`, '<div id="root">')
+    const schema = schemaFor(r)
+    if (schema) html = html.replace('</head>', () => `  <script type="application/ld+json">${JSON.stringify(schema).replace(/</g, '\\u003c')}</script>\n  </head>`)
+    return swap(html, /<div id="root"><\/div>/, `<div id="root">${body(r.heading, r.description, article(postOf(r)))}</div>`, '<div id="root">')
   }
 
   return {
@@ -87,7 +109,12 @@ function pageFiles(base: string): Plugin {
       notFound = swap(notFound, /<link rel="canonical" href="[^"]*"\s*\/?>/, '', 'canonical link')
       notFound = swap(notFound, /<div id="root"><\/div>/, `<div id="root">${body('Page not found', "That page isn't here any more. Try one of these:")}</div>`, '<div id="root">')
       writeFileSync(join(out, '404.html'), notFound)
-      const urls = listed.map((r) => `  <url>\n    <loc>${canonicalFor(r.id)}</loc>\n  </url>`).join('\n')
+      // Read by src/lib/newAddress.ts, to know that this address is up and built for its own root.
+      writeFileSync(join(out, 'site.json'), JSON.stringify({ base }))
+      const urls = listed.map((r) => {
+        const date = postOf(r)?.date
+        return `  <url>\n    <loc>${canonicalFor(r.id)}</loc>\n${date ? `    <lastmod>${date}</lastmod>\n` : ''}  </url>`
+      }).join('\n')
       writeFileSync(join(out, 'sitemap.xml'),
         `<?xml version="1.0" encoding="UTF-8"?>\n<!-- Written by the build from src/data/routes.ts. Submit it in Google Search Console. -->\n` +
         `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`)
@@ -98,11 +125,12 @@ function pageFiles(base: string): Plugin {
 
 export default defineConfig(({ mode }) => {
   // The site is hosted in two places from this repo:
-  //  - GitHub Pages (.github/workflows/deploy.yml) serves it at fijianblood.github.io/lvts/
+  //  - GitHub Pages (.github/workflows/deploy.yml) serves it at fijianblood.github.io/lvts/, or at the
+  //    root of its own domain once one is set in the repo's Pages settings. The workflow passes SITE_BASE.
   //  - Cloudflare Workers Builds (wrangler.jsonc) serves it at the root of its address.
   // Workers Builds sets WORKERS_CI=1, so the build picks the right base path by itself.
-  const base = process.env.WORKERS_CI === '1' ? '/' : '/lvts/'
-  console.log(`[site] base path: ${base}${base === '/' ? ' (Cloudflare)' : ' (GitHub Pages)'}`)
+  const base = process.env.WORKERS_CI === '1' ? '/' : process.env.SITE_BASE || '/lvts/'
+  console.log(`[site] base path: ${base}${process.env.WORKERS_CI === '1' ? ' (Cloudflare)' : ' (GitHub Pages)'}`)
 
   // Noqublox prize codes come from the HOUSE_PRIZE_CODES secret (GitHub Actions)
   // or .env.local, never from the repo. They are scrambled with a fresh salt on

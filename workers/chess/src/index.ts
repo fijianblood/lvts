@@ -18,7 +18,7 @@ export interface Env {
 
 // The site's two homes (GitHub Pages and the "lvts" Worker on Cloudflare), its
 // Cloudflare preview links, and local testing.
-const DEFAULT_ORIGINS = ['https://fijianblood.github.io', 'https://lvts.lomavatatechfiji.workers.dev', 'http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:4173', 'http://127.0.0.1:4173'];
+const DEFAULT_ORIGINS = ['https://fijianblood.github.io', 'https://lomavata.com.fj', 'https://www.lomavata.com.fj', 'https://lvts.lomavatatechfiji.workers.dev', 'http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:4173', 'http://127.0.0.1:4173'];
 const PREVIEW = /^https:\/\/[a-z0-9-]+-lvts\.lomavatatechfiji\.workers\.dev$/;
 
 export function allowedOrigin(origin: string | null, env: Pick<Env, 'ALLOWED_ORIGINS'>): boolean {
