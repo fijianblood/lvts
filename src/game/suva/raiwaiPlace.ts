@@ -11,8 +11,9 @@
 //    the real road that works for, `ANCHOR` and `ANGLE_DEG` are the one where the real road beyond the west end
 //    keeps closest to the hand-built road's line (within 3.3 m for 90 m), so the way out is straight on.
 //  - Inside the hand-built map's edge (`WORLD_EDGE`) nothing from OpenStreetMap is drawn or solid: Raiwai is there
-//    instead. Outside it, the real map is. The real road leads out of the west end (through the gap in the edge,
-//    `WEST_EXIT`); the other edges are walled, as they were.
+//    instead. Outside it, the real map is. There's no wall between them (Dec 2026): the ground eases down to the real
+//    map's level at the edge, the real roads run on a little way into Raiwai (`roadsIn`), and the real houses stand
+//    all round it (`NEAR_HOUSES`), so you come and go on any side.
 import { toXZ, toLatLon, type Origin } from './geo.ts';
 import type { Ring } from './format.ts';
 import { WORLD_EDGE, MCFARLANE } from '../house/layout.ts';
@@ -86,3 +87,41 @@ export function insideEdge(x: number, z: number, margin = 0): boolean {
 
 /** Latitude and longitude of a spot of the hand-built world: only for the tests and the debug read-out. */
 export const latLonOf = (f: Frame, x: number, z: number): [number, number] => toLatLon(f.origin, ...toMap(f, x, z));
+
+/** How far out from the edge every real building stands (m), not only the named ones: Raiwai's neighbours, so the town doesn't stop at the edge. */
+export const NEAR_HOUSES = 170;
+/** How far a real road runs on inside the edge (m). */
+export const ROAD_REACH = 48;
+
+export interface RoadIn { name?: string; w: number; p: [number, number][] }
+/**
+ * The real roads that cross the edge of the hand-built map, carried on inside it (hand-built metres) until something is in the
+ * way or ROAD_REACH runs out. `clear` says whether a road's width fits at a spot. McFarlane Road's west end is left out: it has
+ * its own (ROAD_OUT).
+ */
+export function roadsIn(roads: readonly { p: Ring; w: number; n?: string }[], f: Frame, clear: (x: number, z: number, r: number) => boolean): RoadIn[] {
+  const out: RoadIn[] = [];
+  for (const road of roads) {
+    // the road as a point every 1.5 m or so
+    const line: [number, number][] = [];
+    for (let k = 0; k + 3 < road.p.length; k += 2) {
+      const a = toRaiwai(f, road.p[k], road.p[k + 1]), b = toRaiwai(f, road.p[k + 2], road.p[k + 3]);
+      const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.5));
+      for (let i = k ? 1 : 0; i <= n; i++) line.push([a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]);
+    }
+    for (const step of [1, -1]) for (let i = step > 0 ? 0 : line.length - 1; i + step >= 0 && i + step < line.length; i += step) {
+      if (insideEdge(...line[i]) || !insideEdge(...line[i + step])) continue;
+      if (road.n === 'McFarlane Road' && line[i][0] < WORLD_EDGE.x0) continue;
+      const p: [number, number][] = [line[i]];
+      let len = 0;
+      for (let j = i + step; j >= 0 && j < line.length && len < ROAD_REACH; j += step) {
+        const q = line[j], last = p[p.length - 1];
+        if (!insideEdge(...q) || !clear(q[0], q[1], road.w / 2 + 0.4)) break;
+        len += Math.hypot(q[0] - last[0], q[1] - last[1]);
+        p.push(q);
+      }
+      if (len >= 6) out.push({ name: road.n, w: road.w, p });
+    }
+  }
+  return out;
+}

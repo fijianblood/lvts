@@ -82,7 +82,7 @@ export const VEHICLES: VehicleSpec[] = [
   { id: 'white-pickup', kind: 'pickup', name: 'white pickup', color: '#f2f2ef', x: 4.5, z: 53.2, yaw: 0 },
   { id: 'fiji-pickup', kind: 'pickup', name: 'Fiji truck', color: '#68bfe5', livery: { stripes: ['#00247d', '#ffffff', '#c8102e'], decal: 'FIJI' }, x: 10.5, z: 53.2, yaw: 0 },
   // Zane's supercars (our own design, no real make), parked beside the trucks at Damodar City
-  { id: 'super-z1', kind: 'super', name: 'Zane Z1 supercar', color: '#f97316', accent: '#111827', plate: 'ZANE 1', x: 14.5, z: 53.2, yaw: 0 },
+  { id: 'super-z1', kind: 'super', name: 'Zane Z1 supercar', color: '#f97316', accent: '#111827', plate: 'ZANE 1', x: 15.5, z: 53.2, yaw: 0 },
   { id: 'super-storm', kind: 'super', name: 'Storm supercar', color: '#6d28d9', accent: '#22d3ee', plate: 'STORM', x: 20.5, z: 53.2, yaw: 0 },
   // the Noqu Tower site, just past Raiwai (towerSite.ts): our own brick machines, no real makes or badges
   { id: 'excavator', kind: 'excavator', name: 'excavator', color: '#f2b705', ...MACHINE_SPOTS.excavator },
@@ -108,6 +108,18 @@ export function nextSpeed(speed: number, throttle: number, d: VehicleDims, dt: n
 /** The front wheels' angle for a steering input (-1 left .. 1 right): less lock at speed. Negative turns right. */
 export function steerFor(input: number, speed: number, d: VehicleDims): number {
   return -input * 0.55 * (1 - Math.min(Math.abs(speed) / d.maxSpeed, 1) * 0.55);
+}
+
+/**
+ * A vehicle that would touch something on its next step (from x, z to nx, nz): the step it can take instead, brushing past.
+ * First straight on without the turn (its tail was swinging into the car beside it), then along the wall if it's only a
+ * glancing touch. Null when it's really in the way.
+ */
+export function glance(x: number, z: number, yaw: number, nx: number, nz: number, hits: (x: number, z: number, yaw: number) => boolean): [number, number] | null {
+  const dx = nx - x, dz = nz - z, go = Math.hypot(dx, dz);
+  if (go < 1e-6) return null;
+  for (const [ax, az] of [[dx, dz], [dx, 0], [0, dz]]) if (Math.hypot(ax, az) > go * 0.6 && !hits(x + ax, z + az, yaw)) return [x + ax, z + az];
+  return null;
 }
 
 /** One step of the bicycle model: the new position and heading. Forward is (-sin yaw, -cos yaw). */

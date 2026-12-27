@@ -1,5 +1,5 @@
 // Swimming (Yash's idea, Dec 2026): in the public pool across McFarlane Road, and in the sea at Raiwai Beach, the
-// lagoon inside the reef at the south end of the map (inside the map's edge, so the real Suva map never shows in it).
+// lagoon at the south end of the map. Suva carries on across it: swim over, or cross where the real roads do (SEA_CROSSINGS).
 // In the water you sink to your shoulders (only your head shows above it), go slower, and can't jump.
 import type { Solid } from './collision.ts';
 import { PLAN, footprint } from './raiwaiPlan.ts';
@@ -18,7 +18,11 @@ export const SWIM_SPEED = 0.55;
 export const SEA = { x0: -146, x1: 222, z0: 249, z1: 264, y: ROAD_Y + 0.1 };
 /** The sand above the water line. */
 export const BEACH = { z0: 240, z1: 249 };
-export const inSea = (x: number, z: number) => x > SEA.x0 && x < SEA.x1 && z > SEA.z0 && z < SEA.z1;
+/** Dry land across the lagoon where the real Nailuva Road and Rakua Street come in from the south (x from, x to; tests check the roads are on them). */
+export const SEA_CROSSINGS = [{ x0: -46, x1: -6 }, { x0: 66, x1: 84 }] as const;
+/** The stretches of water between the crossings. */
+export const LAGOONS = [...SEA_CROSSINGS, { x0: SEA.x1, x1: SEA.x1 }].map((c, i) => ({ x0: i ? SEA_CROSSINGS[i - 1].x1 : SEA.x0, x1: c.x0 }));
+export const inSea = (x: number, z: number) => z > SEA.z0 && z < SEA.z1 && LAGOONS.some((l) => x > l.x0 && x < l.x1);
 
 /** The water surface you're in at (x, z), or null on dry land. */
 export function waterAt(x: number, z: number): number | null {

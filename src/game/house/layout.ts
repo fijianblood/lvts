@@ -19,6 +19,7 @@ import { GARDEN_CITY, gardenCity } from './gardenCity.ts';
 import { uspCampus } from './uspCampus.ts';
 import { DAMODAR_CITY, damodarCity } from './damodarCity.ts';
 import { LOMA, lomaCastle } from './playground.ts';
+import { pollingPlace } from './pollingPlace.ts';
 import { shopInsides, SHOP_DOOR_GAPS } from './shopInsides.ts';
 import { LOOKOUT, LOOKOUT_PATH, climb } from './towers.ts';
 import { mihrabIn, minbarAt, prayerMats, sides, type Mat } from './qibla.ts';
@@ -210,13 +211,12 @@ const SLOPE_TO = 22.5;    // …and reaches the road here
 export const GROUND_BREAKS = [SLOPE_FROM, SLOPE_TO];
 
 /**
- * The edge of the hand-built map when exploring: the hills behind the town to the north, open country east and
- * west, and the shore to the south (raiwai.ts and the engine draw the sea from there). Everything inside it is
- * open. Outside it is the real Suva (OpenStreetMap, suva/raiwaiPlace.ts), reached by the way out at the west end.
+ * The edge of the hand-built map when exploring. Outside it is the real Suva (OpenStreetMap, suva/raiwaiPlace.ts), and
+ * since Dec 2026 there's no wall on it: you walk, drive or swim out of Raiwai into the city on any side, and back in.
  */
 export const WORLD_EDGE = { x0: -150, x1: 300, z0: -130, z1: 264 };
-/** The way out of the hand-built map along the real McFarlane Road: a gap in the west edge round the real road (z 23 and over is flat at the road's level, so no step), wide enough for a bus either side of the road's bend. */
-export const WEST_EXIT = { z0: 23, z1: 40 };
+/** Raiwai is on a hill and the real map is flat, so over this many metres inside the north, west and east edges the ground eases down to the road's level: no step anywhere on the edge, and gentle enough for the bus. */
+export const EDGE_SLOPE = 26;
 /** Is this spot beyond the edge of the hand-built map (in the real Suva)? */
 export const beyondEdge = (x: number, z: number): boolean => x < WORLD_EDGE.x0 || x > WORLD_EDGE.x1 || z < WORLD_EDGE.z0 || z > WORLD_EDGE.z1;
 
@@ -225,6 +225,13 @@ export function groundY(z: number): number {
   if (z <= SLOPE_FROM) return BACK_Y;
   if (z >= SLOPE_TO) return ROAD_Y;
   return BACK_Y + (ROAD_Y - BACK_Y) * (z - SLOPE_FROM) / (SLOPE_TO - SLOPE_FROM);
+}
+
+/** The ground at a spot of the hand-built map: groundY, easing down to the road's level toward the edge (EDGE_SLOPE). */
+export function groundAt(x: number, z: number): number {
+  const y = groundY(z), e = WORLD_EDGE;
+  const k = Math.min(x - e.x0, e.x1 - x, z - e.z0) / EDGE_SLOPE;
+  return k >= 1 ? y : ROAD_Y + (y - ROAD_Y) * Math.max(0, k);
 }
 
 export interface Platform { x0: number; x1: number; z0: number; z1: number; y: number }
@@ -260,7 +267,7 @@ export function heightAt(x: number, z: number): number {
   if (beyondEdge(x, z)) return ROAD_Y;   // the real Suva is flat (OpenStreetMap has no heights), at the road's level
   for (const r of RAMPS) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return r.axis === 'x' ? r.y0 + (r.y1 - r.y0) * (x - r.x0) / (r.x1 - r.x0) : r.y0 + (r.y1 - r.y0) * (z - r.z0) / (r.z1 - r.z0);
   for (const p of PLATFORMS) if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1) return p.y;
-  return groundY(z);
+  return groundAt(x, z);
 }
 
 /**
@@ -309,14 +316,6 @@ export const PRAYER_MATS: Mat[] = prayerMats(MASJID_HALL, MIHRAB, [HALL_DOORWAY,
   RAMPS.push({ x0: MASJID.x + st.x0, x1: MASJID.x + st.x1, z0: MASJID.z + st.z0, z1: MASJID.z + st.z1, y0: ROAD_Y, y1: ROAD_Y + M.lift, style: 'drawn' });
   PLATFORMS.push({ x0: MASJID.x - M.sideX + 0.15, x1: MASJID.x + M.sideX - 0.15, z0: MASJID.z + st.z1, z1: MASJID.z + M.backZ - 0.15, y: ROAD_Y + M.lift });
 }
-// ── Free roam (exploring) ────────────────────────────────────────────────────
-/** The edge of the map as walls you can't jump, with the way out to the real Suva (WEST_EXIT) left open. */
-function edgeOfMap(): Barrier[] {
-  const { x0, x1, z0, z1 } = WORLD_EDGE;
-  const e = (a: XZ, b: XZ): Barrier => ({ a, b, kind: 'invisible', h: 3, t: 0.2, mode: 'explore' });
-  return [e([x0, z0], [x1, z0]), e([x0, z1], [x1, z1]), e([x0, z0], [x0, WEST_EXIT.z0]), e([x0, WEST_EXIT.z1], [x0, z1]), e([x1, z0], [x1, z1])];
-}
-
 /** The Raiwai Lookout (towers.ts): walked up by stairs round its outside, to look down from its roof. */
 const LOOK = climb(LOOKOUT, groundY(LOOKOUT.cz - LOOKOUT.hz));
 RAMPS.push(...LOOK.ramps);
@@ -328,6 +327,9 @@ export const LOOKOUT_START = LOOK.start;
 const PLAY = lomaCastle(groundY(LOMA.z0));
 RAMPS.push(...PLAY.ramps);
 PLATFORMS.push(...PLAY.platforms);
+/** The Noqublox polling place, by the road just east of the gate (pollingPlace.ts). */
+const POLL = pollingPlace();
+PLATFORMS.push(POLL.platform);
 /** The playground's benches and swings, which you sit on with E. */
 export const SEATS = PLAY.seats;
 /** The playground's swings (the engine draws them: they move). */
@@ -503,6 +505,7 @@ export const ROOMS: Room[] = [
   ...LOOK.rooms,
   // Loma Castle Playground: the bouncy castle, the slide, the playground round them
   ...PLAY.rooms,
+  POLL.room,
 ];
 
 // The house footprint (interior faces of the exterior walls sit 0.1 inside these).
@@ -882,8 +885,7 @@ export const BARRIERS: Barrier[] = [
   { a: [12.25, 21.9], b: [12.25, 23.8], kind: 'invisible', h: 1, t: 0.1, mode: 'hunt' },
   { a: [15.7, 21.9], b: [15.7, 23.8], kind: 'invisible', h: 1, t: 0.1, mode: 'hunt' },
   { a: [12.25, 23.8], b: [15.7, 23.8], kind: 'invisible', h: 1, t: 0.1, mode: 'hunt' },
-  // exploring: the whole of Raiwai is open, out to the edge of the map (the buildings out there are solid: collision.ts)
-  ...edgeOfMap(),
+  // exploring: the whole of Raiwai is open, and on into the real Suva on every side (the buildings are solid: collision.ts)
   // the shopfronts, open at each shop's door, where Damodar City's drive comes in, and at Garden City's gate
   ...lineWithGaps(SHOP_ROW.x0 - 0.4, GARDEN_CITY ? GARDEN_CITY.x0 : SHOP_ROW.x1 + 0.4, 31.6, [...SHOP_DOOR_GAPS, ...(DAMODAR_CITY ? [{ x0: DAMODAR_CITY.in0, x1: DAMODAR_CITY.in1 }] : [])]),
   ...SHOPS_IN.barriers,
@@ -894,6 +896,7 @@ export const BARRIERS: Barrier[] = [
   { a: [SHOP_ROW.x1 + 0.4, 31.6], b: [LOOKOUT_PATH.x0, 31.6], kind: 'low', h: 0.9, t: 0.2, mode: 'explore' },
   { a: [LOOKOUT_PATH.x1, 31.6], b: [MASJID.x - MASJID.w / 2, 31.6], kind: 'low', h: 0.9, t: 0.2, mode: 'explore' },
   ...LOOK.barriers,                                                                                            // the lookout tower: its walls, and the rails up its stairs
+  ...POLL.barriers,
   ...PLAY.barriers,                                                                                            // Loma Castle Playground: its fence, the castle's walls, the slide's
   ...WORSHIP.barriers,                                                                                         // the temple's and the masjid's walls (gates open with E)
   { a: [MASJID.x + MASJID.w / 2, 31.6], b: [MCFARLANE.x1, 31.6], kind: 'low', h: 0.9, t: 0.2, mode: 'explore' },
@@ -959,7 +962,7 @@ export const PARKED: Parked[] = [
   { x: -46, z: 23.2, kind: 'suv', color: '#f2f2f0', facing: 1 },
   { x: -30, z: 23.2, kind: 'ute', color: '#1d1f22', facing: 1 },
   { x: -38, z: 23.2, kind: 'suv', color: '#c9ccce', facing: 1 },     // along from the temple's gate
-  { x: 25, z: 23.2, kind: 'suv', color: '#f2f2f0', facing: 1 },
+  { x: 47, z: 23.2, kind: 'suv', color: '#f2f2f0', facing: 1 },
   { x: 66, z: 23.2, kind: 'ute', color: '#f2f2f0', facing: 1 },
   { x: 128, z: 23.2, kind: 'suv', color: '#f2f2f0', facing: 1 },
   { x: 146, z: 23.2, kind: 'ute', color: '#8a8f94', facing: 1 },
@@ -1049,6 +1052,7 @@ PROPS.push(
   ...WORSHIP.props,
   ...LOOK.props,
   ...PLAY.props,
+  ...POLL.props,
 
   // the way out: a green sign on the gate pillar
   box(15.2, groundY(21.9) + 1.55, 21.72, 15.7, groundY(21.9) + 1.75, 21.74, '#16a34a', false, { emissive: true, tex: 'exit:-z' }),

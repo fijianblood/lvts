@@ -324,9 +324,9 @@ In **Explore the neighbourhood** the whole of Raiwai is open (**free roam**):
 out of the front gate (or over the fence) onto **McFarlane Road**, along it
 both ways, up the **side road** beside the neighbours to the east, and on
 anywhere: the neighbours' yards, up the hill, round the training ground, past
-the sheds and the arena, down to the beach. The edge of the map
-(`WORLD_EDGE` in `layout.ts`) is an invisible wall: the hills to the north,
-open country east and west, the sand at the shore to the south. Every
+the sheds and the arena, down to the beach. There's no wall at the edge
+(`WORLD_EDGE` in `layout.ts`) since Dec 2026: the real Suva carries on from every side (see
+"Drive around Suva"). Every
 building out there is solid (`roamSolids` in `collision.ts`: the houses, the
 flats, the church, the pool, the teal building, the sheds, the arena, the
 apartment block, the floodlights, from their footprints in `raiwaiPlan.ts`),
@@ -377,10 +377,21 @@ When exploring, the view opens up (fog from 70 to 700 m, the camera sees 1.6 km)
 the far part of Raiwai is hidden in the hunt to keep it cheap. Raiwai adds about
 130 draw calls and 120,000 triangles when you can see all of it.
 
+## Election season (Dec 2026 to Feb 2027)
+
+- `election.ts`: the countdown to 3 February 2027 (Fiji's date) in the top bar, on the polling place's board, on signs
+  on the lawns along McFarlane Road, and on the front gate's sign once New Year is over. It hides itself after the day.
+- `pollingPlace.ts`: the hall by the road just east of the front gate. E in there opens `VoteCard.tsx`.
+- The Noqublox Vote (`workers/neighbourhood/src/vote.ts`): two ballots about the game, one vote per device
+  (`voteBox.ts`), who voted kept apart from the counts, results shown to all only after 6 pm on 3 February.
+- Keep it neutral: no parties, candidates or real referendum questions (the Electoral Act has rules for polls
+  about elections), no Fijian Elections Office logo or characters, and always say it's a game and link feo.org.fj.
+
 ## Drive around Suva
 
-**Suva is part of this world.** In Explore mode, out of the west end of McFarlane Road
-(through the gap in the west wall, `WEST_EXIT` in `layout.ts`) the real Suva carries on:
+**Suva is part of this world.** In Explore mode, out of Raiwai on any side (Dec 2026: the ground
+eases down to the real map's level over `EDGE_SLOPE`, real roads run on inside with `roadsIn`, every real
+house within `NEAR_HOUSES` of the edge stands, and `SEA_CROSSINGS` carry two roads over the lagoon) the real Suva carries on:
 the same character, the same controls and the same cars and bus, no loading screen. The
 engine streams the OpenStreetMap tiles of Suva (`../suva/world.ts`) into the scene,
 placed so the hand-built McFarlane Road lies on the real one (`../suva/raiwaiPlace.ts`;

@@ -13,8 +13,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
   C, ROOMS, WALLS, DOORS, WINDOWS, PROPS, COLLECTIBLES, GOLDEN_SPOTS, SPAWN, EXPLORE_SPAWN, EXIT_ZONE, POSTER, PROMO_SPOTS, SEATS, SWINGS,
   BARRIERS, TREES, NEIGHBOURS, RAMPS, NPC_SPOTS, CAT_SPOT, BACK_Y, ROAD_Y, GROUND_BREAKS, PARKED, MCFARLANE,
-  WALL_H, CEIL_H, DOOR_TOP, HOUSE, WORLD_EDGE, CINEMA_SCREEN, WEST_EXIT, beyondEdge, roomAt, roomAtLevel, groundY, heightAt, floorAt, PRAYER_MATS,
-  type GameMode, type WallRun, type Prim, type Door, type HingedDoor, type WindowSpec, type Room, type XYZ, type Barrier, type NpcSpot,
+  WALL_H, CEIL_H, DOOR_TOP, HOUSE, WORLD_EDGE, CINEMA_SCREEN, beyondEdge, roomAt, roomAtLevel, groundY, groundAt, heightAt, floorAt, PRAYER_MATS,
+  EDGE_SLOPE, type GameMode, type WallRun, type Prim, type Door, type HingedDoor, type WindowSpec, type Room, type XYZ, type Barrier, type NpcSpot,
 } from './layout.ts';
 import { buildStaticWorld, buildCameraWorld, doorOBB, bodyOBB, moveAndSlide, circleHitsOBB, blocked, resolve, runsInto, supportAt, airStep, jumpSpeed, JUMP, JUMP_ROAM, BOUNCE, SLIDE_SPEED, rebound, type OBB, type StaticWorld } from './collision.ts';
 import { CHARACTERS, characterById, firstName, type Character, type CharacterId, type Look } from './characters.ts';
@@ -43,20 +43,21 @@ import { raiwaiArrival, type Side } from '../suva/raiwaiLink.ts';
 import { SuvaWorld } from '../suva/world.ts';
 import type { SuvaData } from '../suva/data.ts';
 import { drawMap, type MapSpot } from '../suva/mapDraw.ts';
-import { frame, groupPlacement, toMap, toRaiwai, vecToRaiwai, worldRing, insideEdge, ROAD_OUT, ROAD_OUT_WIDTH, type Frame } from '../suva/raiwaiPlace.ts';
+import { frame, groupPlacement, toMap, toRaiwai, vecToRaiwai, worldRing, insideEdge, ROAD_OUT, ROAD_OUT_WIDTH, NEAR_HOUSES, roadsIn, type Frame } from '../suva/raiwaiPlace.ts';
 import { skyAt, gameHour, shiftTo, isDiwali, type Sky } from './daynight.ts';
 import * as D from './diwali.ts';
-import { PLAN, SIGNS, RAIWAI_TREES, POLE_RUNS, FACE_ANGLE, footprint, houseSpec, rng, type PlanItem } from './raiwaiPlan.ts';
+import { PLAN, YARD_SIGNS, SIGNS, RAIWAI_TREES, POLE_RUNS, FACE_ANGLE, footprint, houseSpec, rng, type PlanItem } from './raiwaiPlan.ts';
 import { tagBricks, setPlasticCoat } from './bricks.ts';
-import { VEHICLES, DIMS, MACHINE_KINDS, vehicleModel, nextSpeed, steerFor, drive, bumpers, outline, poseForVehicle, vehicleForPose, rigPose, applyRig, type VehicleModel, type VehicleSpec, type VehicleKind } from './vehicles.ts';
+import { glance, VEHICLES, DIMS, MACHINE_KINDS, vehicleModel, nextSpeed, steerFor, drive, bumpers, outline, poseForVehicle, vehicleForPose, rigPose, applyRig, type VehicleModel, type VehicleSpec, type VehicleKind } from './vehicles.ts';
 import { RIDE_SEATS, inVehicle, pickSeat, alightSpot } from './rides.ts';
 import { vehicleBody, walkerBody } from './crowd.ts';
-import { PLOTS, ZONE_Y, PLATE, PLOT_SIZE, PLOT_COUNT, ZONE_PLOT_COUNT, CELL, GRID, localBrickBox, toPlot, onPlot, plotMiddle, brickColor, buildObstacles, type Build, type Plot } from './buildZone.ts';
+import { PLOTS, ZONE_Y, PLATE, PLOT_SIZE, PLOT_COUNT, ZONE_PLOT_COUNT, CELL, GRID, localBrickBox, toPlot, fromPlot, onPlot, plotMiddle, brickColor, buildObstacles, type Build, type Plot } from './buildZone.ts';
 import { placeSuvaPlots } from './suvaBuild.ts';
+import { SERVICE, TUNNEL } from '../suva/format.ts';
 import { TowerScene, hookRest } from './towerScene.ts';
 import { SITE, SITE_Y, CRANE, CRANE_BOX, TIP_BAY, SOIL, GRAVEL, SCOOPS, LOAD_REACH, EMPTY_TOWER, FLOORS_MAX, TOWER, inRect, nearHeap, hookSpot, palletUnder, overTower, swingTo, towerTop, type TowerState } from './towerSite.ts';
 import { SUVA_PLOTS } from './suvaPlots.ts';
-import { waterAt, sinkAt, inSea, SEA, BEACH, SWIM_SPEED } from './swim.ts';
+import { waterAt, sinkAt, inSea, SEA, SEA_CROSSINGS, LAGOONS, BEACH, SWIM_SPEED } from './swim.ts';
 import { isFestive, TREE, TREE_H, TREE_R, ARCH as XMAS_ARCH, GATE_LIGHTS, PALMS as XMAS_PALMS } from './christmas.ts';
 import { sunsetWeight, sunsetHour, ARCH_X, RINGS, RING_R, NEON, KIOSK } from './sunsetDrive.ts';
 import { COLUMNS, columnTop, columnRect, START, SPINNER, spinnerAngle, spinnerHits, ARCH, inPool, POOL, GROUND, RIDDLES, RIDDLE_POSTS, POST_BRICKS, RIDDLE_WAIT, shuffleAnswers, fijiDay, riddlesForDay, postRiddle, cleanRiddles, readProgress, HARD_STARS, type Column, type Riddle } from './hopClimb.ts';
@@ -69,7 +70,9 @@ const WAKE_HOUR = 7;
 const RIDDLES_TODAY = 'noqublox-riddles-today';
 import { partModel, goldenChip, palm, bushTree, banana, breadfruit, van, paint, type Finish, type Detail } from './models.ts';
 import { HomeLife } from './homeLife.ts';
-import { countdown, type Countdown } from './newYear.ts';
+import { countdown } from './newYear.ts';
+import { electionDays, votingSeason } from './election.ts';
+import { HALL_BOARD, HALL, HALL_Y, HALL_H, VOTE_SPOT } from './pollingPlace.ts';
 import { switchedRoomAt, MENUS, type Menu, type MenuId, type Outcome } from './homeThings.ts';
 import { readOutfits, wearing, type Outfit } from './outfits.ts';
 
@@ -120,6 +123,8 @@ export interface EngineCallbacks extends ChoreCallbacks {
   onRiddles?: (solved: number, total: number) => void;
   /** Hop & Climb's clock (null when you're not on the course) and your best time on this device. */
   onHop?: (h: { time: number | null; best: number | null }) => void;
+  /** You pressed E in the polling place (pollingPlace.ts). */
+  onVote?: () => void;
   /** You pressed E at the USP Room Finder kiosk. */
   onKiosk?: () => void;
   /** You went to sleep (true) and woke up in the morning (false): the game dims the screen meanwhile. */
@@ -295,35 +300,30 @@ function groundStrip(x0: number, z0: number, x1: number, z1: number, lift: numbe
 
 /**
  * The ground of the hand-built map: a grid whose rows land on every slope break, out to the edge of the map (WORLD_EDGE);
- * past that is the real Suva, drawn flat at the road's level. A skirt down to the road's level closes the edge, so seen from
- * the real Suva it's a bank, not a slab with nothing under it.
+ * past that is the real Suva, drawn flat at the road's level, which the ground here has eased down to by the edge (groundAt).
  */
 function terrain(): THREE.BufferGeometry {
-  // fine where you walk (Raiwai), coarser out toward the edge; it stops at the shore
+  // rows and columns land where the ground starts easing down to the edge, too
   const e = WORLD_EDGE;
   const xs: number[] = [e.x0];
-  for (let x = -120; x <= 240; x += 5) xs.push(x);
+  for (let x = e.x0 + 5; x < e.x1; x += 5) { if (x - 5 < e.x0 + EDGE_SLOPE && x > e.x0 + EDGE_SLOPE) xs.push(e.x0 + EDGE_SLOPE); if (x - 5 < e.x1 - EDGE_SLOPE && x > e.x1 - EDGE_SLOPE) xs.push(e.x1 - EDGE_SLOPE); xs.push(x); }
   xs.push(e.x1);
-  const zs = new Set<number>([...GROUND_BREAKS, e.z0, -100, -60, 150, 180, 220, SHORE]);
-  for (let z = -120; z <= 150; z += 2.5) zs.add(z);
+  const zs = new Set<number>([...GROUND_BREAKS, e.z0, e.z0 + EDGE_SLOPE, 180, 220, SHORE]);
+  for (let z = -130; z <= 150; z += 2.5) zs.add(z);
+  // cut into the bank for the polling place's floor (a hair inside its walls, so the ground outside stays as it is)
+  const H = HALL, hair = 0.02;
+  xs.push(H.x0, H.x0 + hair, H.x1 - hair, H.x1);
+  xs.sort((a, b) => a - b);
+  for (const z of [H.z0, H.z0 + hair, H.z1 - hair, H.z1]) zs.add(z);
+  const cut = (x: number, z: number) => x > H.x0 + hair / 2 && x < H.x1 - hair / 2 && z > H.z0 + hair / 2 && z < H.z1 - hair / 2;
   const zl = [...zs].filter((z) => z >= e.z0 && z <= SHORE).sort((a, b) => a - b);
   const pos: number[] = [], uv: number[] = [], index: number[] = [];
-  for (const z of zl) for (const x of xs) { pos.push(x, groundY(z) - 0.02, z); uv.push(x / 4, -z / 4); }
+  for (const z of zl) for (const x of xs) { pos.push(x, cut(x, z) ? HALL_Y - 0.1 : groundAt(x, z) - 0.02, z); uv.push(x / 4, -z / 4); }
   const w = xs.length;
   for (let j = 0; j < zl.length - 1; j++) for (let i = 0; i < w - 1; i++) {
     const a = j * w + i, b = a + 1, c = a + w, d = c + 1;
     index.push(a, c, b, b, c, d);
   }
-  // the skirt: a wall of ground down to the road's level along each edge (two triangles for each step along it)
-  const wall = (ax: number, az: number, bx: number, bz: number) => {
-    const n = pos.length / 3;
-    const top = (z: number) => groundY(z) - 0.02;
-    pos.push(ax, top(az), az, bx, top(bz), bz, ax, ROAD_Y - 0.02, az, bx, ROAD_Y - 0.02, bz);
-    uv.push(0, 0, 1, 0, 0, 1, 1, 1);
-    index.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
-  };
-  for (let j = 0; j < zl.length - 1; j++) { wall(e.x0, zl[j], e.x0, zl[j + 1]); wall(e.x1, zl[j], e.x1, zl[j + 1]); }
-  for (let i = 0; i < w - 1; i++) wall(xs[i], e.z0, xs[i + 1], e.z0);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -332,8 +332,8 @@ function terrain(): THREE.BufferGeometry {
   return g;
 }
 
-/** Where the land meets the sea, south of the town. */
-const SHORE = 270;
+/** Where the hand-built ground ends, south of the lagoon: the real Suva carries on from there. */
+const SHORE = WORLD_EDGE.z1;
 
 /** A round bar from a to b. */
 function tubeGeo(a: THREE.Vector3, b: THREE.Vector3, r: number, seg = 6) {
@@ -538,7 +538,7 @@ interface Item {
   golden: boolean; taken: boolean; seen: boolean; phase: number; base: number;
 }
 interface Burst { mesh: THREE.InstancedMesh; vel: THREE.Vector3[]; t: number }
-type FocusKind = 'home' | 'door' | 'window' | 'poster' | 'npc' | 'cat' | 'shop' | 'promo' | 'seat' | 'pew' | 'pray' | 'vehicle' | 'ride' | 'riddle' | 'kiosk' | 'plot' | 'buildhere' | 'bed' | 'fix' | 'generator' | 'pet' | 'crane' | ChoreFocus;
+type FocusKind = 'home' | 'door' | 'window' | 'poster' | 'npc' | 'cat' | 'shop' | 'promo' | 'seat' | 'pew' | 'pray' | 'vehicle' | 'ride' | 'riddle' | 'vote' | 'kiosk' | 'plot' | 'buildhere' | 'bed' | 'fix' | 'generator' | 'pet' | 'crane' | ChoreFocus;
 
 const HOP_BEST = 'noqublox-hop-best';
 
@@ -698,6 +698,8 @@ export class HouseEngine {
   private menuOpen: MenuId | null = null;
   private nextBubble = 0;
   /** The New Year countdown over the front gate (newYear.ts), and when to look at the date again. */
+  /** The election countdown (election.ts): the polling place's board and the signs on the lawns, sharing one drawing. */
+  private elSign: { group: THREE.Group; g: CanvasRenderingContext2D; tex: THREE.CanvasTexture; drawn: string } | null = null;
   private nySign: { group: THREE.Group; g: CanvasRenderingContext2D; tex: THREE.CanvasTexture; drawn: string } | null = null;
   private nyCheck = 0;
   private fanSwing = 0;
@@ -711,7 +713,11 @@ export class HouseEngine {
   private raiwaiNear = new THREE.Group();
   private raiwaiFar = new THREE.Group();
   /** The hills behind the town and the sea beyond it: drawn while you're in or near the hand-built map, not out in the real Suva. */
+  /** Raiwai's lawn, which the real Suva's ground wears too. */
+  private lawn?: THREE.Texture;
   private scenery = new THREE.Group();
+  /** The made-up hills and open sea: only until the real Suva has loaded, which then stands all round instead. */
+  private backdrop = new THREE.Group();
   private sceneryShown = true;
   /** The real Suva (OpenStreetMap) all round the hand-built map, once its data has loaded: one world, see suva/raiwaiPlace.ts. */
   private suva?: { world: SuvaWorld; data: SuvaData; f: Frame; since: number; streetAt: number; street: string | null | undefined };
@@ -1394,7 +1400,7 @@ export class HouseEngine {
   }
 
   private buildCompound() {
-    this.scene.add(new THREE.Mesh(terrain(), new THREE.MeshStandardMaterial({ map: this.tex(T.grass()), roughness: 0.5, side: THREE.DoubleSide })));
+    this.scene.add(new THREE.Mesh(terrain(), new THREE.MeshStandardMaterial({ map: this.lawn = this.tex(T.grass()), roughness: 0.5, side: THREE.DoubleSide })));
     const out: Buckets = new Map();
     const deep = (z0: number, z1: number) => Math.min(groundY(z0), groundY(z1)) - 0.35;
 
@@ -1582,9 +1588,11 @@ export class HouseEngine {
 
     if (this.diwali) this.decorateDiwali(near);
     this.buildRoadOut();
-    const scn: Buckets = new Map();
-    this.buildScenery(scn);
+    const scn: Buckets = new Map(), back: Buckets = new Map();
+    this.buildScenery(scn, back);
     this.flush(scn, this.scenery);
+    this.flush(back, this.backdrop);
+    this.scenery.add(this.backdrop);
     this.scenery.visible = this.mode === 'explore';
     this.scene.add(this.scenery);
     this.flush(near, this.raiwaiNear);
@@ -1625,8 +1633,8 @@ export class HouseEngine {
     bake(gate, near, this.raiwaiNear);
   }
 
-  /** Far away: the hills to the north and west with houses on their slopes, the sea and the reef to the south. */
-  private buildScenery(far: Buckets) {
+  /** The beach and the lagoon; and, until the real Suva has loaded, hills to the north and west and the open sea to the south. */
+  private buildScenery(beach: Buckets, far: Buckets) {
     const r = rng(9);
     const hills: [number, number, number, number][] = [
       [40, -520, 330, 85], [-380, -420, 280, 70], [-560, -60, 260, 55], [420, -480, 300, 80], [640, -120, 240, 50],
@@ -1650,20 +1658,22 @@ export class HouseEngine {
     // the sea, with the reef's line of surf
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(3200, 1400), paint('#2e6da4'));
     sea.rotation.x = -Math.PI / 2;
-    sea.position.set(60, ROAD_Y - 0.3, SHORE - 6 + 700);
-    this.scenery.add(sea);
+    sea.position.set(60, ROAD_Y - 0.3, SHORE + 700);
+    this.backdrop.add(sea);
     push(far, '#d9eef2', boxGeo(-1500, ROAD_Y - 0.28, 352, 1600, ROAD_Y - 0.26, 358));
-    // the beach: a strip of sand along the shore (exploring, you can walk down to it: the edge of the map is on the sand)
-    push(far, '#e9d9aa', boxGeo(-900, ROAD_Y - 0.01, SHORE - 9, 900, ROAD_Y + 0.004, SHORE));
-    // Raiwai Beach: sand, then the lagoon you can swim in (swim.ts), out to a line of buoys at the reef
-    push(far, '#e9d9aa', boxGeo(SEA.x0 - 2, ROAD_Y + 0.004, BEACH.z0, SEA.x1 + 2, ROAD_Y + 0.03, SEA.z0 + 0.2));
-    push(far, '#d8c48f', boxGeo(SEA.x0, ROAD_Y + 0.006, SEA.z0, SEA.x1, ROAD_Y + 0.012, SEA.z1));
-    const lagoon = new THREE.Mesh(new THREE.PlaneGeometry(SEA.x1 - SEA.x0, SEA.z1 - SEA.z0), new THREE.MeshStandardMaterial({ color: '#2fa3c4', transparent: true, opacity: 0.78, roughness: 0.15, metalness: 0.05, depthWrite: false }));
-    lagoon.rotation.x = -Math.PI / 2;
-    lagoon.position.set((SEA.x0 + SEA.x1) / 2, SEA.y, (SEA.z0 + SEA.z1) / 2);
-    this.scenery.add(lagoon);
-    for (let x = SEA.x0 + 1; x < SEA.x1; x += 3) push(far, Math.round(x) % 2 ? '#ef4444' : '#f8fafc', boxGeo(x - 0.18, SEA.y - 0.05, SEA.z1 - 0.88, x + 0.18, SEA.y + 0.22, SEA.z1 - 0.52));
-    push(far, '#f5f5f4', boxGeo(SEA.x0, SEA.y + 0.08, SEA.z1 - 0.72, SEA.x1, SEA.y + 0.1, SEA.z1 - 0.68));
+    // Raiwai Beach: sand, then the lagoon you can swim in (swim.ts) and across, with dry land where the real roads cross it
+    push(beach, '#e9d9aa', boxGeo(WORLD_EDGE.x0, ROAD_Y + 0.004, BEACH.z0, SEA.x1 + 2, ROAD_Y + 0.03, SEA.z0 + 0.2));
+    const water = new THREE.MeshStandardMaterial({ color: '#2fa3c4', transparent: true, opacity: 0.78, roughness: 0.15, metalness: 0.05, depthWrite: false });
+    for (const l of LAGOONS) {
+      push(beach, '#d8c48f', boxGeo(l.x0, ROAD_Y + 0.006, SEA.z0, l.x1, ROAD_Y + 0.012, SEA.z1));
+      const lagoon = new THREE.Mesh(new THREE.PlaneGeometry(l.x1 - l.x0, SEA.z1 - SEA.z0), water);
+      lagoon.rotation.x = -Math.PI / 2;
+      lagoon.position.set((l.x0 + l.x1) / 2, SEA.y, (SEA.z0 + SEA.z1) / 2);
+      this.scenery.add(lagoon);
+      // a low rim of sand round the far bank, so the water has an edge
+      push(beach, '#e9d9aa', boxGeo(l.x0 - 0.6, ROAD_Y, SEA.z1 - 0.5, l.x1 + 0.6, SEA.y + 0.03, SEA.z1 + 1.2));
+    }
+    for (const c of SEA_CROSSINGS) for (const x of [c.x0, c.x1]) push(beach, '#e9d9aa', boxGeo(x - 0.5, ROAD_Y, SEA.z0, x + 0.5, SEA.y + 0.03, SEA.z1));
   }
 
   /**
@@ -3170,8 +3180,8 @@ export class HouseEngine {
     // other players (on foot or driving) stop you, a little early when they're coming at speed; you can always back out of one you're already in
     if (this.remotes.size && runsInto(bumpers(c.x, c.z, c.yaw, d), bumpers(x, z, yaw, d), d.halfW * 0.9, this.remoteBodies(true))) return true;
     for (const [px, pz] of bumpers(x, z, yaw, d)) {
-      // across the edge of the hand-built map only by the way out at the west end; the walls on the edge hold everywhere else
-      if (beyondEdge(px, pz) !== beyondEdge(c.x, c.z) && !(px < WORLD_EDGE.x0 + 8 && px > WORLD_EDGE.x0 - 8 && pz > WEST_EXIT.z0 + 0.5 && pz < WEST_EXIT.z1 - 0.5)) return true;
+      // over the edge of the hand-built map anywhere, once the real Suva is there to drive into
+      if (!this.suva && beyondEdge(px, pz)) return true;
       if (this.suvaPush(px, pz, d.halfW * 0.9)) return true;
       if (inSea(px, pz)) return true;   // no driving into the sea
       if (blocked([px, pz], d.halfW * 0.9, this.solid, others, c.y + 0.25)) return true;
@@ -3190,8 +3200,17 @@ export class HouseEngine {
     const [nx, nz, ny] = drive(c.x, c.z, c.yaw, c.speed, c.steer, d, dt);
     // a vehicle that's already wedged in something (a building it slid into) can always drive out of it
     if (this.carHits(this.driving, nx, nz, ny) && !this.carHits(this.driving, c.x, c.z, c.yaw)) {
-      if (Math.abs(c.speed) > 3) this.sfx.boing();
-      c.speed *= -0.25;
+      const past = glance(c.x, c.z, c.yaw, nx, nz, (x, z, yaw) => this.carHits(this.driving, x, z, yaw));
+      if (past) {
+        // only brushing it: slide on past
+        const k = Math.hypot(past[0] - c.x, past[1] - c.z) / Math.hypot(nx - c.x, nz - c.z);
+        [c.x, c.z] = past;
+        c.y = floorAt(c.x, c.z, c.y);
+        c.speed *= 1 - (1 - k) * 0.2;
+      } else {
+        if (Math.abs(c.speed) > 3) this.sfx.boing();
+        c.speed *= -0.25;
+      }
     } else {
       c.x = nx; c.z = nz; c.yaw = ny;
       c.y = floorAt(c.x, c.z, c.y);
@@ -3822,21 +3841,60 @@ export class HouseEngine {
       group.add(pole);
     }
     this.scene.add(group);
+    this.buildElectionSigns();
     this.nySign = { group, g: canvas.getContext('2d')!, tex, drawn: '' };
     this.refreshNewYear();
   }
 
-  /** Show the countdown for today (Fiji's date), drawing the sign again when the number changes. */
+  /** The countdown to Election Day: the board over the polling place, and a sign on the lawn of each house along McFarlane Road (one drawing for all). */
+  private buildElectionSigns() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 220;
+    const tex = new THREE.CanvasTexture(canvas);
+    this.tex(tex);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const face = new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.4, roughness: 0.4, side: THREE.DoubleSide });
+    const group = new THREE.Group(), parts: Buckets = new Map(), faces: THREE.BufferGeometry[] = [];
+    // over the polling place's front
+    const b = HALL_BOARD;
+    push(parts, '#2b2154', boxGeo(b.x - b.w / 2, b.y - b.h / 2, b.z - 0.08, b.x + b.w / 2, b.y + b.h / 2, b.z), false);
+    const plane = (w: number, h: number, x: number, y: number, z: number, yaw: number) => { const g = new THREE.PlaneGeometry(w, h); g.rotateY(yaw); g.translate(x, y, z); faces.push(g.toNonIndexed()); };
+    plane(b.w - 0.16, b.h - 0.12, b.x, b.y, b.z + 0.01, 0);
+    // and under the roof's edge, what this place is: a vote in a game
+    const fun = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 0.75), new THREE.MeshBasicMaterial({ map: this.tex(T.shopSign('NOQUBLOX VOTE', 'A game vote, just for fun', '#0f8f8c')) }));
+    fun.position.set(b.x, HALL_Y + HALL_H - 0.3, HALL.z1 + 0.37);
+    push(parts, '#0f8f8c', boxGeo(b.x - 2.85, HALL_Y + HALL_H - 0.7, HALL.z1 + 0.28, b.x + 2.85, HALL_Y + HALL_H + 0.1, HALL.z1 + 0.36), false);
+    group.add(fun);
+    // on the lawns: both sides, on two pegs
+    for (const s of YARD_SIGNS) {
+      const y = heightAt(s.x, s.z);
+      for (const dx of [-0.6, 0.6]) push(parts, '#e5e7eb', boxGeo(s.x + dx - 0.03, y, s.z - 0.03, s.x + dx + 0.03, y + 1.0, s.z + 0.03), false);
+      push(parts, '#2b2154', boxGeo(s.x - 0.95, y + 0.75, s.z - 0.02, s.x + 0.95, y + 1.18, s.z + 0.02), false);
+      plane(1.84, 0.395, s.x, y + 0.965, s.z + 0.028, 0);
+      plane(1.84, 0.395, s.x, y + 0.965, s.z - 0.028, Math.PI);
+    }
+    this.flush(parts, group);
+    group.add(new THREE.Mesh(mergeGeometries(faces), face));
+    group.visible = false;
+    this.scene.add(group);
+    this.elSign = { group, g: canvas.getContext('2d')!, tex, drawn: '' };
+  }
+
+  /** Show the countdowns for today (Fiji's date), drawing the signs again when a number changes. The gate's sign is New Year's first, then the election's. */
   private refreshNewYear() {
-    const s = this.nySign;
-    if (!s) return;
-    const c = countdown(new Date());
-    s.group.visible = !!c;
-    const key = c ? `${c.year}:${c.days}` : '';
-    if (!c || key === s.drawn) return;
-    s.drawn = key;
-    drawNewYear(s.g, 1024, 220, c);
-    s.tex.needsUpdate = true;
+    const now = new Date(), c = countdown(now), days = electionDays(now);
+    const ny = c && { title: `NEW YEAR ${c.year}`, line: c.days === 0 ? 'HAPPY NEW YEAR!' : c.days === 1 ? '1 DAY TO GO!' : `${c.days} DAYS TO GO`, bg: '#13254a' };
+    const el = days === null ? null : { title: 'ELECTION DAY · 3 FEBRUARY 2027', line: days === 0 ? 'IT IS TODAY!' : days === 1 ? '1 DAY TO GO!' : `${days} DAYS TO GO`, bg: '#2b2154' };
+    for (const [s, what] of [[this.nySign, ny ?? el], [this.elSign, el]] as const) {
+      if (!s) continue;
+      s.group.visible = !!what;
+      const key = what ? what.title + what.line : '';
+      if (!what || key === s.drawn) continue;
+      s.drawn = key;
+      drawCountdown(s.g, 1024, 220, what);
+      s.tex.needsUpdate = true;
+    }
   }
 
   /** Home life on a frame: doors and drawers, flames, the TV, steam, the meals; the jobs that finish; the pot bubbling. */
@@ -3894,6 +3952,7 @@ export class HouseEngine {
       return;
     }
     if (f.kind === 'ride') { const id = this.rideTargets[f.index]; if (id) this.boardRemote(id); return; }
+    if (f.kind === 'vote') { this.cb.onVote?.(); this.sfx.pickup(); return; }
     if (f.kind === 'kiosk') { this.cb.onKiosk?.(); this.sfx.pickup(); return; }
     if (f.kind === 'fix' || f.kind === 'generator') {
       if (this.fixit.start(f.kind === 'fix' ? 'car' : 'power', f.index)) {
@@ -4323,6 +4382,8 @@ export class HouseEngine {
       if (!seated && Math.hypot(this.vel[0], this.vel[1]) > 0.01) {
         // in the air or up on something you pass over whatever is below your feet; upstairs, over the walls below
         this.pos = moveAndSlide(this.pos, this.vel[0] * dt, this.vel[1] * dt, r, this.solid, this.obstacles(), this.floorY);
+        // the real Suva hasn't loaded (or can't): nothing to walk on past the edge yet
+        if (!this.suva && this.mode === 'explore') this.pos = [Math.max(WORLD_EDGE.x0 + r, Math.min(WORLD_EDGE.x1 - r, this.pos[0])), Math.max(WORLD_EDGE.z0 + r, Math.min(WORLD_EDGE.z1 - r, this.pos[1]))];
         // out in the real Suva: its buildings are solid too
         for (let k = 0; k < 3; k++) {
           const push = this.suvaPush(this.pos[0], this.pos[1], r);
@@ -4597,6 +4658,7 @@ export class HouseEngine {
         consider('ride', this.rideTargets.push(id) - 1, r.rig.root.position.x, r.rig.root.position.z, DIMS[r.carKind].halfL + 1.3, 0.4);
       }
     }
+    if (this.mode === 'explore' && this.driving < 0 && votingSeason(new Date()) && this.pos[0] > HALL.x0 && this.pos[0] < HALL.x1 && this.pos[1] > HALL.z0 && this.pos[1] < HALL.z1 + 0.6) consider('vote', 0, VOTE_SPOT.x, VOTE_SPOT.z, VOTE_SPOT.reach + 1.5, 0.4);
     if (this.mode === 'explore') consider('kiosk', 0, KIOSK.x, KIOSK.z, 2.4, 0.4);
     // fix-it jobs: the broken-down car's bonnet, and the generator in a blackout
     if (this.mode === 'explore' && this.driving < 0 && !this.riding && !this.fixit.job) {
@@ -4645,6 +4707,7 @@ export class HouseEngine {
     if (b?.kind === 'fix') text = `${key} · Fix the ${this.cars[b.index]?.spec.name ?? 'car'}'s engine 🔧 (+${FIX_STARS} ⭐)`;
     if (b?.kind === 'generator') text = `${key} · Pull-start the generator ⚡ (+${FIX_STARS} ⭐)`;
     if (b?.kind === 'plot') text = `${key} · Build on plot ${b.index + 1}`;
+    if (b?.kind === 'vote') text = `${key} · Vote here 🗳️`;
     if (b?.kind === 'crane') text = `${key} · Work the tower crane 🏗️`;
     if (this.craneOn) text = `Tower crane · ${this.opts.touch ? 'stick' : 'A D'} turn · ${this.opts.touch ? 'stick' : 'W S'} hook in and out · Q hook · ${key} step away`;
     if (b?.kind === 'buildhere') text = `${key} · Build something here (a bed, a table…)`;
@@ -4687,7 +4750,7 @@ export class HouseEngine {
       L.push([pts[i][0] + nx * half, pts[i][1] + nz * half]);
       Rr.push([pts[i][0] - nx * half, pts[i][1] - nz * half]);
     }
-    const put = (q: [number, number]) => { pos.push(q[0], groundY(q[1]) + 0.004, q[1]); uv.push(q[0] / 3, -q[1] / 3); };
+    const put = (q: [number, number]) => { pos.push(q[0], groundAt(...q) + 0.004, q[1]); uv.push(q[0] / 3, -q[1] / 3); };
     for (let i = 0; i < pts.length - 1; i++) for (const q of [L[i], Rr[i], L[i + 1], Rr[i], Rr[i + 1], L[i + 1]]) put(q);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -4709,10 +4772,16 @@ export class HouseEngine {
   attachSuva(data: SuvaData) {
     if (this.suva || this.disposed) return;
     const f = frame(data.index.origin);
-    const world = new SuvaWorld(data, this.opts.touch ? { loadR: 700, dropR: 1100 } : { loadR: 900, dropR: 1400 });
+    const world = new SuvaWorld(data, this.opts.touch ? { loadR: 700, dropR: 1100, lawn: this.lawn } : { loadR: 900, dropR: 1400, lawn: this.lawn });
     world.exclude.push(worldRing(f, 2));
-    // most of the map's buildings made way for build plots (Dec 2026): only the ones OpenStreetMap names stay (the landmarks)
-    world.keep = (b) => !!b.n;
+    // most of the map's buildings made way for build plots (Dec 2026): only the ones OpenStreetMap names stay (the landmarks),
+    // and every house near Raiwai, so the town carries on past the edge (but never on a build plot)
+    const lots = placeSuvaPlots(f).map((p) => fromPlot(p, PLOT_SIZE / 2, PLOT_SIZE / 2));
+    world.keep = (b) => {
+      if (b.n) return true;
+      const [x, z] = toRaiwai(f, b.p[0], b.p[1]);
+      return insideEdge(x, z, NEAR_HOUSES) && !lots.some(([lx, lz]) => Math.hypot(x - lx, z - lz) < PLOT_SIZE + 14);
+    };
     // nothing from the map on the Noqu Tower site
     world.exclude.push([SITE.x0, SITE.z0, SITE.x1, SITE.z0, SITE.x1, SITE.z1, SITE.x0, SITE.z1].flatMap((v, k, a) => (k % 2 ? [] : toMap(f, v, a[k + 1]))));
     // the sister's house on Ratu Sukuna Road (number 123): nothing from the map on its lot
@@ -4725,6 +4794,7 @@ export class HouseEngine {
     world.root.position.set(at.x, ROAD_Y, at.z);
     world.root.visible = this.mode === 'explore';
     this.scene.add(world.root);
+    this.backdrop.visible = false;
     this.suva = { world, data, f, since: 9, streetAt: 0, street: undefined };
     // the build plots out in Suva: their baseplates and signs, any builds on them, and pins on the map
     const out = placeSuvaPlots(f);
@@ -4737,6 +4807,34 @@ export class HouseEngine {
     const [sx, sz] = toMap(f, (SITE.x0 + SITE.x1) / 2, (SITE.z0 + SITE.z1) / 2);
     this.plotSpots.push({ id: 'tower', name: 'Noqu Tower site', emoji: '🏗️', x: sx, z: sz });
     this.refreshPlots();
+    void this.buildRoadsIn(data, f);
+    this.kick();
+  }
+
+  /** The real roads that cross the edge of the hand-built map, carried on a little way into Raiwai (suva/raiwaiPlace.ts roadsIn), down its slope. */
+  private async buildRoadsIn(data: SuvaData, f: Frame) {
+    const e = WORLD_EDGE, mid = toMap(f, (e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2);
+    const tiles = await Promise.all(data.tilesNear(mid[0], mid[1], Math.hypot(e.x1 - e.x0, e.z1 - e.z0) / 2).map(([i, j]) => data.tile(i, j).catch(() => undefined)));
+    if (this.disposed) return;
+    const roads = tiles.flatMap((t) => (t ? t.roads.filter((r) => r.c <= SERVICE && !(r.f & TUNNEL)) : []));
+    const clear = (x: number, z: number, r: number) => !inSea(x, z) && !blocked([x, z], r, this.solid, [], heightAt(x, z)) && !(z > MCFARLANE.z0 - 4 && z < MCFARLANE.z1 + 2 && x > MCFARLANE.x0 - 90);
+    const pos: number[] = [], uv: number[] = [];
+    for (const road of roadsIn(roads, f, clear)) {
+      const side = road.p.map(([x, z], i) => {
+        const a = road.p[Math.max(0, i - 1)], b = road.p[Math.min(road.p.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const nx = (-(b[1] - a[1]) / l) * (road.w / 2), nz = ((b[0] - a[0]) / l) * (road.w / 2);
+        return [[x + nx, z + nz], [x - nx, z - nz]] as const;
+      });
+      for (let i = 0; i + 1 < side.length; i++) for (const q of [side[i][0], side[i][1], side[i + 1][0], side[i][1], side[i + 1][1], side[i + 1][0]]) { pos.push(q[0], heightAt(q[0], q[1]) + 0.02, q[1]); uv.push(q[0] / 3, -q[1] / 3); }
+    }
+    if (!pos.length) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: this.tex(T.asphalt()), side: THREE.DoubleSide }));
+    mesh.receiveShadow = true;
+    this.raiwaiFar.add(mesh);
     this.kick();
   }
 
@@ -4772,8 +4870,8 @@ export class HouseEngine {
     const s = this.suva;
     if (!s) return;
     const explore = this.mode === 'explore';
-    // the hills and the sea belong to the hand-built map: leave them behind once you're well out in the real Suva
-    const near = insideEdge(this.pos[0], this.pos[1], this.sceneryShown ? 160 : 60);
+    // the beach is too small to see from far out in the real Suva
+    const near = insideEdge(this.pos[0], this.pos[1], this.sceneryShown ? 700 : 600);
     if (near !== this.sceneryShown) this.sceneryShown = near;
     this.scenery.visible = explore && this.sceneryShown;
     if (!explore) return;
@@ -5066,9 +5164,9 @@ export class HouseEngine {
   }
 }
 
-/** The New Year sign: NEW YEAR 2027 in gold, the days to go in white, a few sparkles. */
-function drawNewYear(g: CanvasRenderingContext2D, w: number, h: number, c: Countdown) {
-  g.fillStyle = '#13254a';
+/** A countdown sign: what it's to in gold, the days to go in white, a few sparkles. */
+function drawCountdown(g: CanvasRenderingContext2D, w: number, h: number, c: { title: string; line: string; bg: string }) {
+  g.fillStyle = c.bg;
   g.fillRect(0, 0, w, h);
   g.strokeStyle = '#f2c230';
   g.lineWidth = 10;
@@ -5081,8 +5179,8 @@ function drawNewYear(g: CanvasRenderingContext2D, w: number, h: number, c: Count
   }
   g.textAlign = 'center';
   g.font = 'bold 54px system-ui, sans-serif';
-  g.fillText(`NEW YEAR ${c.year}`, w / 2, 82);
+  g.fillText(c.title, w / 2, 82, w - 250);
   g.fillStyle = '#ffffff';
   g.font = 'bold 72px system-ui, sans-serif';
-  g.fillText(c.days === 0 ? 'HAPPY NEW YEAR!' : c.days === 1 ? '1 DAY TO GO!' : `${c.days} DAYS TO GO`, w / 2, 172);
+  g.fillText(c.line, w / 2, 172);
 }

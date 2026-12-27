@@ -2,6 +2,7 @@
 // look after the shared world (who's in it now, reports, bans). Not linked from
 // anywhere; the admin key is what protects it (checked by the server, kept in
 // this browser tab only).
+import { BALLOTS, type Counts } from '../game/house/election.ts';
 import { useCallback, useEffect, useState } from 'react';
 import { API, visitorLook, type VisitorCharacter } from '../game/house/neighbourhood.ts';
 import { Portrait } from '../game/house/portrait.tsx';
@@ -30,6 +31,7 @@ export default function NeighbourhoodAdminPage() {
   const [photos, setPhotos] = useState<Record<string, string>>({});
   const [tower, setTower] = useState<{ floors: number; loads: number; pallets: number } | null>(null);
   const [towerSet, setTowerSet] = useState('');
+  const [vote, setVote] = useState<{ voters: number; counts: Counts } | null>(null);
   const [riddleDays, setRiddleDays] = useState<{ today: string; days: RiddleDayRow[] } | null>(null);
   const [writing, setWriting] = useState('');
 
@@ -51,6 +53,7 @@ export default function NeighbourhoodAdminPage() {
       const [p, a, o, r, b, bu] = await Promise.all([call('GET', '/admin/pending'), call('GET', '/admin/approved'), call('GET', '/admin/online'), call('GET', '/admin/reports'), call('GET', '/admin/bans'), call('GET', '/admin/builds').catch(() => null)]);
       setBuilds(bu ? { pending: bu.pending, approved: bu.approved } : null);
       setRiddleDays(await call('GET', '/admin/riddles').catch(() => null));
+      setVote((await call('GET', '/admin/vote').catch(() => null)) ?? null);
       setTower((await call('GET', '/tower').catch(() => null))?.tower ?? null);
       setPending(p.characters); setApproved(a.characters); setOnline(o.players); setReports(r.reports); setBans(b.bans); if (!keepMessage) setMsg('');
       try { sessionStorage.setItem(KEY, key); } catch { /* fine */ }
@@ -137,6 +140,13 @@ export default function NeighbourhoodAdminPage() {
               );
             })}
           </ul>
+        </>
+      )}
+      {vote?.counts && (
+        <>
+          <h2 style={h2}>The Noqublox Vote ({vote.voters} voted)</h2>
+          {BALLOTS.map((b, i) => <div key={b.id} style={row}><b>{b.question}</b><br />{b.options.map((o, j) => `${o.emoji} ${o.label}: ${vote.counts[i]?.[j] ?? 0}`).join(' · ')}</div>)}
+          <p>Only you see this until the polls close (6 pm, 3 February 2027). Then the game shows it to everyone.</p>
         </>
       )}
       {tower && (

@@ -6,6 +6,7 @@ import { cleanBricks, cleanBuildName, cleanPhoto, cleanPrompt, mergeBricks, GRID
 import { cleanLook, cleanName, type VisitorCharacter, type VisitorLook } from './rules.ts';
 import { RIDDLE_DAY, addDays, cleanRiddles, fijiDay, riddleKey, type DayRiddle, type RiddleReply } from './riddles.ts';
 import { RIDDLE_BANK } from './riddleBank.ts';
+import { VOTERS_PER_VISITOR, VOTE_WHY, cleanPicks, cleanVoter, noVotes, pollsOpen, voteNews, type Counts } from './vote.ts';
 import { TOWER, TOWER_WHY, EMPTY_TOWER, cleanTower, deliver, lift, type TowerState } from './tower.ts';
 
 export type Status = 'pending' | 'approved';
@@ -58,6 +59,12 @@ export interface Store {
   // Noqu Tower (tower.ts): one shared count
   getTower(): TowerState | undefined;
   putTower(s: TowerState): void;
+  // the Noqublox Vote (vote.ts): who has voted (hashes) and the counts are kept apart, so nobody can tell how anyone voted
+  hasVoted(voter: string): boolean;
+  /** People on the voting roll: all of them, or from one visitor's connection. */
+  countVoters(visitor?: string): number;
+  castVote(voter: string, visitor: string, picks: number[]): void;
+  voteCounts(): Counts;
 }
 
 /** `photo`: the photo it was built from (a data URL), kept only while it waits for LvTS. */
@@ -248,6 +255,20 @@ export async function handle(method: string, path: string, body: unknown, c: Ctx
     return ok({ tower: step.state, ...(step.made ? { made: step.made } : {}) });
   }
 
+  // the Noqublox Vote: how many have voted (and the results once the polls close), and putting a ballot in the box
+  if (method === 'GET' && path === '/vote') return ok(voteNews(c.now.getTime(), c.store.countVoters(), c.store.voteCounts()));
+  if (method === 'POST' && path === '/vote') {
+    const b = (body ?? {}) as Record<string, unknown>;
+    const voter = cleanVoter(b.voter), picks = cleanPicks(b.picks);
+    if (!voter || !picks) return err(400, VOTE_WHY.bad);
+    const roll = await c.hash(`vote|${voter}`);
+    if (!pollsOpen(c.now.getTime())) return err(410, VOTE_WHY.closed);
+    if (c.store.hasVoted(roll)) return err(409, VOTE_WHY.twice);
+    if (c.store.countVoters(c.visitor) >= VOTERS_PER_VISITOR) return err(429, VOTE_WHY.many);
+    c.store.castVote(roll, c.visitor, picks);
+    return ok(voteNews(c.now.getTime(), c.store.countVoters(), c.store.voteCounts()));
+  }
+
   // the creator checks on, changes or deletes their own character (with the secret key they were given)
   if (parts[0] === 'characters' && parts.length === 2) {
     const row = c.store.get(parts[1]);
@@ -327,6 +348,8 @@ export async function handle(method: string, path: string, body: unknown, c: Ctx
     }
     if (method === 'DELETE' && parts[1] === 'bans' && parts.length === 3) return c.store.unban(parts[2]) ? ok({ unbanned: parts[2] }) : err(404, 'Not found.');
     if (method === 'GET' && path === '/admin/online') return ok({ players: c.online?.() ?? [] });
+    // the Noqublox Vote: LvTS can see the count any time
+    if (method === 'GET' && path === '/admin/vote') return ok({ voters: c.store.countVoters(), counts: c.store.voteCounts() });
     // Noqu Tower: LvTS can set how far it has got (to start again, or fix a mistake)
     if (method === 'POST' && path === '/admin/tower') {
       const t = cleanTower(body);
@@ -350,6 +373,8 @@ export function memoryStore(): Store {
   const riddleDays = new Map<string, RiddleDayRow>();
   const riddleTries = new Map<string, number>();
   let tower: TowerState | undefined;
+  const roll = new Map<string, string>();
+  const counts = noVotes();
   const buildsBy = (s: Status) => [...builds.values()].filter((b) => b.status === s).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const byNewest = (s: Status) => [...rows.values()].filter((r) => r.status === s).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return {
@@ -390,5 +415,9 @@ export function memoryStore(): Store {
     riddleTry: (day) => { const n = (riddleTries.get(day) ?? 0) + 1; riddleTries.set(day, n); return n; },
     getTower: () => (tower ? { ...tower } : undefined),
     putTower: (t) => { tower = { ...t }; },
+    hasVoted: (v) => roll.has(v),
+    countVoters: (visitor) => (visitor === undefined ? roll.size : [...roll.values()].filter((v) => v === visitor).length),
+    castVote: (v, visitor, picks) => { roll.set(v, visitor); picks.forEach((p, i) => { counts[i][p]++; }); },
+    voteCounts: () => counts.map((c) => [...c]),
   };
 }
