@@ -83,6 +83,14 @@ export const ROUTES: PageRoute[] = [
     heading: 'Noqublox: explore Raiwai, Suva in 3D',
   },
   {
+    // The game on its own, filling the window: opened by every "Play Noqublox" button. Kept out of Google so
+    // searches find /noqublox/ above, which has the information.
+    id: 'house-play', label: 'Play Noqublox', slug: 'noqublox/play', index: false,
+    title: 'Play Noqublox | LvTS',
+    description: 'Play Noqublox, the free 3D world of Raiwai, Suva from LvTS, full screen in your browser. Explore, drive, build and play with others online.',
+    heading: 'Play Noqublox',
+  },
+  {
     id: 'kids', label: 'Kids', slug: 'kids',
     title: 'Free Kids Learning Games in English & iTaukei | LvTS',
     description: 'Two free games for young children in Fiji: Noqu Vuli (ABC, numbers, animals, shapes) and Little Chef pretend cooking, in English and iTaukei. No ads.',

@@ -217,7 +217,7 @@ export default defineConfig(({ mode }) => {
           shortcuts: [
             { name: 'Ask Loma', short_name: 'Loma', description: 'Free AI tech help chat', url: pathFor('ask', base) },
             { name: 'PS5 & PC repair', short_name: 'Repairs', description: 'Services and repair quotes', url: pathFor('services', base) },
-            { name: 'Play Noqublox', short_name: 'Noqublox', description: 'Explore Raiwai, Suva in 3D', url: pathFor('house', base) },
+            { name: 'Play Noqublox', short_name: 'Noqublox', description: 'Explore Raiwai, Suva in 3D', url: pathFor('house-play', base) },
             { name: 'Free Tools', short_name: 'Tools', description: 'Image to PDF, PDF merge, photo sketch', url: pathFor('tools', base) },
           ],
           // Shown in the install dialog on Android ("narrow") and computers ("wide").

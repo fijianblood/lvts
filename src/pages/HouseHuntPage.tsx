@@ -1,7 +1,6 @@
-import { Gamepad2, Trophy, ShieldCheck, Map as MapIcon, Database, BookOpen } from 'lucide-react';
+import { Gamepad2, Play, Trophy, ShieldCheck, Map as MapIcon, Database, BookOpen } from 'lucide-react';
 import { pageLink } from '../links';
 import { useScrollFade } from '../hooks/useScrollFade';
-import HouseGame from '../game/house/HouseGame';
 import { CONTEST, prizeState, claimSteps } from '../game/house/contest';
 
 const BASE = import.meta.env.BASE_URL;
@@ -59,7 +58,11 @@ export default function HouseHuntPage({ onNav }: { onNav: (p: string) => void })
       </div>
 
       <div style={{ maxWidth: 1100, margin: '0 auto' }}>
-        <HouseGame />
+        <a {...pageLink('house-play', onNav)} className="nq-play" aria-label="Play Noqublox full screen">
+          <img src={`${BASE}noqublox-play.webp`} width={1280} height={720} alt="" />
+          <span className="nq-play-btn"><Play size={22} fill="currentColor" aria-hidden /> Play Noqublox</span>
+          <span className="nq-play-note">Opens on its own page and fills your screen. Free, nothing to install.</span>
+        </a>
       </div>
 
       <div style={{ maxWidth: 1100, margin: '2.5rem auto 0', display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(280px,100%),1fr))', gap: '1rem' }}>

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { ROUTES, SITE_URL, canonicalFor, pageFromPath, pathFor, routeById } from '../../src/data/routes.ts';
+import { LISTED_ROUTES, ROUTES, SITE_URL, canonicalFor, pageFromPath, pathFor, routeById } from '../../src/data/routes.ts';
 
 const BASES = ['/lvts/', '/'];
 
@@ -60,6 +60,13 @@ test('titles and descriptions fit what Google shows', () => {
 test('the admin pages are kept out of Google', () => {
   assert.equal(routeById('loma-desk')?.index, false);
   assert.equal(routeById('neighbours-admin')?.index, false);
+});
+
+test('Noqublox plays on its own page, and Google is sent to the page about it', () => {
+  assert.equal(pageFromPath('/noqublox/play/', '/'), 'house-play');
+  assert.equal(pageFromPath('/noqublox/', '/'), 'house');
+  assert.equal(routeById('house-play')?.index, false);
+  assert.ok(LISTED_ROUTES.some((r) => r.id === 'house') && !LISTED_ROUTES.some((r) => r.id === 'house-play'));
 });
 
 test('no page address would overwrite a file in public/', () => {

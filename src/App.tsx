@@ -25,6 +25,7 @@ const BlogPostPage = lazyPage(() => import('./pages/BlogPostPage'));
 
 // three.js is heavy, so the game (Noqublox) loads only when someone opens it.
 const HouseHuntPage = lazyPage(() => import('./pages/HouseHuntPage'));
+const NoqubloxPlayPage = lazyPage(() => import('./pages/NoqubloxPlayPage'));
 // LvTS only (not linked anywhere): approve visitors' neighbourhood characters.
 const NeighbourhoodAdminPage = lazyPage(() => import('./pages/NeighbourhoodAdminPage'));
 // LvTS only (not linked anywhere): join the chat of a visitor who asked for a person.
@@ -103,6 +104,9 @@ function PageLoading({ what }: { what: string }) {
   return <div style={{ padding: '160px 1.5rem', textAlign: 'center', color: '#64748b' }}>Loading {what}…</div>;
 }
 
+/** Pages that are the whole window: no menu, footer or chat bubble. */
+const SOLO_PAGES = new Set(['house-play']);
+
 /** The menu icon to light up: blog posts light Blog, the Neuron Lab guide lights Neuron Lab. */
 function menuPage(page: string): string {
   if (page.startsWith('post-')) return 'blog';
@@ -120,6 +124,7 @@ function renderPage(page: string, onNav: (p: string) => void) {
         <HouseHuntPage onNav={onNav} />
       </Suspense>
     );
+    case 'house-play': return <NoqubloxPlayPage onNav={onNav} />;
     case 'kids':     return <KidsPage onNav={onNav} />;
     case 'little-chef': return <KidsPage onNav={onNav} />; // old address: currentPage opens the Kids tab
     case 'labview':  return <LabviewPage />;
@@ -175,6 +180,10 @@ export default function App() {
   }, []);
 
   useEffect(() => { applyPageHead(page); }, [page]);
+  const solo = SOLO_PAGES.has(page);
+  useEffect(() => { window.scrollTo(0, 0); }, [solo]);
+
+  if (solo) return <main><Suspense fallback={<div className="solo-loading">Opening Noqublox…</div>}>{renderPage(page, navigate)}</Suspense></main>;
 
   return (
     <>

@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type AnchorHTMLAttributes, Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HouseEngine, type RunResult, type PerkPill, type TalkStart, type PetCard } from './engine.ts';
 import { opening, questions, quiz, farewell, address, type Say, type Question, type Quiz } from './talk.ts';
 import { PLACES, TOOLS, ITEMS, availableChores } from './chores.ts';
@@ -250,7 +250,9 @@ function TouchControls({ engine, onPause, onMap, onView, rotated, canJump }: { e
 const TOWER_LOCAL = 'noqublox-tower-local';
 const WORK_LABEL: Record<'excavator' | 'backhoe' | 'dumper' | 'crane', string> = { excavator: '⛏️ Dig', backhoe: '🪣 Scoop', dumper: '⬆️ Tip', crane: '🪝 Hook' };
 
-export default function HouseGame() {
+/** `info`: the link to the page about the game. The game is then on a page of its own (NoqubloxPlayPage) and fills the window. */
+export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'onClick'> } = {}) {
+  const solo = !!info;
   const wrapRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<HTMLSpanElement>(null);
@@ -763,17 +765,17 @@ export default function HouseGame() {
   }, []);
   // while you play, the site's dock and chat bubble step out of the way of the HUD
   useEffect(() => {
-    const on = full || !!suva || phase === 'playing' || phase === 'paused' || phase === 'won' || (phase === 'intro' && inView);
+    const on = solo || full || !!suva || phase === 'playing' || phase === 'paused' || phase === 'won' || (phase === 'intro' && inView);
     document.body.classList.toggle('hh-playing', on);
     return () => document.body.classList.remove('hh-playing');
-  }, [phase, full, inView, suva]);
+  }, [phase, full, inView, suva, solo]);
 
   useEffect(() => {
-    if (!full) return;
+    if (!full && !solo) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = prev; };
-  }, [full]);
+  }, [full, solo]);
 
   // has LvTS approved your character yet? (and try again if it never reached the server)
   useEffect(() => {
@@ -935,7 +937,7 @@ export default function HouseGame() {
   const steps = claimSteps();
 
   return (
-    <div ref={wrapRef} className={`hh-wrap${full ? ' hh-full' : ''}${touch ? ' hh-is-touch' : ''}${rotated ? ' hh-rotated' : ''}${touch && shortHud ? ' hh-short' : ''}`}>
+    <div ref={wrapRef} className={`hh-wrap${full || solo ? ' hh-full' : ''}${solo ? ' hh-solo' : ''}${touch ? ' hh-is-touch' : ''}${rotated ? ' hh-rotated' : ''}${touch && shortHud ? ' hh-short' : ''}`}>
       <div className="hh-rotor">
       <div ref={stageRef} className="hh-stage" style={suva ? { display: 'none' } : undefined} />
 
@@ -1003,7 +1005,8 @@ export default function HouseGame() {
           {!touch && <button type="button" className={`hh-icon${mouse.lock ? ' on' : ''}`} onClick={() => setMouse({ lock: !mouse.lock })} aria-label={mouse.lock ? 'Mouse look is on: the mouse is locked to the game (Esc frees it). Turn it off to drag to look instead' : 'Mouse look is off: the mouse is free, drag in the game to look. Turn it on to lock the mouse and look by moving it'} title={mouse.lock ? 'Mouse look: on (Esc frees the mouse)' : 'Mouse look: off (drag to look)'}>🖱</button>}
           <button type="button" className="hh-icon" onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Sound on' : 'Mute'}>{muted ? '🔇' : '🔊'}</button>
           {touch && <button type="button" className={`hh-icon hh-rotate${rotated ? ' on' : ''}`} onClick={() => void rotate()} aria-label={rotated ? 'Turn the game back' : 'Rotate the screen (landscape / portrait)'} title="Rotate">🔄</button>}
-          <button type="button" className="hh-icon" onClick={() => (full ? exitFull() : enterFull())} aria-label={full ? 'Exit full screen' : 'Full screen'}>{full ? '🗗' : '⛶'}</button>
+          {/* on its own page the game fills the window already, so only where the browser has a real full screen (not iPhone) */}
+          {(!solo || document.fullscreenEnabled) && <button type="button" className="hh-icon" onClick={() => (full ? exitFull() : enterFull())} aria-label={full ? 'Exit full screen' : 'Full screen'}>{full ? '🗗' : '⛶'}</button>}
         </div>
       </div>
 
@@ -1384,6 +1387,7 @@ export default function HouseGame() {
               : <div className="hh-prize-off">No prize round is running right now{prize.next ? ` — the next one starts ${prize.next}` : ''}. Follow <a href={CONTEST.facebookUrl} target="_blank" rel="noopener noreferrer">{CONTEST.handle}</a> to hear when it does.</div>}
             {best !== null && <div className="hh-best">Your best time: {fmt(best)}</div>}
           </div>
+          {info && <a {...info} className="hh-info" aria-label="About Noqublox and how to play">←<span className="hh-info-long"> About Noqublox & how to play</span><span className="hh-info-short"> About</span></a>}
         </div>
       )}
 
@@ -1514,6 +1518,14 @@ body.hh-playing .dock, body.hh-playing .lvts-chat-bubble { opacity: 0 !important
 .hh-wrap.hh-is-touch { aspect-ratio: 9 / 14; max-height: 82vh; min-height: 520px; }
 @media (orientation: landscape) { .hh-wrap.hh-is-touch { aspect-ratio: 16 / 9; } }
 .hh-wrap.hh-full { position: fixed; inset: 0; z-index: 1000; width: 100vw; height: 100vh; height: 100dvh; max-height: none; min-height: 0; aspect-ratio: auto; border-radius: 0; }
+.hh-solo-h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* the way back to the page about the game, on the start card's screen */
+.hh-info { position: absolute; top: 12px; left: 12px; z-index: 3; padding: 9px 14px; border-radius: 999px; background: rgba(255,255,255,0.95); color: #1e3a8a; font-size: 0.85rem; font-weight: 700; text-decoration: none; box-shadow: 0 4px 14px rgba(15,23,42,0.25); }
+.hh-info:hover { background: #fff; text-decoration: underline; }
+.hh-info-short { display: none; }
+/* its own page has room: a wider start card, so everything on it is in sight */
+.hh-solo .hh-card:has(> .hh-pick) { max-width: 680px; }
+.hh-solo .hh-card > .hh-start-row { max-width: 100% !important; }
 .hh-stage { position: absolute; inset: 0; }
 .hh-rotor { position: absolute; inset: 0; }
 /* turned on its side: the game is as wide as the screen is tall, rotated a quarter turn clockwise */
@@ -1785,6 +1797,17 @@ a.hh-riddle-a { justify-content: center; text-decoration: none; }
   .hh-sw { width: 22px; height: 22px; }
   .hh-held-name { display: none; }
   .hh-talk-menu { grid-template-columns: 1fr; }
+}
+/* the way back sits above the card on an upright phone, and beside a shorter card on one lying down */
+@media (max-width: 760px) { .hh-solo .hh-overlay:has(> .hh-info) { padding-top: 58px; } }
+@media (max-height: 520px) {
+  .hh-info-long { display: none; }
+  .hh-info-short { display: inline; }
+  .hh-solo .hh-overlay:has(> .hh-info) { padding: 8px 100px; }
+  .hh-solo .hh-card:has(> .hh-pick) { max-width: 720px; padding: 0.7rem 1rem; }
+  .hh-solo .hh-card:has(> .hh-pick) > :is(.hh-eyebrow, .hh-where, .hh-lead, .hh-pick-label) { display: none; }
+  .hh-solo .hh-card:has(> .hh-pick) > .hh-title { font-size: 1.3rem; margin-bottom: 0.35rem; }
+  .hh-solo .hh-card > .hh-pick-perk { min-height: 0; margin-bottom: 0.5rem; }
 }
 @media (prefers-reduced-motion: reduce) { .hh-toast { animation: none; } .hh-map { transition: none; } .hh-perk-sense-3 { animation: none; } }
 `;

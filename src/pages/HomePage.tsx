@@ -81,7 +81,7 @@ export default function HomePage({ onNav }: { onNav: (p: string) => void }) {
             </p>
 
             <div className="hero-row" style={{ display: 'flex', gap: '0.8rem', flexWrap: 'wrap' }}>
-              <a {...pageLink('house', onNav)}
+              <a {...pageLink('house-play', onNav)}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: 'linear-gradient(140deg,#0e7490,#1e3a8a)', color: '#fff', padding: '0.85rem 1.6rem', borderRadius: 12, fontFamily: "'Space Grotesk',sans-serif", fontWeight: 800, fontSize: '0.95rem', textDecoration: 'none', boxShadow: '0 8px 20px rgba(30,58,138,0.28)', transition: 'transform 0.2s' }}
                 onMouseEnter={e => (e.currentTarget.style.transform = 'translateY(-2px)')}
                 onMouseLeave={e => (e.currentTarget.style.transform = 'translateY(0)')}>
