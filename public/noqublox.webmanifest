@@ -1,0 +1,20 @@
+{
+  "name": "Noqublox",
+  "short_name": "Noqublox",
+  "description": "Explore Raiwai, Suva in 3D: walk, drive, build and play with others. Free, from LvTS in Fiji.",
+  "id": "noqublox",
+  "start_url": "./noqublox/play/",
+  "scope": "./noqublox/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "lang": "en",
+  "categories": ["games", "education"],
+  "theme_color": "#0f172a",
+  "background_color": "#0f172a",
+  "icons": [
+    { "src": "./noqublox-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./noqublox-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./noqublox-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

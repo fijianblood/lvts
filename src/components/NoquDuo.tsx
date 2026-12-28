@@ -28,7 +28,7 @@ export default function NoquDuo({ onNav }: { onNav: (p: string) => void }) {
             <div className="noqu-duo-chips">
               <span>🏠 Family home</span><span>🛍️ McFarlane Road</span><span>🌐 Play together</span><span>🏆 Golden Chip</span>
             </div>
-            <a {...pageLink('house', onNav)} className="noqu-duo-btn" style={{ color: '#1e3a8a', boxShadow: '0 5px 0 #93c5fd' }}>
+            <a {...pageLink('house-play', onNav)} className="noqu-duo-btn" style={{ color: '#1e3a8a', boxShadow: '0 5px 0 #93c5fd' }}>
               Play Noqublox →
             </a>
           </div>

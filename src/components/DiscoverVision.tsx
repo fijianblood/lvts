@@ -26,7 +26,7 @@ export default function DiscoverVision({ onNav }: { onNav: (p: string) => void }
 
   const who = [
     { e: '👪', t: 'Parents', d: 'A free, ad-free place for little ones to learn letters, numbers, animals and more.', page: 'kids', go: 'Try Noqu Vuli' },
-    { e: '🎒', t: 'Children & students', d: 'Explore Raiwai in 3D, make a character and learn through play.', page: 'house', go: 'Play Noqublox' },
+    { e: '🎒', t: 'Children & students', d: 'Explore Raiwai in 3D, make a character and learn through play.', page: 'house-play', go: 'Play Noqublox' },
     { e: '🏫', t: 'Schools & teachers', d: 'See what interactive digital learning in English and iTaukei can look like.', page: 'kids', go: 'See Noqu Vuli' },
     { e: '🏪', t: 'Local businesses', d: 'Websites and digital services that help customers find you and get in touch.', page: 'services', go: 'Our services' },
   ];

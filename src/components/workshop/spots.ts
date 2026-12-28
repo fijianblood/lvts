@@ -32,7 +32,7 @@ export const SPOTS: readonly WorkshopSpot[] = [
   { id: 'website', emoji: '🌐', label: 'Website design', blurb: 'Websites for Fiji businesses, built in Raiwai and made to be found on Google.', cta: 'See website design', action: { kind: 'page', page: 'services', section: 'website-design' } },
   { id: 'cctv', emoji: '📹', label: 'CCTV & networking', blurb: 'Cameras, Wi-Fi and small-office networks, set up and looked after.', cta: 'Ask on WhatsApp', action: { kind: 'whatsapp', message: "Hi LvTS, I'd like a quote for CCTV or networking." } },
   { id: 'loma', emoji: '💬', label: 'Loma AI assistant', blurb: 'Ask Loma about repairs, websites and anything tech, any time.', cta: 'Chat with Loma', action: { kind: 'page', page: 'ask' } },
-  { id: 'noqublox', emoji: '🧱', label: 'Noqublox', blurb: 'Explore Raiwai in 3D, drive brick cars and play with others online.', cta: 'Play Noqublox', action: { kind: 'page', page: 'house' } },
+  { id: 'noqublox', emoji: '🧱', label: 'Noqublox', blurb: 'Explore Raiwai in 3D, drive brick cars and play with others online.', cta: 'Play Noqublox', action: { kind: 'page', page: 'house-play' } },
   { id: 'kids', emoji: '📚', label: 'Noqu Vuli for kids', blurb: 'Play and learn in English and iTaukei, made for young children in Fiji.', cta: 'Open Kids', action: { kind: 'page', page: 'kids' } },
   { id: 'neuron', emoji: '🧠', label: 'Neuron Lab', blurb: 'Teach one artificial neuron by hand and see how AI learns.', cta: 'Try Neuron Lab', action: { kind: 'page', page: 'neuron-lab' } },
   { id: 'tools', emoji: '🧰', label: 'Free tools', blurb: 'Image to PDF, PDF merge, photo sketch and the LvTS YouTube Downloader.', cta: 'Open Free Tools', action: { kind: 'page', page: 'tools' } },
