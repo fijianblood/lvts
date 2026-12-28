@@ -122,7 +122,7 @@ test('the benches and swings: you can walk up to each one, sit on it, and get up
   assert.equal(new Set(SEATS.map((s) => s.id)).size, SEATS.length);
   const benches = SEATS.filter((s) => s.swing === undefined);
   assert.ok(benches.length >= 4, 'a few benches to sit on');
-  for (const s of SEATS) {
+  for (const s of SEATS.filter((q) => q.y === undefined)) {   // (the treehouse's are in treehouse.test.ts)
     assert.ok(s.x > LOMA.x0 && s.x < LOMA.x1 && s.z > LOMA.z0 && s.z < LOMA.z1, `${s.id} is outside the playground`);
     assert.ok(map.reached(s.stand[0], s.stand[1], 0.3), `can't walk up to ${s.id}`);
     assert.equal(blocked(s.stand, PLAYER_R, world, []), false, `getting up from ${s.id} puts you inside something`);

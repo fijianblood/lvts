@@ -466,7 +466,7 @@ Stars unlock three places for good:
 |---|---|---|
 | Vegetable garden | 6 | Dalo, cassava and bele behind the storeroom, and a new chore |
 | Family bure | 15 | A thatched hut with mats and cushions, past the back steps |
-| Treehouse | 30 | A lookout by the breadfruit tree: climbing it reveals the whole map |
+| Treehouse | 30 | Two floors by the breadfruit tree (`treehouse.ts`): a kitchen, and upstairs a bed, a TV with a game console and bean bags. Climbing it reveals the whole map |
 
 Until then each has one gate with a padlock and a sign. A test checks that
 every part, Golden Chip spot and the exit can be reached with all three

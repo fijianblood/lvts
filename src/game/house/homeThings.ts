@@ -5,10 +5,11 @@
 // Pure data and the rules, no three.js (homeLife.ts draws it and moves it), so it can be unit-tested.
 // Everything here is kept for this visit only, on this device: lights, doors and plates start fresh each game.
 
-import { ROOMS, ROAD_Y, C } from './layout.ts';
+import { ROOMS, ROAD_Y, C, TREEHUT, TREEHOUSE_Y } from './layout.ts';
+import { TREE_KITCHEN, TREE_TV, TREE_CONSOLE } from './treehouse.ts';
 import { SHOP_INSIDES } from './shopInsides.ts';
 
-export type ThingKind = 'switch' | 'candle' | 'cupboard' | 'drawer' | 'wardrobe' | 'tv' | 'fan' | 'laptop' | 'kettle' | 'stove' | 'plate' | 'counter' | 'tray';
+export type ThingKind = 'switch' | 'candle' | 'cupboard' | 'drawer' | 'wardrobe' | 'tv' | 'fan' | 'laptop' | 'kettle' | 'stove' | 'plate' | 'counter' | 'tray' | 'console';
 
 /** A cupboard door (or a drawer's front): a flat panel on the front face of the furniture. */
 export interface Panel {
@@ -107,6 +108,16 @@ export function swingAngle(p: Panel): number {
   return (p.axis === 'z' ? -p.out * d : p.out * d) * DOOR_SWING;
 }
 
+// ── the treehouse (treehouse.ts): its kitchen downstairs, its TV and game console upstairs ──
+const TK = TREE_KITCHEN, TY = TREEHOUSE_Y;
+export const TREE_THINGS: Thing[] = [
+  { id: 'tree-fridge', kind: 'cupboard', name: 'fridge', x: (TK.fridge[0] + TK.fridge[1]) / 2, y: TY + 0.9, z: TK.front, reach: 1.6, room: 'treehouse', inside: 'fridge',
+    panels: [z(TK.front, 1, TK.fridge[0], TK.fridge[1], TY + 1.02, TY + 1.53, C.fridge), z(TK.front, 1, TK.fridge[0], TK.fridge[1], TY + 0.03, TY + 0.99, C.fridge)] },
+  { id: 'tree-stove', kind: 'stove', name: 'stove', x: TK.stove, y: TY + TK.top, z: TK.front, reach: 1.6, room: 'treehouse' },
+  { id: 'tree-tv', kind: 'tv', name: 'TV', x: TREE_TV.x, y: TREEHUT.up + TREE_TV.y, z: TREE_TV.z, reach: 2.4, room: 'treetop' },
+  { id: 'tree-console', kind: 'console', name: 'game console', x: TREE_CONSOLE.x, y: TREEHUT.up + 0.55, z: TREE_CONSOLE.z, reach: 1.1, room: 'treetop' },
+];
+
 // ── devices, the stove and the table ──
 export const TV_CHANNELS = ['LvTS', 'Noqu Toons', 'Noqu Weather', 'Noqu Sports', 'Off'] as const;
 export const DEVICES: Thing[] = [
@@ -119,6 +130,9 @@ export const DEVICES: Thing[] = [
 /** The places at the dining table where a cooked meal is served. */
 export const PLATES: Thing[] = [[2.62, 9.9], [3.28, 9.9], [2.62, 11.2], [3.28, 11.2]].map(([px, pz], i) =>
   ({ id: `plate-${i + 1}`, kind: 'plate', name: 'plate', x: px, y: 0.78, z: pz, reach: 1.4, room: 'dining' }));
+PLATES.push({ id: 'tree-plate', kind: 'plate', name: 'plate', x: TK.table[0], y: TY + 0.745, z: TK.table[1], reach: 1.4, room: 'treehouse' });
+/** Where each stove's cooking is served. */
+const SERVED: Record<string, { room: string; table: string }> = { stove: { room: 'dining', table: 'the dining table' }, 'tree-stove': { room: 'treehouse', table: 'the treehouse table' } };
 
 // ── Noqu Burger: the counter where you order, and the table your tray goes on ──
 const NB = SHOP_INSIDES.find((s) => s.id === 'noqu-burger');
@@ -132,7 +146,7 @@ export const BURGER: Thing[] = NB ? [
 /** Where Noqu Burger's menu board hangs (the board on its back wall), for homeLife.ts to draw the menu on. */
 export const BURGER_BOARD = NB ? { x: (NB.x0 + NB.x1) / 2, y: ROAD_Y + 2.6, z: 37.6 - 0.12 - 0.055, w: 3.0, h: 0.7 } : null;
 
-export const THINGS: Thing[] = [...SWITCHES, ...CANDLES, ...CUPBOARDS, ...DEVICES, ...PLATES, ...BURGER];
+export const THINGS: Thing[] = [...SWITCHES, ...CANDLES, ...CUPBOARDS, ...DEVICES, ...PLATES, ...BURGER, ...TREE_THINGS];
 export const thingIndex = (id: string) => THINGS.findIndex((t) => t.id === id);
 
 // ── what's on the menus ──
@@ -163,7 +177,7 @@ export type Sound = 'click' | 'puff' | 'door' | 'bubble' | 'ding' | 'munch' | 'p
 export type MenuId = 'cook' | 'burger';
 export interface Menu { id: MenuId; title: string; note: string; options: { label: string; emoji: string }[] }
 export const MENUS: Record<MenuId, Menu> = {
-  cook: { id: 'cook', title: '🍳 What shall we cook?', note: 'Served with rice and roti, on the dining table.', options: DISHES.map((d) => ({ label: cap(d.name), emoji: d.emoji })) },
+  cook: { id: 'cook', title: '🍳 What shall we cook?', note: 'Served with rice and roti, on the table.', options: DISHES.map((d) => ({ label: cap(d.name), emoji: d.emoji })) },
   burger: { id: 'burger', title: '🍔 Noqu Burger', note: "What can we get you? It's on the house today.", options: BURGER_MENU.map((d) => ({ label: cap(d.name), emoji: d.emoji })) },
 };
 function cap(s: string) { return s.charAt(0).toUpperCase() + s.slice(1); }
@@ -182,10 +196,15 @@ export class HomeState {
   lit: boolean[];
   open: boolean[];
   tv = 0;
+  /** The treehouse's TV: its channel, and whether the game console is on it instead. */
+  treeTv = 0;
+  game = false;
+  /** The stove the cooking menu was opened at (its thing's id). */
+  private stoveAt = 'stove';
   fan = true;
   laptop = false;
   kettleUntil = -1;
-  cooking: { dish: number; until: number } | null = null;
+  cooking: { dish: number; until: number; at: string } | null = null;
   /** What's on each plate at the table (a dish), or null. */
   plates: (number | null)[] = PLATES.map(() => null);
   eating: { plate: number; until: number } | null = null;
@@ -206,7 +225,7 @@ export class HomeState {
     const t = this.things[i];
     if (!t || h.room !== t.room) return false;
     switch (t.kind) {
-      case 'tv': case 'fan': return true;
+      case 'tv': case 'fan': case 'console': return true;
       case 'plate': return this.plates[PLATES.findIndex((p) => p.id === t.id)] !== null && !this.eating;
       case 'counter': return h.explore && !h.crawl && this.tray === null;
       case 'tray': return h.explore && this.tray !== null && this.trayUntil < 0;
@@ -224,7 +243,8 @@ export class HomeState {
       case 'candle': return this.lit[i] ? `${key} · Blow out the candle` : `${key} · Light the candle 🕯️`;
       case 'wardrobe': return this.open[i] ? `${key} · Close the wardrobe` : `${key} · Open the wardrobe 👕 (change your clothes)`;
       case 'cupboard': case 'drawer': return `${key} · ${this.open[i] ? 'Close' : 'Open'} the ${t.name}`;
-      case 'tv': { const next = TV_CHANNELS[(this.tv + 1) % TV_CHANNELS.length]; return `${key} · ${next === 'Off' ? 'Turn the TV off' : this.tv === TV_CHANNELS.length - 1 ? 'Turn the TV on' : `Change channel: ${next}`} 📺`; }
+      case 'tv': { const on = t.id === 'tree-tv' ? this.treeTv : this.tv, next = TV_CHANNELS[(on + 1) % TV_CHANNELS.length]; return `${key} · ${next === 'Off' ? 'Turn the TV off' : on === TV_CHANNELS.length - 1 ? 'Turn the TV on' : `Change channel: ${next}`} 📺`; }
+      case 'console': return `${key} · ${this.game ? 'Turn the game console off' : 'Put Brick Racer on the game console'} 🎮`;
       case 'fan': return `${key} · Turn the fan ${this.fan ? 'off' : 'on'}`;
       case 'laptop': return `${key} · ${this.laptop ? 'Close' : 'Open'} the laptop 💻`;
       case 'kettle': return `${key} · Boil the kettle ☕`;
@@ -246,11 +266,17 @@ export class HomeState {
       }
       case 'cupboard': case 'drawer': this.open[i] = !this.open[i]; return { sound: 'door' };
       case 'wardrobe': this.open[i] = !this.open[i]; return this.open[i] ? { sound: 'door', clothes: true } : { sound: 'door' };
-      case 'tv': this.tv = (this.tv + 1) % TV_CHANNELS.length; return { sound: 'click', say: `📺 ${TV_CHANNELS[this.tv] === 'Off' ? 'TV off' : TV_CHANNELS[this.tv]}` };
+      case 'console': this.game = !this.game; return { sound: 'click', say: this.game ? '🎮 Brick Racer! Grab a bean bag.' : '🎮 Console off' };
+      case 'tv': if (t.id === 'tree-tv') {
+        this.game = false;
+        this.treeTv = (this.treeTv + 1) % TV_CHANNELS.length;
+        return { sound: 'click', say: `📺 ${TV_CHANNELS[this.treeTv] === 'Off' ? 'TV off' : TV_CHANNELS[this.treeTv]}` };
+      }
+        this.tv = (this.tv + 1) % TV_CHANNELS.length; return { sound: 'click', say: `📺 ${TV_CHANNELS[this.tv] === 'Off' ? 'TV off' : TV_CHANNELS[this.tv]}` };
       case 'fan': this.fan = !this.fan; return { sound: 'click', say: this.fan ? '🌀 Fan on' : '🌀 Fan off' };
       case 'laptop': this.laptop = !this.laptop; return { sound: 'click' };
       case 'kettle': this.kettleUntil = now + KETTLE_SECS; return { sound: 'click', say: '☕ The kettle is on…' };
-      case 'stove': return { menu: 'cook' };
+      case 'stove': this.stoveAt = t.id; return { menu: 'cook' };
       case 'counter': return { menu: 'burger' };
       case 'plate': {
         const k = PLATES.findIndex((p) => p.id === t.id);
@@ -266,7 +292,7 @@ export class HomeState {
     if (menu === 'cook') {
       const d = DISHES[choice];
       if (!d || this.cooking) return {};
-      this.cooking = { dish: choice, until: now + COOK_SECS };
+      this.cooking = { dish: choice, until: now + COOK_SECS, at: this.stoveAt };
       return { sound: 'bubble', say: `🍳 Cooking ${d.name}… it'll be ready in ${COOK_SECS} seconds.` };
     }
     const b = BURGER_MENU[choice];
@@ -283,15 +309,15 @@ export class HomeState {
       out.push({ sound: 'ding', say: "☕ The kettle's boiled! Time for a cup of tea." });
     }
     if (this.cooking && now >= this.cooking.until) {
-      const d = DISHES[this.cooking.dish];
+      const d = DISHES[this.cooking.dish], { room, table } = SERVED[this.cooking.at];
       this.cooking = null;
-      const free = this.plates.indexOf(null);
+      const free = this.plates.findIndex((p, k) => p === null && PLATES[k].room === room);
       const first = !this.cooked.has(d.id);
       this.cooked.add(d.id);
       if (free < 0) out.push({ sound: 'ding', say: `${d.emoji} The ${d.name} is ready, but the table's full! Eat something first.` });
       else {
         this.plates[free] = DISHES.indexOf(d);
-        out.push({ sound: 'ding', say: `${d.emoji} The ${d.name} is ready! It's on the dining table, with rice and roti.${first ? ` +${COOK_STARS} ⭐` : ''}`, stars: first ? COOK_STARS : 0 });
+        out.push({ sound: 'ding', say: `${d.emoji} The ${d.name} is ready! It's on ${table}, with rice and roti.${first ? ` +${COOK_STARS} ⭐` : ''}`, stars: first ? COOK_STARS : 0 });
       }
     }
     if (this.eating && now >= this.eating.until) {
@@ -310,7 +336,7 @@ export class HomeState {
   }
 
   /** How far through the job each thing is (0 to 1), or -1: for the drawings (steam, food going down). */
-  cookingT(now: number) { return this.cooking ? 1 - (this.cooking.until - now) / COOK_SECS : -1; }
+  cookingT(now: number, at = 'stove') { return this.cooking?.at === at ? 1 - (this.cooking.until - now) / COOK_SECS : -1; }
   kettleT(now: number) { return this.kettleUntil >= 0 ? 1 - (this.kettleUntil - now) / KETTLE_SECS : -1; }
   eatT(now: number, plate: number) { return this.eating?.plate === plate ? 1 - (this.eating.until - now) / EAT_SECS : 0; }
   trayT(now: number) { return this.trayUntil >= 0 ? 1 - (this.trayUntil - now) / EAT_SECS : 0; }
