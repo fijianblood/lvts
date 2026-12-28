@@ -27,6 +27,7 @@ import type { Menu } from './homeThings.ts';
 import { countdown, countdownText } from './newYear.ts';
 import { electionDays, electionText } from './election.ts';
 import { sendWaiting } from './voteBox.ts';
+import { PartyCard } from './PartyCard.tsx';
 import { VoteCard } from './VoteCard.tsx';
 import { readOutfits, saveOutfit, outfitOf, wearing, type Outfit } from './outfits.ts';
 
@@ -321,6 +322,7 @@ export default function HouseGame() {
   const [kiosk, setKiosk] = useState(false);
   // the Noqublox Vote's card, in the polling place (VoteCard.tsx)
   const [voting, setVoting] = useState(false);
+  const [parties, setParties] = useState(false);
   // home life (homeThings.ts): the stove's and Noqu Burger's menus; the clothes card at the wardrobe; what each family character wears
   const [menu, setMenu] = useState<Menu | null>(null);
   const [clothes, setClothes] = useState<Outfit | null>(null);
@@ -486,6 +488,18 @@ export default function HouseGame() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [voting, phase, closeVote]);
+  const closeParties = useCallback(() => {
+    setParties(false);
+    engineRef.current?.setUiOpen(false);
+    if (!touch && engineRef.current?.state === 'playing') engineRef.current.requestLock();
+  }, [touch]);
+  useEffect(() => {
+    if (!parties) return;
+    if (phase !== 'playing') { closeParties(); return; }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); closeParties(); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [parties, phase, closeParties]);
   // Build Zone: approved builds from the server (on the way in, when LvTS approves one, and every 2 minutes), plus your own waiting ones
   useEffect(() => {
     if (mode !== 'explore' || phase !== 'playing') return;
@@ -615,6 +629,7 @@ export default function HouseGame() {
           },
           onBuildPlot: (plot) => { setShop(null); setPromo(null); setKiosk(false); setBuildMsg(''); setBuildOn(null); setBuildPlot(plot); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); },
           onSleep: (on) => setAsleep(on),
+          onParties: () => { setShop(null); setPromo(null); setParties(true); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); },
           onVote: () => { setShop(null); setPromo(null); setVoting(true); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); },
           onKiosk: () => { setShop(null); setPromo(null); setKiosk(true); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); },
           onChores: (c) => setChores(c),
@@ -1016,6 +1031,7 @@ export default function HouseGame() {
 
       {phase === 'playing' && asleep && <div className="hh-sleep" role="status"><span>💤 Sleeping…</span></div>}
 
+      {phase === 'playing' && parties && !talk && <PartyCard onClose={closeParties} />}
       {phase === 'playing' && voting && !talk && <VoteCard onClose={closeVote} />}
 
       {/* The USP Room Finder kiosk: Samuel Ganey Tubuna's 3D campus map, on his own site */}
@@ -1617,6 +1633,8 @@ body.hh-playing .dock, body.hh-playing .lvts-chat-bubble { opacity: 0 !important
 .hh-vote-on { background: #ddd6fe; border-color: #6d28d9; }
 .hh-vote-on:hover { background: #ddd6fe; }
 .hh-vote-tick { margin-left: auto; }
+.hh-parties { list-style: none; margin: 8px 0 0; padding: 0; }
+.hh-parties li { display: flex; flex-direction: column; padding: 7px 0; border-top: 1px solid rgba(63, 74, 90, 0.2); font-size: 0.88rem; line-height: 1.35; }
 .hh-vote-go { display: block; width: 100%; margin-top: 10px; padding: 12px; border: 0; border-radius: 12px; background: #4c3a8c; color: #fff; font: 700 0.95rem system-ui, sans-serif; cursor: pointer; }
 .hh-vote-go:disabled { opacity: 0.45; cursor: default; }
 .hh-vote-real { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(76, 58, 140, 0.25); font-size: 0.8rem; line-height: 1.4; }

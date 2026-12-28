@@ -11,7 +11,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
-  C, ROOMS, WALLS, DOORS, WINDOWS, PROPS, COLLECTIBLES, GOLDEN_SPOTS, SPAWN, EXPLORE_SPAWN, EXIT_ZONE, POSTER, PROMO_SPOTS, SEATS, SWINGS, TREEHUT,
+  C, ROOMS, WALLS, DOORS, WINDOWS, PROPS, COLLECTIBLES, GOLDEN_SPOTS, SPAWN, EXPLORE_SPAWN, EXIT_ZONE, POSTER, PROMO_SPOTS, SEATS, SWINGS, TREEHUT, EHOUSE,
   BARRIERS, TREES, NEIGHBOURS, RAMPS, NPC_SPOTS, CAT_SPOT, BACK_Y, ROAD_Y, GROUND_BREAKS, PARKED, MCFARLANE,
   WALL_H, CEIL_H, DOOR_TOP, HOUSE, WORLD_EDGE, CINEMA_SCREEN, beyondEdge, roomAt, roomAtLevel, groundY, groundAt, heightAt, floorAt, PRAYER_MATS,
   EDGE_SLOPE, type GameMode, type WallRun, type Prim, type Door, type HingedDoor, type WindowSpec, type Room, type XYZ, type Barrier, type NpcSpot,
@@ -74,6 +74,8 @@ import { partModel, goldenChip, palm, bushTree, banana, breadfruit, van, paint, 
 import { HomeLife } from './homeLife.ts';
 import { countdown } from './newYear.ts';
 import { electionDays, votingSeason } from './election.ts';
+import { ELECTION_HOUSE, EH_H, PANEL, PANEL_SPOTS } from './electionHouse.ts';
+import { PARTIES, showLogos, showPhotos } from './parties.ts';
 import { HALL_BOARD, HALL, HALL_Y, HALL_H, VOTE_SPOT } from './pollingPlace.ts';
 import { switchedRoomAt, thingIndex, MENUS, type Menu, type MenuId, type Outcome } from './homeThings.ts';
 import { readOutfits, wearing, type Outfit } from './outfits.ts';
@@ -127,6 +129,8 @@ export interface EngineCallbacks extends ChoreCallbacks {
   onHop?: (h: { time: number | null; best: number | null }) => void;
   /** You pressed E in the polling place (pollingPlace.ts). */
   onVote?: () => void;
+  /** You pressed E in the Election House (electionHouse.ts): the list of parties. */
+  onParties?: () => void;
   /** You pressed E at the USP Room Finder kiosk. */
   onKiosk?: () => void;
   /** You went to sleep (true) and woke up in the morning (false): the game dims the screen meanwhile. */
@@ -542,7 +546,7 @@ interface Item {
   golden: boolean; taken: boolean; seen: boolean; phase: number; base: number;
 }
 interface Burst { mesh: THREE.InstancedMesh; vel: THREE.Vector3[]; t: number }
-type FocusKind = 'home' | 'door' | 'window' | 'poster' | 'npc' | 'cat' | 'shop' | 'promo' | 'seat' | 'pew' | 'pray' | 'vehicle' | 'ride' | 'riddle' | 'vote' | 'kiosk' | 'plot' | 'buildhere' | 'bed' | 'fix' | 'generator' | 'pet' | 'crane' | ChoreFocus;
+type FocusKind = 'home' | 'door' | 'window' | 'poster' | 'npc' | 'cat' | 'shop' | 'promo' | 'seat' | 'pew' | 'pray' | 'vehicle' | 'ride' | 'riddle' | 'vote' | 'parties' | 'kiosk' | 'plot' | 'buildhere' | 'bed' | 'fix' | 'generator' | 'pet' | 'crane' | ChoreFocus;
 
 const HOP_BEST = 'noqublox-hop-best';
 
@@ -3856,8 +3860,65 @@ export class HouseEngine {
     }
     this.scene.add(group);
     this.buildElectionSigns();
+    this.buildElectionHouse();
     this.nySign = { group, g: canvas.getContext('2d')!, tex, drawn: '' };
     this.refreshNewYear();
+  }
+
+  /** The Election House's panels, one design for every party (parties.ts), and the sign over its front. */
+  private buildElectionHouse() {
+    const y = EHOUSE.y + 1.75, logos = showLogos(), photos = showPhotos();
+    const frame: Buckets = new Map(), group = new THREE.Group();
+    PARTIES.forEach((p, i) => {
+      const s = PANEL_SPOTS[i], canvas = document.createElement('canvas'), W = 640, Hh = 512;
+      canvas.width = W; canvas.height = Hh;
+      const g = canvas.getContext('2d')!, tex = this.tex(new THREE.CanvasTexture(canvas));
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      const pics: [HTMLImageElement, number][] = [];
+      /** The biggest size (down from `size`) that fits these words in the panel, over at most two lines. */
+      const words = (text: string, size: number, weight: number, at: number, room: number) => {
+        for (let px = size; px > 18; px -= 2) {
+          g.font = `${weight} ${px}px system-ui, sans-serif`;
+          const lines: string[] = [''];
+          for (const w of text.split(' ')) { const t = `${lines[lines.length - 1]} ${w}`.trim(); if (g.measureText(t).width <= W - 70) lines[lines.length - 1] = t; else lines.push(w); }
+          if (lines.length * px * 1.15 > room || lines.length > 2 || lines.some((l) => g.measureText(l).width > W - 70)) continue;
+          lines.forEach((l, k) => g.fillText(l, W / 2, at + (k - (lines.length - 1) / 2) * px * 1.15));
+          return;
+        }
+      };
+      const draw = () => {
+        g.fillStyle = '#fbfaf5'; g.fillRect(0, 0, W, Hh);
+        g.strokeStyle = '#3f4a5a'; g.lineWidth = 12; g.strokeRect(6, 6, W - 12, Hh - 12);
+        g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#1f2937';
+        const high = logos || photos;
+        for (const [img, cx] of pics) if (img.complete && img.naturalWidth) { const k = Math.min(230 / img.naturalWidth, 220 / img.naturalHeight); g.drawImage(img, cx - (img.naturalWidth * k) / 2, 140 - (img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k); }
+        words(p.name, high ? 48 : 64, 800, high ? 302 : 130, high ? 96 : 160);
+        if (!high && p.short) { g.fillStyle = '#4b5563'; words(p.short, 40, 700, 236, 50); }
+        g.fillStyle = '#3f4a5a'; g.fillRect(W / 2 - 60, high ? 358 : 280, 120, 4);
+        g.fillStyle = '#4b5563'; words(p.role, 28, 600, high ? 384 : 318, 36);
+        g.fillStyle = '#1f2937'; words(p.leader, 44, 700, high ? 432 : 385, high ? 64 : 100);
+        g.fillStyle = '#6b7280'; words(`Registered ${p.registered}`, 22, 500, 482, 30);
+        tex.needsUpdate = true;
+      };
+      const pic = (file: string, cx: number) => { const img = new Image(); img.onload = draw; img.src = `${this.opts.baseUrl}game/parties/${file}`; pics.push([img, cx]); };
+      if (logos) pic(p.logo!, photos ? W * 0.28 : W / 2);
+      if (photos) pic(p.photo!, logos ? W * 0.72 : W / 2);
+      draw();
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(PANEL.w, PANEL.h), new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.25, roughness: 0.6 }));
+      m.position.set(s.x, y, s.z);
+      m.rotation.y = s.yaw;
+      group.add(m);
+    });
+    // the sign over the front, facing the road
+    const H = ELECTION_HOUSE, mz = (H.z0 + H.z1) / 2, sy = EHOUSE.y + EH_H + 0.55;
+    push(frame, '#3f4a5a', boxGeo(H.x0 - 0.72, sy - 0.62, mz - 3.3, H.x0 - 0.62, sy + 0.62, mz + 3.3), false);
+    this.flush(frame, group);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.1), new THREE.MeshBasicMaterial({ map: this.tex(T.shopSign('ELECTION HOUSE', 'All registered parties · LvTS supports none', '#3f4a5a')) }));
+    sign.position.set(H.x0 - 0.73, sy, mz);
+    sign.rotation.y = -Math.PI / 2;
+    group.add(sign);
+    this.scene.add(group);
   }
 
   /** The countdown to Election Day: the board over the polling place, and a sign on the lawn of each house along McFarlane Road (one drawing for all). */
@@ -3966,6 +4027,7 @@ export class HouseEngine {
       return;
     }
     if (f.kind === 'ride') { const id = this.rideTargets[f.index]; if (id) this.boardRemote(id); return; }
+    if (f.kind === 'parties') { this.cb.onParties?.(); this.sfx.pickup(); return; }
     if (f.kind === 'vote') { this.cb.onVote?.(); this.sfx.pickup(); return; }
     if (f.kind === 'kiosk') { this.cb.onKiosk?.(); this.sfx.pickup(); return; }
     if (f.kind === 'fix' || f.kind === 'generator') {
@@ -4686,6 +4748,7 @@ export class HouseEngine {
       }
     }
     if (this.mode === 'explore' && this.driving < 0 && votingSeason(new Date()) && this.pos[0] > HALL.x0 && this.pos[0] < HALL.x1 && this.pos[1] > HALL.z0 && this.pos[1] < HALL.z1 + 0.6) consider('vote', 0, VOTE_SPOT.x, VOTE_SPOT.z, VOTE_SPOT.reach + 1.5, 0.4);
+    if (this.mode === 'explore' && this.driving < 0 && roomAtLevel(this.pos[0], this.pos[1], this.floorY)?.id === 'electionhouse') PANEL_SPOTS.forEach((p, i) => consider('parties', i, p.x, p.z, 3.4));
     if (this.mode === 'explore') consider('kiosk', 0, KIOSK.x, KIOSK.z, 2.4, 0.4);
     // fix-it jobs: the broken-down car's bonnet, and the generator in a blackout
     if (this.mode === 'explore' && this.driving < 0 && !this.riding && !this.fixit.job) {
@@ -4734,6 +4797,7 @@ export class HouseEngine {
     if (b?.kind === 'fix') text = `${key} · Fix the ${this.cars[b.index]?.spec.name ?? 'car'}'s engine 🔧 (+${FIX_STARS} ⭐)`;
     if (b?.kind === 'generator') text = `${key} · Pull-start the generator ⚡ (+${FIX_STARS} ⭐)`;
     if (b?.kind === 'plot') text = `${key} · Build on plot ${b.index + 1}`;
+    if (b?.kind === 'parties') text = `${key} · See all the registered parties`;
     if (b?.kind === 'vote') text = `${key} · Vote here 🗳️`;
     if (b?.kind === 'crane') text = `${key} · Work the tower crane 🏗️`;
     if (this.craneOn) text = `Tower crane · ${this.opts.touch ? 'stick' : 'A D'} turn · ${this.opts.touch ? 'stick' : 'W S'} hook in and out · Q hook · ${key} step away`;
