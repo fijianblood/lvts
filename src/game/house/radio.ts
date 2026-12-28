@@ -1,5 +1,6 @@
-// The car radio: three stations of our own tunes, made up here from a scale, a few chords and a seeded
-// melody (no recordings, no real songs). Each tune loops every 8 bars. It plays only while you're in a vehicle.
+// The radio: Fiji's real stations, live from their own streams (LIVE), then three stations of our own tunes,
+// made up here from a scale, a few chords and a seeded melody (no recordings). Each tune loops every 8 bars.
+// It plays wherever you are while the game is running: walking, driving or building (Josese, 28 Dec 2026).
 
 export interface Station {
   id: string;
@@ -20,6 +21,33 @@ export const STATIONS: Station[] = [
   { id: 'beat', name: 'Raiwai Beat', bpm: 118, root: 57, scale: [0, 3, 5, 7, 10], chords: [0, 3, 2, 4], style: 'beat', seed: 29 },
   { id: 'chill', name: 'Sunset Chill', bpm: 74, root: 57, scale: [0, 2, 3, 5, 7, 8, 10], chords: [0, 5, 2, 6], style: 'chill', seed: 47 },
 ];
+
+/** A real Fiji station, played live from its own stream. Nothing is recorded or passed through our server. */
+export interface LiveStation { id: string; name: string; url: string; about: string; by: string }
+
+// Every stream was checked from lomavata.com.fj on 28 Dec 2026: https, and real sound came back.
+const FBC = 'https://icecast1.sere.plus/', CFL = 'https://stream.rcs.revma.com/';
+export const LIVE: LiveStation[] = [
+  { id: 'rf1', name: 'Radio Fiji One', url: `${FBC}RFOne`, about: 'iTaukei', by: 'FBC' },
+  { id: 'bula', name: 'Bula FM', url: `${FBC}Bula`, about: 'iTaukei', by: 'FBC' },
+  { id: 'rf2', name: 'Radio Fiji Two', url: `${FBC}RFTwo`, about: 'Hindi', by: 'FBC' },
+  { id: 'mirchi', name: 'Mirchi FM', url: `${FBC}MirchiFiji`, about: 'Hindi', by: 'FBC' },
+  { id: 'gold', name: 'Gold FM', url: `${FBC}Gold`, about: 'English', by: 'FBC' },
+  { id: '2day', name: '2Day FM', url: `${FBC}2Day`, about: 'English', by: 'FBC' },
+  { id: 'fm96', name: 'FM96', url: `${CFL}q8txpfyyay3vv`, about: 'English', by: 'CFL' },
+  { id: 'legend', name: 'Legend FM', url: `${CFL}7wnnz47a303vv`, about: 'English', by: 'CFL' },
+  { id: 'viti', name: 'Viti FM', url: `${CFL}3c11kc9a303vv`, about: 'iTaukei', by: 'CFL' },
+  { id: 'navtarang', name: 'Navtarang', url: `${CFL}5f56gd8a303vv`, about: 'Hindi', by: 'CFL' },
+  { id: 'sargam', name: 'Radio Sargam', url: `${CFL}8a38ru8a303vv`, about: 'Hindi', by: 'CFL' },
+  { id: 'life', name: 'Life FM', url: 'https://streams3.vision.org.au/fiji.aac', about: 'Christian', by: 'Life FM Fiji' },
+  { id: 'worship', name: 'Life Worship', url: 'https://streams3.vision.org.au/worshipap.aac', about: 'Christian', by: 'Life FM Fiji' },
+  { id: 'andaaz', name: 'Radio Andaaz', url: 'https://stream.zeno.fm/7681nkdb0rhvv', about: 'Online', by: 'Radio Andaaz' },
+  { id: 'unifiji', name: 'The Vox Populi', url: 'https://s5.radio.co/s9ccc1e3bd/listen', about: 'UniFiji campus', by: 'UniFiji' },
+];
+
+/** Every station on the dial, in order: the live ones, then our own tunes. */
+export const CHANNELS: (LiveStation | Station)[] = [...LIVE, ...STATIONS];
+export const isLive = (c: LiveStation | Station): c is LiveStation => 'url' in c;
 
 export type Voice = 'lead' | 'chord' | 'bass' | 'kick' | 'snare' | 'hat';
 /** A note in a bar: when (in beats from the bar's start), how long (beats), which note (MIDI) and which instrument. */
@@ -82,13 +110,16 @@ export function barNotes(st: Station, bar: number): Note[] {
 }
 
 const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
-const KEY = 'noqublox-radio';
-/** The station left on last time on this device (index into STATIONS), or -1 for off. */
+const KEY = 'noqublox-radio-station';
+/** The station left on last time on this device (index into CHANNELS; kept by its id), or -1 for off. */
 export function savedStation(): number {
-  try { const s = Number(localStorage.getItem(KEY) ?? -1); return Number.isInteger(s) && s >= -1 && s < STATIONS.length ? s : -1; } catch { return -1; }
+  try { const id = localStorage.getItem(KEY); return CHANNELS.findIndex((c) => c.id === id); } catch { return -1; }
 }
 
-/** Plays a station while you're in a vehicle, the game is running and the sound is on. */
+/** How long a live station gets to start before we say it isn't answering. */
+const LIVE_WAIT = 15000;
+
+/** Plays a station while the game is running and the sound is on. */
 export class CarRadio {
   private ctx: AudioContext | null = null;
   private out: GainNode | null = null;
@@ -96,32 +127,41 @@ export class CarRadio {
   private timer: number | null = null;
   private bar = 0;
   private barAt = 0;
-  private inCar = false;
   private muted = false;
-  private running = true;
-  /** The station on (index into STATIONS), or -1 for off. */
+  private running = false;
+  /** The live station's player, and the one it's on. A new player each time, so a late answer from the last one can't count. */
+  private live: HTMLAudioElement | null = null;
+  private liveId = '';
+  private wait: number | null = null;
+  /** A live station began to play, or didn't answer. */
+  onLive?: (st: LiveStation, ok: boolean) => void;
+  /** The station on (index into CHANNELS), or -1 for off. */
   station = -1;
 
   constructor() { this.station = savedStation(); }
 
   /** Off, then each station in turn. Call from a tap or key press (browsers only start sound then). */
-  next(): Station | null {
-    this.station = this.station + 1 >= STATIONS.length ? -1 : this.station + 1;
-    try { localStorage.setItem(KEY, String(this.station)); } catch { /* kept for this visit */ }
+  next() { return this.tune(this.station + 1 >= CHANNELS.length ? -1 : this.station + 1); }
+  /** Go straight to a station (index into CHANNELS), or -1 for off. Call from a tap or key press too. */
+  tune(i: number): LiveStation | Station | null {
+    this.station = i >= 0 && i < CHANNELS.length ? i : -1;
+    try { localStorage.setItem(KEY, CHANNELS[this.station]?.id ?? ''); } catch { /* kept for this visit */ }
+    this.stop();   // also lets you try a station that didn't answer again
     this.bar = 0;
     this.barAt = 0;
     this.update(true);
-    return this.station >= 0 ? STATIONS[this.station] : null;
+    return CHANNELS[this.station] ?? null;
   }
-  setInCar(on: boolean) { if (on !== this.inCar) { this.inCar = on; this.update(on); } }
   setMuted(m: boolean) { this.muted = m; this.update(false); }
-  setRunning(r: boolean) { this.running = r; this.update(false); }
+  setRunning(r: boolean) { this.running = r; this.update(r); }
   dispose() { this.stop(); void this.ctx?.close(); this.ctx = null; }
 
-  private get playing() { return this.station >= 0 && this.inCar && !this.muted && this.running; }
+  private get playing() { return this.station >= 0 && !this.muted && this.running; }
 
   private update(gesture: boolean) {
     if (!this.playing) { this.stop(); return; }
+    const st = CHANNELS[this.station];
+    if (isLive(st)) { this.playLive(st); return; }
     if (!this.ctx) {
       const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Ctor) return;
@@ -146,7 +186,43 @@ export class CarRadio {
     }
   }
 
+  private playLive(st: LiveStation) {
+    if (this.live && this.liveId === st.id) return;
+    this.stop();
+    const a = new Audio();
+    this.live = a;
+    this.liveId = st.id;
+    a.volume = 0.5;   // under the game's own sounds
+    let told = false;
+    const tell = (ok: boolean) => {
+      if (this.live !== a || (told && ok)) return;
+      told = true;
+      if (this.wait !== null) { window.clearTimeout(this.wait); this.wait = null; }
+      if (!ok) this.stopLive();
+      this.onLive?.(st, ok);
+    };
+    a.onplaying = () => tell(true);
+    a.onerror = a.onended = () => tell(false);
+    this.wait = window.setTimeout(() => tell(false), LIVE_WAIT);
+    a.src = st.url;
+    a.play().catch(() => tell(false));
+  }
+
+  /** Hang up, so a paused or muted game uses no data. */
+  private stopLive() {
+    if (this.wait !== null) { window.clearTimeout(this.wait); this.wait = null; }
+    const a = this.live;
+    this.live = null;
+    this.liveId = '';
+    if (!a) return;
+    a.onplaying = a.onerror = a.onended = null;
+    a.pause();
+    a.removeAttribute('src');
+    a.load();
+  }
+
   private stop() {
+    this.stopLive();
     if (this.timer !== null) { window.clearInterval(this.timer); this.timer = null; }
     if (this.ctx && this.out) this.out.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
     if (this.ctx) this.barAt = this.ctx.currentTime + 0.25;   // what's queued fades out; the next bar starts fresh
@@ -156,7 +232,9 @@ export class CarRadio {
   private pump() {
     const ctx = this.ctx;
     if (!ctx || !this.playing) return;
-    const st = STATIONS[this.station], spb = 60 / st.bpm;
+    const st = CHANNELS[this.station];
+    if (isLive(st)) return;
+    const spb = 60 / st.bpm;
     if (this.barAt < ctx.currentTime) this.barAt = ctx.currentTime + 0.05;
     while (this.barAt < ctx.currentTime + 0.4) {
       for (const n of barNotes(st, this.bar)) this.play(n, this.barAt + n.beat * spb, n.len * spb, st);

@@ -76,7 +76,7 @@ export default function HouseHuntPage({ onNav }: { onNav: (p: string) => void })
                 <li><b>Prefer the mouse locked</b> to the game, like a shooter game? Click <b>🖱</b>. <Kbd>Esc</Kbd> frees it again; click the game to lock it back.</li>
                 <li><Kbd>W</Kbd><Kbd>A</Kbd><Kbd>S</Kbd><Kbd>D</Kbd> to walk, or <Kbd>↑</Kbd><Kbd>↓</Kbd> to walk and <Kbd>←</Kbd><Kbd>→</Kbd> to turn smoothly as you go, <Kbd>Shift</Kbd> to run, <Kbd>Space</Kbd> to jump, <Kbd>Z</Kbd> to sit down or get up.</li>
                 <li><Kbd>E</Kbd> (or <Kbd>Enter</Kbd>) to open doors, gates, windows, cupboards and the fridge, flick a light switch, change the TV channel, cook, talk to the family (then <Kbd>1</Kbd>–<Kbd>7</Kbd> to pick), do a chore, get in or out of a car, answer a riddle, build on a plot, or work the tower crane.</li>
-                <li><Kbd>Q</Kbd> to dig, scoop, tip or hook at the building site. <Kbd>M</Kbd> big map, <Kbd>V</Kbd> first or third person, <Kbd>C</Kbd> chores, <Kbd>T</Kbd> chat, <Kbd>R</Kbd> next station on the car radio.</li>
+                <li><Kbd>Q</Kbd> to dig, scoop, tip or hook at the building site. <Kbd>M</Kbd> big map, <Kbd>V</Kbd> first or third person, <Kbd>C</Kbd> chores, <Kbd>T</Kbd> chat, <Kbd>R</Kbd> next radio station.</li>
                 <li><Kbd>Esc</Kbd> pauses: that's also where you pick <b>free or locked mouse</b> and the <b>look speed</b> (slow, normal, fast). <Kbd>X</Kbd> quits.</li>
               </ul>
             </div>
@@ -90,7 +90,7 @@ export default function HouseHuntPage({ onNav }: { onNav: (p: string) => void })
               </ul>
               <div style={{ ...sub, marginTop: '0.9rem' }}>🔘 The buttons on the screen</div>
               <ul style={list}>
-                <li><b>✕</b> quit · <b>💬</b> chat with other players · <b>📻</b> car radio (when you're in a car) · <b>🆘</b> get me out, if you're stuck in a building (your car comes too)</li>
+                <li><b>✕</b> quit · <b>💬</b> chat with other players · <b>📻</b> radio: Fiji stations live, or our own tunes, while you walk, drive or build (live radio uses data) · <b>🆘</b> get me out, if you're stuck in a building (your car comes too)</li>
                 <li><b>📋</b> chores and rewards · <b>🎥</b>/<b>👁</b> third or first person · <b>🖱</b> mouse look on or off (computers) · <b>🔊</b> sound · <b>⛶</b> full screen</li>
                 <li>The top bar shows who you're playing as, the parts found 🔧 (hunt) or your stars ⭐ (exploring), the areas you've explored 🧭, today's riddles ❓, the Noqu Tower floors 🏗️, the days to Election Day 🗳️ and how many players are here 🌐.</li>
               </ul>
