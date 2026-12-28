@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { BEST_AT, FRIEND_AT, HEARTS, PALS, PERCH, befriend, cleanMemory, heartsFor, isOrder, modeAfter, mustCatchUp, pairKey, reply, slotFor, understand, type PetMemory, type PetWord } from '../../src/game/house/pets.ts';
 import { PetPals, type Boss } from '../../src/game/house/petPals.ts';
 import { blocked, buildStaticWorld } from '../../src/game/house/collision.ts';
-import { EXPLORE_SPAWN, heightAt } from '../../src/game/house/layout.ts';
+import { EXPLORE_SPAWN, heightAt, ROOMS } from '../../src/game/house/layout.ts';
+import { DIMS, VEHICLES, bumpers } from '../../src/game/house/vehicles.ts';
 
 const world = buildStaticWorld({ mode: 'explore' });
 
@@ -53,11 +54,21 @@ test('pets: what is saved on the device is checked when it is read', () => {
   assert.equal(pairKey('loma', 'bingo'), pairKey('bingo', 'loma'));
 });
 
-test('pets: Loma is on her perch in the open, in view when you arrive, out of the way of the drive', () => {
-  assert.ok(!blocked([PERCH.x, PERCH.z], 0.35, world, [], heightAt(PERCH.x, PERCH.z)));
+test('pets: Loma is on her perch on the grass, in view when you arrive, and the pickup backs down the drive past her', () => {
+  const lawn = ROOMS.find((r) => r.id === 'frontyard')!;
+  assert.ok(PERCH.x > lawn.x0 && PERCH.x + PERCH.r < 12.2 && PERCH.z > lawn.z0 && PERCH.z < lawn.z1, "on the lawn's side of the low wall");
+  assert.ok(blocked([PERCH.x, PERCH.z], 0.1, world, [], heightAt(PERCH.x, PERCH.z)), 'her stand is solid');
+  assert.ok(!blocked([PERCH.x - 0.8, PERCH.z], 0.3, world, [], heightAt(PERCH.x, PERCH.z)), 'room to stand by her');
   const dx = PERCH.x - EXPLORE_SPAWN.pos[0], dz = PERCH.z - EXPLORE_SPAWN.pos[2];
-  assert.ok(dz < 0 && Math.abs(Math.atan2(dx, -dz)) < 0.5, 'ahead of you');
+  assert.ok(dz < 0 && Math.abs(Math.atan2(dx, -dz)) < 0.6, 'ahead of you');
   assert.ok(Math.hypot(dx, dz) < 5);
+  // from the driveway you can still talk to her over the low wall (within 2 m: engine.ts)
+  assert.ok(12.7 - PERCH.x < 2);
+  const v = VEHICLES.find((c) => c.id === 'pickup')!, d = DIMS[v.kind];
+  for (let z = v.z; z < 21; z += 0.2) for (const [x, bz] of bumpers(v.x, z, v.yaw, d)) {
+    assert.ok(Math.hypot(x - PERCH.x, bz - PERCH.z) > d.halfW + 0.3, 'her stand is clear of the truck');
+    if (bz < 21) assert.ok(!blocked([x, bz], d.halfW * 0.9, world, [], heightAt(x, bz) + 0.25), `the drive is clear at ${bz.toFixed(1)}`);
+  }
 });
 
 test('pets: each follower has its own place beside you, and one left far behind catches up', () => {

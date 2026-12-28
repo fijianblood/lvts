@@ -16,8 +16,8 @@ export const PALS: readonly PetInfo[] = [
 ];
 export const petInfo = (id: PetId): PetInfo => PALS.find((p) => p.id === id)!;
 
-/** Loma's perch: on the driveway, just ahead of where you arrive when you explore. Its top is this high off the ground. */
-export const PERCH = { x: 14.8, z: 17.4, h: 1.3 };
+/** Loma's perch: on the front lawn beside the driveway's low wall (clear of the drive, so the truck gets past), in view when you arrive. Its top is this high off the ground; its foot is solid. */
+export const PERCH = { x: 11.7, z: 16.5, h: 1.3, r: 0.2 };
 
 export type PetMode = 'home' | 'follow' | 'stay' | 'leaving';
 export type PetWord = 'follow' | 'stay' | 'come' | 'home' | 'trick' | 'cuddle' | 'hello' | 'how' | 'joke' | 'friend' | 'love' | 'thanks' | 'who' | 'food' | 'sad';
