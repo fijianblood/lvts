@@ -1,7 +1,7 @@
 // Christmas (christmas.ts), the round arena and Malvin's new look: the kids' ideas, Dec 2026. Run with: node --test tests/house/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isFestive, TREE, TREE_R, christmasSolids } from '../../src/game/house/christmas.ts';
+import { isFestive, treeUp, TREE, TREE_R, christmasSolids } from '../../src/game/house/christmas.ts';
 import { buildStaticWorld, blocked, roamSolids } from '../../src/game/house/collision.ts';
 import { heightAt, PARKED } from '../../src/game/house/layout.ts';
 import { PLAN } from '../../src/game/house/raiwaiPlan.ts';
@@ -11,6 +11,9 @@ import { damodarCity } from '../../src/game/house/damodarCity.ts';
 test('Christmas: up from 1 December to 6 January, away the rest of the year', () => {
   for (const d of ['2026-12-01', '2026-12-25', '2027-01-06']) assert.ok(isFestive(new Date(`${d}T12:00:00`)), d);
   for (const d of ['2026-11-30', '2027-01-07', '2027-06-15']) assert.equal(isFestive(new Date(`${d}T12:00:00`)), false, d);
+  for (const d of ['2026-12-01', '2026-12-27', '2027-12-25']) assert.ok(treeUp(new Date(`${d}T12:00:00`)), `tree up ${d}`);
+  for (const d of ['2026-11-30', '2026-12-28', '2027-01-03']) assert.equal(treeUp(new Date(`${d}T12:00:00`)), false, `tree down ${d}`);
+  assert.deepEqual(christmasSolids(new Date('2026-12-28T12:00:00')), [], 'nothing left to bump into in the car park');
   assert.deepEqual(christmasSolids(new Date('2027-03-01T12:00:00')), [], 'nothing to bump into after Christmas');
 });
 

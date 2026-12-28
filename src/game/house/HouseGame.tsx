@@ -228,7 +228,7 @@ function TouchControls({ engine, onPause, onMap, onView, rotated, canJump }: { e
             <span className="hh-stick-knob" style={{ left: knob.x - 22, top: knob.y - 22 }} />
           </>
         )}
-        {!knob && <span className="hh-touch-hint">Drag left side to walk · right side to look</span>}
+        {!knob && <span className="hh-touch-hint">Left side: walk and turn · right side: look around</span>}
       </div>
       <div className={`hh-touch-buttons${canJump ? ' with-jump' : ''}`}>
         <button type="button" className="hh-tbtn hh-tbtn-use" onPointerDown={(e) => { e.stopPropagation(); engine.interact(); }} aria-label="Use: open or close what you are looking at">✋</button>
@@ -1319,7 +1319,7 @@ export default function HouseGame() {
                 </>
               ) : (
                 <>
-                  <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows walk</li>
+                  <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · <kbd>←</kbd><kbd>→</kbd> turn</li>
                   <li><b>Hold a mouse button and drag</b> to look (the mouse stays free for the buttons) · <b>🖱</b> locks it instead</li>
                   <li><kbd>Esc</kbd> pause (and mouse settings) · <kbd>X</kbd> quit</li>
                   <li><kbd>E</kbd> open doors, talk to the family</li>
