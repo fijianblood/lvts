@@ -228,6 +228,8 @@ type Buckets = Map<string, THREE.BufferGeometry[]>;
 const PATCH = 48;
 /** People further than this are too small to see: they aren't drawn. */
 const PEOPLE_FAR = 60;
+/** A shop's logo is fetched when you're this near (m). */
+const LOGO_NEAR = 70;
 /** People in the house, seen from outside: only through a window or a door, so sooner. */
 const INDOORS_FAR = 13;
 const inHouse = (x: number, z: number) => x > HOUSE.x0 && x < HOUSE.x1 && z > HOUSE.z0 && z < HOUSE.z1 && roomAt(x, z)?.id !== 'veranda';
@@ -1199,8 +1201,8 @@ export class HouseEngine {
   }
 
   /**
-   * A business's logo on a sign board filling one face of a box (`tex: 'logo/file.png:-z'`, or
-   * 'logo/file.png@#070707:-z' for a board that isn't white). The box's colour is the board's frame.
+   * A business's logo on a sign board filling one face of a box (`tex: 'logo/file.webp:-z'`, or
+   * 'logo/file.webp@#070707:-z' for a board that isn't white). The box's colour is the board's frame.
    */
   private addLogoBox(prim: Extract<Prim, { kind: 'box' }>, spec: string, face: string) {
     const [file, bg = '#ffffff'] = spec.split('@');
@@ -1778,7 +1780,8 @@ export class HouseEngine {
     logo.position.z = -0.03;
     logo.visible = false;
     g.add(logo);
-    new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}neighbourhood/logos/${file}`, (tex) => {
+    // the picture is fetched when you come near enough to read it (fetchLogos)
+    this.logosToCome.push({ g, load: () => new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}neighbourhood/logos/${file}`, (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 4;
       this.tex(tex);
@@ -1790,8 +1793,23 @@ export class HouseEngine {
       (logo.material as THREE.MeshBasicMaterial).needsUpdate = true;
       logo.visible = true;
       this.kick();
-    });
+    }) });
     return g;
+  }
+
+  private logosToCome: { g: THREE.Object3D; load: () => void }[] = [];
+  private logoAt = 0;
+  /** Fetch the shop logos within sight, a look round twice a second. */
+  private fetchLogos(now: number) {
+    if (!this.logosToCome.length || now - this.logoAt < 500) return;
+    this.logoAt = now;
+    const at = new THREE.Vector3();
+    this.logosToCome = this.logosToCome.filter((l) => {
+      l.g.getWorldPosition(at);
+      if (Math.hypot(at.x - this.pos[0], at.z - this.pos[1]) > LOGO_NEAR) return true;
+      l.load();
+      return false;
+    });
   }
 
   /** Sardaar Complex's upper storey: red sign bands, barred windows between pillars, its name on a white panel. */
@@ -5230,9 +5248,11 @@ export class HouseEngine {
     if (this.hud.timer.textContent !== txt) this.hud.timer.textContent = txt;
 
     this.updatePerk();
+    if (this.state === 'playing') this.fetchLogos(now);
+    // before drawing: changing the sharpness wipes the canvas, so after it you'd see an empty frame
+    this.watchFrameRate(dt);
     const t2 = performance.now();
     if (this.composer && this.shade) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
-    this.watchFrameRate(dt);
     const t3 = performance.now();
     this.perf = { step: t1 - t0, hud: t2 - t1, render: t3 - t2, calls: this.renderer.info.render.calls, tris: this.renderer.info.render.triangles };
     if (this.visible) this.kick();

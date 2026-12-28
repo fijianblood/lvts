@@ -41,8 +41,8 @@ export interface ShopPromo {
 }
 
 export const SHOP_PROMOS: ShopPromo[] = [
-  { id: 'digicel', shop: 'Digicel', company: 'Digicel', wallet: 'MyCash', walletLogo: 'mycash.png', amount: '$5', secret: 'DIGICEL_PROMO_CODES', colour: '#d0021b' },
-  { id: 'vodafone', shop: 'Vodafone', company: 'Vodafone', wallet: 'M-PAiSA', walletLogo: 'mpaisa.png', amount: '$5', secret: 'VODAFONE_PROMO_CODES', colour: '#e60000' },
+  { id: 'digicel', shop: 'Digicel', company: 'Digicel', wallet: 'MyCash', walletLogo: 'mycash.webp', amount: '$5', secret: 'DIGICEL_PROMO_CODES', colour: '#d0021b' },
+  { id: 'vodafone', shop: 'Vodafone', company: 'Vodafone', wallet: 'M-PAiSA', walletLogo: 'mpaisa.webp', amount: '$5', secret: 'VODAFONE_PROMO_CODES', colour: '#e60000' },
 ];
 export const promoById = (id: string) => SHOP_PROMOS.find((p) => p.id === id);
 

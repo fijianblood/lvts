@@ -124,7 +124,7 @@ export const SIGNS: Sign[] = [
   { x: 103, z: 20.6, face: 's', title: 'METHODIST CHURCH', sub: 'Raiwai', color: '#7f1d1d' },
   { x: 125, z: 33.4, face: 'n', title: 'LOMAIVITI', sub: 'Training Ground', color: '#14532d' },
   // where McFarlane Road ends to the east: the way into the university
-  { x: USP_SIGN.x, z: USP_SIGN.z, face: 'w', title: 'USP', sub: 'The University of the South Pacific', color: '#1aa0a8', logo: 'usp.png', bg: '#ffffff' },
+  { x: USP_SIGN.x, z: USP_SIGN.z, face: 'w', title: 'USP', sub: 'The University of the South Pacific', color: '#1aa0a8', logo: 'usp.webp', bg: '#ffffff' },
   // where McFarlane Road leaves the hand-built map at its west end: keep going and the real Suva carries on (suva/raiwaiPlace.ts)
   { x: GATE_X.west - 3, z: LANE.west + 0.3, face: 'e', title: 'SUVA CITY', sub: 'keep driving', color: '#0f6b2a' },
 ];

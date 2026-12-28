@@ -1,37 +1,41 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import './index.css';
 import NavBar from './components/NavBar';
 import Footer from './components/Footer';
 import HomePage from './pages/HomePage';
-import ServicesPage from './pages/ServicesPage';
-import RewardsPage from './pages/RewardsPage';
-import ToolsPage from './pages/ToolsPage';
-import AskLvtsPage from './pages/AskLvtsPage';
 import ChatWidget from './components/ChatWidget';
 import { InstallAppCard } from './components/InstallApp';
-import MediTrackPage from './pages/MediTrackPage';
-import KidsPage from './pages/KidsPage';
-import LabviewPage from './pages/LabviewPage';
-import BlogPage from './pages/BlogPage';
-import BlogPostPage from './pages/BlogPostPage';
 import { postById } from './data/blogPosts';
 import { canonicalFor, ogImageFor, pageFromPath, routeById } from './data/routes';
 import { BASE, hrefFor } from './links';
+import { lazyPage } from './lib/lazyPage';
+
+// Every page but Home is fetched when someone opens it, so no one waits for pages they aren't looking at. (The build has
+// each page's address fetch its file straight away: pageFiles in vite.config.ts.)
+const ServicesPage = lazyPage(() => import('./pages/ServicesPage'));
+const RewardsPage = lazyPage(() => import('./pages/RewardsPage'));
+const ToolsPage = lazyPage(() => import('./pages/ToolsPage'));
+const AskLvtsPage = lazyPage(() => import('./pages/AskLvtsPage'));
+const MediTrackPage = lazyPage(() => import('./pages/MediTrackPage'));
+const KidsPage = lazyPage(() => import('./pages/KidsPage'));
+const LabviewPage = lazyPage(() => import('./pages/LabviewPage'));
+const BlogPage = lazyPage(() => import('./pages/BlogPage'));
+const BlogPostPage = lazyPage(() => import('./pages/BlogPostPage'));
 
 // three.js is heavy, so the game (Noqublox) loads only when someone opens it.
-const HouseHuntPage = lazy(() => import('./pages/HouseHuntPage'));
+const HouseHuntPage = lazyPage(() => import('./pages/HouseHuntPage'));
 // LvTS only (not linked anywhere): approve visitors' neighbourhood characters.
-const NeighbourhoodAdminPage = lazy(() => import('./pages/NeighbourhoodAdminPage'));
+const NeighbourhoodAdminPage = lazyPage(() => import('./pages/NeighbourhoodAdminPage'));
 // LvTS only (not linked anywhere): join the chat of a visitor who asked for a person.
-const LomaDeskPage = lazy(() => import('./pages/LomaDeskPage'));
+const LomaDeskPage = lazyPage(() => import('./pages/LomaDeskPage'));
 // Neuron Lab and its Learn page load only when someone opens them.
-const NeuronLabPage = lazy(() => import('./pages/NeuronLabPage'));
-const NeuronLearnPage = lazy(() => import('./pages/NeuronLearnPage'));
+const NeuronLabPage = lazyPage(() => import('./pages/NeuronLabPage'));
+const NeuronLearnPage = lazyPage(() => import('./pages/NeuronLearnPage'));
 // The Hand Tracker (a webcam game) loads only when someone opens it.
 // LvTS Chess (online games) too.
-const ChessPage = lazy(() => import('./pages/ChessPage'));
-const HandTrackerPage = lazy(() => import('./pages/HandTrackerPage'));
+const ChessPage = lazyPage(() => import('./pages/ChessPage'));
+const HandTrackerPage = lazyPage(() => import('./pages/HandTrackerPage'));
 
 // Each page has its own address (/lvts/services/), listed in src/data/routes.ts.
 // Links people already shared still use the old # addresses (/lvts/#services):
@@ -185,7 +189,7 @@ export default function App() {
           exit={reduceMotion ? undefined : { opacity: 0, scale: 0.97, y: -12 }}
           transition={{ duration: 0.32, ease: IOS_EASE }}
         >
-          {renderPage(page, navigate)}
+          <Suspense fallback={<PageLoading what="the page" />}>{renderPage(page, navigate)}</Suspense>
         </motion.div>
       </AnimatePresence>
       </main>

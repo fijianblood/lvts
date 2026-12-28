@@ -50,7 +50,7 @@ test('the reward says it is LvTS\'s, paid by the wallet, and how to claim it on 
     assert.match(steps, /never ask for your .* PIN/);
     // the logos it shows are in the site
     assert.ok(existsSync(`public/neighbourhood/logos/${p.walletLogo}`), `${p.walletLogo} is missing`);
-    assert.ok(existsSync(`public/neighbourhood/logos/${p.id}.png`), `${p.id}.png is missing`);
+    assert.ok(existsSync(`public/neighbourhood/logos/${p.id}.webp`), `${p.id}.webp is missing`);
   }
 });
 
@@ -58,4 +58,11 @@ test('each shop hides one card, and the build takes its codes from the secrets',
   assert.deepEqual(PROMO_SPOTS.map((s) => s.id).sort(), SHOP_PROMOS.map((p) => p.id).sort());
   const workflow = readFileSync('.github/workflows/deploy.yml', 'utf8');
   for (const p of SHOP_PROMOS) assert.ok(workflow.includes(`${p.secret}: \${{ secrets.${p.secret} }}`), `deploy.yml doesn't pass ${p.secret} to the build`);
+});
+
+test('logos: every shop logo the game asks for is there', () => {
+  const src = ['shops', 'promos', 'raiwaiPlan', 'damodarCity', 'gardenCity'].map((f) => readFileSync(`src/game/house/${f}.ts`, 'utf8')).join('\n');
+  const asked = new Set([...src.matchAll(/([a-z][a-z-]*\.(?:webp|png|jpg))/g)].map((m) => m[1]));
+  assert.ok(asked.size >= 12, 'found them');
+  for (const f of asked) assert.ok(existsSync(`public/neighbourhood/logos/${f}`), `${f} is missing`);
 });

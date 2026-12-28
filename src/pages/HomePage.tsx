@@ -198,9 +198,9 @@ export default function HomePage({ onNav }: { onNav: (p: string) => void }) {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))', gap: '1.5rem' }}>
             {[
-              { title: 'Windows 11 Repair Commands', img: `${import.meta.env.BASE_URL}windows-repair.png`, desc: 'Essential CMD tools: sfc, DISM, chkdsk and more to fix your Windows install.', tag: 'Windows Tips' },
-              { title: 'PC Running Slow?',            img: `${import.meta.env.BASE_URL}pc-slow.png`,       desc: 'Fix the Windows 11 Search Indexer issue causing high CPU and SSD usage.',    tag: 'Troubleshoot' },
-              { title: 'RAMMap by Sysinternals',      img: `${import.meta.env.BASE_URL}rammap.png`,        desc: 'Advanced physical memory analysis utility — identify memory hogs and leaks.', tag: 'Advanced Tools' },
+              { title: 'Windows 11 Repair Commands', img: `${import.meta.env.BASE_URL}windows-repair.webp`, desc: 'Essential CMD tools: sfc, DISM, chkdsk and more to fix your Windows install.', tag: 'Windows Tips' },
+              { title: 'PC Running Slow?',            img: `${import.meta.env.BASE_URL}pc-slow.webp`,       desc: 'Fix the Windows 11 Search Indexer issue causing high CPU and SSD usage.',    tag: 'Troubleshoot' },
+              { title: 'RAMMap by Sysinternals',      img: `${import.meta.env.BASE_URL}rammap.webp`,        desc: 'Advanced physical memory analysis utility — identify memory hogs and leaks.', tag: 'Advanced Tools' },
             ].map(n => (
               <div key={n.title} className="card-3d" style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, overflow: 'hidden', boxShadow: '0 4px 16px rgba(0,0,0,0.06)' }}>
                 <a href={n.img} target="_blank" rel="noopener noreferrer" style={{ display: 'block' }}>
