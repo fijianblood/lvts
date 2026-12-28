@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { KAABA, QIBLA_BEARING, QIBLA_YAW, initialBearing, qiblaFrom, bearingOfYaw, yawOfBearing, turnToQibla, compassPoint, facing, rightOf, qiblaCorners, MATS } from '../../src/game/house/qibla.ts';
-import { TEMPLE, MASJID, MASJID_HALL, MIHRAB, MINBAR, QURAN_SHELF, PRAYER_MATS, heightAt, roomAtLevel, ROAD_Y, MASJID_YARD } from '../../src/game/house/layout.ts';
+import { TEMPLE, MASJID, MASJID_HALL, MIHRAB, MINBAR, QURAN_SHELF, PRAYER_MATS, heightAt, roomAtLevel, ROAD_Y, MASJID_YARD, DOORS, type HingedDoor } from '../../src/game/house/layout.ts';
 import { SALAH, SALAH_SECS, salahAt, WORSHIP_POSES, WORSHIP_FIRST, worshipPoseNumber, worshipPoseOf, PEWS, CHURCH_PEWS, LINE_UP } from '../../src/game/house/worship.ts';
-import { buildStaticWorld, blocked, churchSolids, PLAYER_R } from '../../src/game/house/collision.ts';
+import { buildStaticWorld, blocked, churchSolids, doorOBB, moveAndSlide, PLAYER_R } from '../../src/game/house/collision.ts';
 import { PLAN } from '../../src/game/house/raiwaiPlan.ts';
 import { frame, latLonOf } from '../../src/game/suva/raiwaiPlace.ts';
 import { cleanPos, WORSHIP_FIRST as SERVER_FIRST, WORSHIP_COUNT, POSES } from '../../workers/neighbourhood/src/world.ts';
@@ -161,4 +161,19 @@ test("the temple's shrine: Brahma and his lamps aren't walked through, and there
   assert.ok(blocked([TEMPLE.x + 1.9, TEMPLE.z - 4.9], PLAYER_R, world, [], floor), 'a lamp stand is solid');
   assert.ok(!blocked([TEMPLE.x, TEMPLE.z - 3.9], PLAYER_R, world, [], floor), 'room to stand in front');
   for (const sx of [-3, 3]) assert.ok(!blocked([TEMPLE.x + sx, TEMPLE.z - 5.6], PLAYER_R, world, [], floor), 'the hall is open either side');
+});
+
+test('masjid: the prayer hall has a door that keeps you out when shut, and pushes open away from you from either side', () => {
+  const door = DOORS.find((d) => d.id === 'masjid-door')! as HingedDoor;
+  assert.ok(door.bothWays, 'it opens away from you');
+  const world = buildStaticWorld({ mode: 'explore' }), y = ROAD_Y + MASJID_YARD.lift, x = MASJID.x - 0.95;
+  const walk = (from: number, dz: number, open: number, swing: number) => {
+    let p: [number, number] = [x, from];
+    for (let i = 0; i < 60; i++) p = moveAndSlide(p, 0, dz, 0.28, world, [doorOBB({ ...door, swing }, open)], y);
+    return p[1];
+  };
+  const out = MASJID.z - 3.6, inside = MASJID.z - 1.3, line = MASJID.z - 2.5, S = Math.abs(door.swing);
+  assert.ok(walk(out, 0.05, 0, door.swing) < line && walk(inside, -0.05, 0, door.swing) > line, 'shut: no way through');
+  assert.ok(walk(out, 0.05, 1, -S) > line + 1, 'pushed in from the veranda');
+  assert.ok(walk(inside, -0.05, 1, S) < line - 0.8, 'pushed out from the hall');
 });

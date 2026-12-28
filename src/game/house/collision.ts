@@ -14,6 +14,7 @@
 // start (`bottom`) as well as how high they go, so on the floor below you walk
 // under the things upstairs, and upstairs you walk over the walls below.
 
+import { PERCH } from './pets.ts';
 import { WALLS, PROPS, DOORS, TREES, wallSolidRects, barrierRect, barrierBlocksSight, barriersFor, heightAt, floorAt, jumpTop, type Rect, type Door, type XZ, type GameMode } from './layout.ts';
 import { PLAN, RAIWAI_TREES, POLE_RUNS, footprint } from './raiwaiPlan.ts';
 import { USP } from './uspCampus.ts';
@@ -182,6 +183,7 @@ export function buildStaticWorld(opts: { crawl?: boolean; mode?: GameMode } = {}
     const mid = (slider.from + slider.to) / 2;
     rects.push({ x0: slider.from, x1: mid, z0: slider.line - 0.04, z1: slider.line + 0.04 });
   }
+  circles.push({ x: PERCH.x, z: PERCH.z, r: PERCH.r });   // Loma the bird's stand
   return { rects, circles };
 }
 

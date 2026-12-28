@@ -2277,11 +2277,10 @@ export class HouseEngine {
     const root = document.createElement('div');
     root.className = 'hh-qibla';
     root.setAttribute('aria-live', 'polite');
-    // on a phone it sits under the pills and the prompt, clear of the buttons down the right
+    // where it sits, and how big it is, is in HouseGame's CSS (.hh-qibla): to one side, never over the one who's praying
     const touch = !!this.opts.touch;
-    Object.assign(root.style, touch ? { position: 'absolute', left: '10px', top: '152px', maxWidth: 'calc(100% - 76px)', font: '600 12px/1.35 system-ui, sans-serif', gap: '8px', padding: '8px 10px' } : { position: 'absolute', left: '50%', top: '58px', transform: 'translateX(-50%)', maxWidth: 'min(92%, 470px)', font: '600 13px/1.4 system-ui, sans-serif', gap: '12px', padding: '10px 14px' });
-    Object.assign(root.style, { display: 'none', alignItems: 'center', borderRadius: '16px', background: 'rgba(15,23,42,0.86)', color: '#fff', pointerEvents: 'none', zIndex: '6', width: 'max-content', boxShadow: '0 6px 20px rgba(0,0,0,0.25)' });
-    const svg = el('svg', { width: touch ? 64 : 86, height: touch ? 64 : 86, viewBox: '-50 -50 100 100' });
+    Object.assign(root.style, { display: 'none', alignItems: 'center', borderRadius: '16px', background: 'rgba(15,23,42,0.86)', color: '#fff', pointerEvents: 'none', zIndex: '6', boxShadow: '0 6px 20px rgba(0,0,0,0.25)' });
+    const svg = el('svg', { width: touch ? 46 : 78, height: touch ? 46 : 78, viewBox: '-50 -50 100 100' });
     svg.style.flex = '0 0 auto';
     const ring = el('circle', { r: 46, fill: '#f8fafc', stroke: '#64748b', 'stroke-width': 4 });
     const dial = el('g', {});
