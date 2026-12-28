@@ -11,6 +11,7 @@
 // reference, not quotations from any one translation. Pure functions, no
 // three.js, so they can be unit-tested.
 
+import { treeUp } from './christmas.ts';
 import { firstName, type Character, type CharacterId } from './characters.ts';
 
 export interface Say { who: string; text: string; ref?: string }
@@ -159,7 +160,7 @@ export const NATURE: Omit<Say, 'who'>[] = [
 const CHAT_WITH_NAME: ((name: string) => string)[] = [
   (p) => `How are you today, ${p}?`,
   (p) => `${p}! Have you done your chores yet? Every chore earns you stars.`,
-  (p) => `Did you see the big Christmas tree at Damodar City, ${p}? The lights twinkle at night!`,
+  (p) => treeUp(new Date()) ? `Did you see the big Christmas tree at Damodar City, ${p}? The lights twinkle at night!` : `Have you watched the cartoon on Screen 1 at Damodar City, ${p}?`,
   (p) => `${p}, have you been swimming at the pool across the road?`,
   (p) => `Try the riddle posts along McFarlane Road, ${p}. There are new riddles every day!`,
   (p) => `${p}, the Build Zone behind the house is waiting for you. What will you build?`,

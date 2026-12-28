@@ -58,7 +58,7 @@ import { TowerScene, hookRest } from './towerScene.ts';
 import { SITE, SITE_Y, CRANE, CRANE_BOX, TIP_BAY, SOIL, GRAVEL, SCOOPS, LOAD_REACH, EMPTY_TOWER, FLOORS_MAX, TOWER, inRect, nearHeap, hookSpot, palletUnder, overTower, swingTo, towerTop, type TowerState } from './towerSite.ts';
 import { SUVA_PLOTS } from './suvaPlots.ts';
 import { waterAt, sinkAt, inSea, SEA, SEA_CROSSINGS, LAGOONS, BEACH, SWIM_SPEED } from './swim.ts';
-import { isFestive, TREE, TREE_H, TREE_R, ARCH as XMAS_ARCH, GATE_LIGHTS, PALMS as XMAS_PALMS } from './christmas.ts';
+import { isFestive, treeUp, TREE, TREE_H, TREE_R, ARCH as XMAS_ARCH, GATE_LIGHTS, PALMS as XMAS_PALMS } from './christmas.ts';
 import { sunsetWeight, sunsetHour, ARCH_X, RINGS, RING_R, NEON, KIOSK } from './sunsetDrive.ts';
 import { COLUMNS, columnTop, columnRect, START, SPINNER, spinnerAngle, spinnerHits, ARCH, inPool, POOL, GROUND, RIDDLES, RIDDLE_POSTS, POST_BRICKS, RIDDLE_WAIT, shuffleAnswers, fijiDay, riddlesForDay, postRiddle, cleanRiddles, readProgress, HARD_STARS, type Column, type Riddle } from './hopClimb.ts';
 /** The beds at home (layout.ts bed()): the kids' two, bedroom 3's and the main bedroom's (x, z of the mattress's middle). */
@@ -2774,11 +2774,36 @@ export class HouseEngine {
   private buildChristmas() {
     const g = this.xmas;
     const b: Buckets = new Map();
+    const edges: [number, number, number][] = [];
+    if (treeUp(new Date())) this.buildTreeAndArch(g, b, edges);
+    // lights wound round Damodar City's palms, and an arc of them over the family's front gate
+    for (const p of XMAS_PALMS) {
+      const py = heightAt(p.x, p.z);
+      for (let k = 0; k < 34; k++) { const a = k * 0.9, h = 0.6 + (k / 34) * p.s * 0.72; edges.push([p.x + Math.cos(a) * 0.32, py + h, p.z + Math.sin(a) * 0.32]); }
+    }
+    const gy = heightAt((GATE_LIGHTS.x0 + GATE_LIGHTS.x1) / 2, GATE_LIGHTS.z - 0.3);
+    for (let k = 0; k <= 18; k++) { const t = k / 18; edges.push([GATE_LIGHTS.x0 + (GATE_LIGHTS.x1 - GATE_LIGHTS.x0) * t, gy + 1.65 + Math.sin(t * Math.PI) * 0.8, GATE_LIGHTS.z]); }
+    this.flush(b, g);
+    // the lights: red, gold, green and blue, in four groups that twinkle in turn
+    const bulb = new THREE.SphereGeometry(0.075, 8, 6);
+    const cols = ['#ff3b30', '#ffd23f', '#34c759', '#3d8bff'];
+    this.xmasLights = cols.map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1, roughness: 0.3 }));
+    cols.forEach((_, ci) => {
+      const mine = edges.filter((_, k) => k % cols.length === ci);
+      const m = new THREE.InstancedMesh(bulb, this.xmasLights[ci], mine.length);
+      mine.forEach(([ex, ey, ez], k) => m.setMatrixAt(k, new THREE.Matrix4().makeTranslation(ex, ey, ez)));
+      g.add(m);
+    });
+    g.visible = this.mode === 'explore';
+    this.scene.add(g);
+  }
+
+  /** The tree and the Merry Christmas arch at Damodar City (treeUp in christmas.ts); their lights go in `edges`. */
+  private buildTreeAndArch(g: THREE.Group, b: Buckets, edges: [number, number, number][]) {
     const y0 = heightAt(TREE.x, TREE.z), { x, z } = TREE;
     // a brick tree: a trunk, then green tiers stepping in, like a stack of bricks
     push(b, '#6b4226', boxGeo(x - 0.45, y0, z - 0.45, x + 0.45, y0 + 1.1, z + 0.45));
     const tiers = 6, tierH = (TREE_H - 1.8) / tiers;
-    const edges: [number, number, number][] = [];
     for (let i = 0; i < tiers; i++) {
       const r = TREE_R * (1 - i / (tiers + 0.6)), ya = y0 + 1.1 + i * tierH;
       push(b, i % 2 ? '#2f8f46' : '#1f7a3a', boxGeo(x - r, ya, z - r, x + r, ya + tierH, z + r));
@@ -2814,24 +2839,6 @@ export class HouseEngine {
       g.add(sign);
       for (let k = 0; k <= 24; k++) edges.push([XMAS_ARCH.x0 + (w * k) / 24, ay + 3.35 - Math.sin((k / 24) * Math.PI) * 0.25, XMAS_ARCH.z - 0.12]);
     }
-    // lights wound round Damodar City's palms, and an arc of them over the family's front gate
-    for (const p of XMAS_PALMS) {
-      const py = heightAt(p.x, p.z);
-      for (let k = 0; k < 34; k++) { const a = k * 0.9, h = 0.6 + (k / 34) * p.s * 0.72; edges.push([p.x + Math.cos(a) * 0.32, py + h, p.z + Math.sin(a) * 0.32]); }
-    }
-    const gy = heightAt((GATE_LIGHTS.x0 + GATE_LIGHTS.x1) / 2, GATE_LIGHTS.z - 0.3);
-    for (let k = 0; k <= 18; k++) { const t = k / 18; edges.push([GATE_LIGHTS.x0 + (GATE_LIGHTS.x1 - GATE_LIGHTS.x0) * t, gy + 1.65 + Math.sin(t * Math.PI) * 0.8, GATE_LIGHTS.z]); }
-    this.flush(b, g);
-    // the lights: red, gold, green and blue, in four groups that twinkle in turn
-    const bulb = new THREE.SphereGeometry(0.075, 8, 6);
-    const cols = ['#ff3b30', '#ffd23f', '#34c759', '#3d8bff'];
-    this.xmasLights = cols.map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1, roughness: 0.3 }));
-    cols.forEach((_, ci) => {
-      const mine = edges.filter((_, k) => k % cols.length === ci);
-      const m = new THREE.InstancedMesh(bulb, this.xmasLights[ci], mine.length);
-      mine.forEach(([ex, ey, ez], k) => m.setMatrixAt(k, new THREE.Matrix4().makeTranslation(ex, ey, ez)));
-      g.add(m);
-    });
     // baubles on the tree, and the star on top
     const bauble = new THREE.SphereGeometry(0.17, 12, 8);
     const bcols = ['#d0312d', '#f2c230', '#f4f4f2', '#1f5fbf'];
@@ -2851,8 +2858,6 @@ export class HouseEngine {
     star.scale.set(1, 1.25, 0.45);
     g.add(star);
     this.xmasStar = star;
-    g.visible = this.mode === 'explore';
-    this.scene.add(g);
   }
 
   /** The lights twinkle (each colour in turn) and the star turns. */
