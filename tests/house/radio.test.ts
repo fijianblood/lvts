@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STATIONS, barNotes, stepMidi, chordSteps } from '../../src/game/house/radio.ts';
+import { STATIONS, LIVE, CHANNELS, isLive, barNotes, stepMidi, chordSteps } from '../../src/game/house/radio.ts';
 
 test('radio: our own tunes, in key, the same every time, looping every 8 bars', () => {
   assert.equal(STATIONS.length, 3);
@@ -22,4 +22,12 @@ test('radio: our own tunes, in key, the same every time, looping every 8 bars', 
     }
     assert.notDeepEqual(barNotes(st, 0), barNotes(st, 1), 'the bars differ');
   }
+});
+
+test('radio: the live Fiji stations come first, each with its own secure stream and name', () => {
+  assert.equal(LIVE.length, 15);
+  assert.deepEqual(CHANNELS.map(isLive), [...LIVE.map(() => true), ...STATIONS.map(() => false)]);
+  for (const s of LIVE) assert.ok(s.url.startsWith('https://') && !s.url.includes('?'), `${s.name}: https, no token that runs out`);
+  for (const k of ['id', 'name'] as const) assert.equal(new Set(CHANNELS.map((c) => c[k])).size, CHANNELS.length, `no two with the same ${k}`);
+  assert.equal(new Set(LIVE.map((s) => s.url)).size, LIVE.length, 'no two on the same stream');
 });

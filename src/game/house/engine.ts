@@ -31,7 +31,7 @@ import { SHOP_PROMOS, type PromoId } from './promos.ts';
 import { Minimap } from './minimap.ts';
 import { shopTall } from './shopInsides.ts';
 import { Sfx } from './audio.ts';
-import { CarRadio } from './radio.ts';
+import { CarRadio, isLive } from './radio.ts';
 import { turnWanted, easeTurn } from './turning.ts';
 import { TREE_BED } from './treehouse.ts';
 import { FixIt, GEN_USE, FIX_SECS, FIX_STARS } from './fixit.ts';
@@ -143,7 +143,7 @@ export interface EngineCallbacks extends ChoreCallbacks {
   onBuildHere?: (plot: number, parent: Build, at: [number, number]) => void;
   /** Out in the real Suva (past the edge of the hand-built map): the street you're on and the suburb, from OpenStreetMap; null again when you're back in Raiwai. */
   onStreet?: (s: { street: string | null; suburb: string | null } | null) => void;
-  /** You got into a vehicle (driving or riding) or out of one: the radio button shows while you're in. */
+  /** You got into a vehicle (driving or riding) or out of one. */
   onInCar?: (inCar: boolean) => void;
   /** The radio's station changed (its name, or null for off). */
   onRadio?: (station: string | null) => void;
@@ -681,7 +681,7 @@ export class HouseEngine {
   private bursts: Burst[] = [];
   private minimap: Minimap;
   readonly sfx = new Sfx();
-  /** The car radio (radio.ts): plays while you're in a vehicle and the game is running. */
+  /** The radio (radio.ts): plays wherever you are while the game is running. */
   readonly radio = new CarRadio();
   private wasInCar = false;
   /** The HARD course's trophy: its stars are paid once a visit. */
@@ -3800,10 +3800,13 @@ export class HouseEngine {
   }
 
   /** Turn the radio to the next station (or off), with a word on screen. */
-  radioNext() {
-    const st = this.radio.next();
+  radioNext() { this.radioSay(this.radio.next()); }
+  /** Pick a station from the list (index into radio.ts's CHANNELS), or -1 for off. */
+  radioTune(i: number) { this.radioSay(this.radio.tune(i)); }
+  private radioSay(st: ReturnType<CarRadio['next']>) {
+    this.radio.onLive = (s, ok) => { if (!ok) this.notice(`📻 ${s.name} isn't answering. Try another station.`); };
     this.cb.onRadio?.(st ? st.name : null);
-    this.notice(st ? `📻 ${st.name}` : '📻 Radio off');
+    this.notice(!st ? '📻 Radio off' : isLive(st) ? `📻 ${st.name} · live` : `📻 ${st.name}`);
   }
 
   /** Home life (homeThings.ts): what happened when you used something, or when a job finished: heard, said, a menu, stars. */
@@ -4060,7 +4063,7 @@ export class HouseEngine {
     if (code === 'KeyE' || code === 'Enter' || code === 'KeyF') { e.preventDefault(); if (!e.repeat) this.interact(); return; }
     if (code === 'KeyM' && !e.repeat) { this.toggleMap(); return; }
     if (code === 'KeyQ' && !e.repeat) { this.work(); return; }
-    if (code === 'KeyR' && !e.repeat && this.wasInCar) { this.radioNext(); return; }
+    if (code === 'KeyR' && !e.repeat) { this.radioNext(); return; }
     if (code === 'KeyV' && !e.repeat) { this.toggleView(); return; }
     if (code === 'Space') { if (!e.repeat) this.jump(); return; }
     if (code === 'KeyZ') { if (!e.repeat) this.toggleSit(); return; }
@@ -4317,7 +4320,7 @@ export class HouseEngine {
 
   private step(dt: number) {
     const inCar = this.driving >= 0 || !!this.riding;
-    if (inCar !== this.wasInCar) { this.wasInCar = inCar; this.radio.setInCar(inCar); this.cb.onInCar?.(inCar); }
+    if (inCar !== this.wasInCar) { this.wasInCar = inCar; this.cb.onInCar?.(inCar); }
     if (this.mode === 'explore') this.stepFixIt(dt);
     this.stepSite();
     if (this.animals) { if (this.time > this.petting.until) this.petting.dog = -1; this.animals.update(dt, this.time, this.petting.dog); }

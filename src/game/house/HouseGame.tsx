@@ -1,9 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HouseEngine, type RunResult, type PerkPill, type TalkStart } from './engine.ts';
 import { opening, questions, quiz, farewell, address, type Say, type Question, type Quiz } from './talk.ts';
 import { PLACES, TOOLS, ITEMS, availableChores } from './chores.ts';
 import type { ChoreSnapshot, Work } from './choreSystem.ts';
-import { STATIONS, savedStation } from './radio.ts';
+import { CHANNELS, LIVE, savedStation } from './radio.ts';
 import { shopItems, wallet, buy, toggleWear, loadWardrobe, saveWardrobe, type Wardrobe } from './starShop.ts';
 import type { Character } from './characters.ts';
 import { Portrait } from './portrait.tsx';
@@ -297,14 +297,14 @@ export default function HouseGame() {
   const [mode, setMode] = useState<'hunt' | 'explore'>('hunt');
   const [shop, setShop] = useState<ShopSpot | null>(null);
   const [wardrobe, setWardrobe] = useState<Wardrobe>(() => loadWardrobe());
-  const [inCar, setInCar] = useState(false);
   /** The site machine (or the tower crane) you're working, for its work button; and how far Noqu Tower has got. */
   /** On a computer: lock the mouse to the game (mouse look) or keep it free and drag to look; and the look speed (engine.ts, kept on this device). */
   const [mouse, setMouseState] = useState<{ lock: boolean; speed: LookSpeed }>({ lock: false, speed: 'normal' });
   const setMouse = (o: { lock?: boolean; speed?: LookSpeed }) => { const e = engineRef.current; if (!e) return; e.setMouse(o); setMouseState(e.mouse); if (o.lock && e.state === 'playing') e.requestLock(); };
   const [machine, setMachine] = useState<'excavator' | 'backhoe' | 'dumper' | 'crane' | null>(null);
   const [tower, setTower] = useState<TowerState | null>(null);
-  const [radioName, setRadioName] = useState<string | null>(() => STATIONS[savedStation()]?.name ?? null);
+  const [radioName, setRadioName] = useState<string | null>(() => CHANNELS[savedStation()]?.name ?? null);
+  const [radioOpen, setRadioOpen] = useState(false);
   const changeWardrobe = (w: Wardrobe | null) => { if (!w) return; saveWardrobe(w); setWardrobe(w); engineRef.current?.setWorn(w.worn); };
   // a star shop's panel has buttons: free the mouse while it's open, and give it back after
   const shopUi = useRef(false);
@@ -624,7 +624,6 @@ export default function HouseGame() {
           onHint: (t) => showToast(t, 'info'),
           // out in the real Suva (past the west end of the hand-built map): the street you are on
           onStreet: (st) => setStreet(st),
-          onInCar: (v) => setInCar(v),
           onRadio: (name) => setRadioName(name),
           onMenu: (m) => { setMenu(m); if (m) { setShop(null); setPromo(null); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); } },
           onClothes: () => {
@@ -950,10 +949,25 @@ export default function HouseGame() {
           </div>
         )}
         {phase === 'playing' && machine && <button type="button" className="hh-machine-work" onPointerDown={(e) => { e.stopPropagation(); engineRef.current?.work(); }} aria-label={`${WORK_LABEL[machine]} (Q on a keyboard)`}>{WORK_LABEL[machine]}{!touch && <kbd>Q</kbd>}</button>}
+        {phase === 'playing' && radioOpen && (
+          <div className="hh-radio" role="dialog" aria-label="Radio" onPointerDown={(e) => e.stopPropagation()}>
+            <div className="hh-radio-top"><b>📻 Radio</b><button type="button" onClick={() => setRadioOpen(false)} aria-label="Close the radio list">✕</button></div>
+            <div className="hh-radio-list">
+              <button type="button" className={radioName ? '' : 'on'} aria-pressed={!radioName} onClick={() => engineRef.current?.radioTune(-1)}>Off</button>
+              <span>Fiji stations, live (uses data)</span>
+              {CHANNELS.map((c, i) => (
+                <Fragment key={c.id}>
+                  {i === LIVE.length && <span>Noqublox tunes</span>}
+                  <button type="button" className={radioName === c.name ? 'on' : ''} aria-pressed={radioName === c.name} onClick={() => engineRef.current?.radioTune(i)}>{c.name}{'about' in c && <small>{c.about}</small>}</button>
+                </Fragment>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="hh-corner">
           {phase === 'playing' && <button type="button" className="hh-icon hh-quit" onClick={askQuit} aria-label="Quit the game" title="Quit the game">✕</button>}
           {phase === 'playing' && inWorld && world.status === 'online' && <button type="button" className={`hh-icon${chatOpen ? ' on' : ''}`} onClick={() => (chatOpen ? closeChat() : openChat())} aria-label={chatOpen ? 'Close the chat' : 'Chat with other players'} title="Chat (T)">💬</button>}
-                    {phase === 'playing' && inCar && <button type="button" className="hh-icon" onClick={() => engineRef.current?.radioNext()} aria-label={`Car radio: ${radioName ?? 'off'}. Tap for the next station (R on a keyboard)`} title={`Radio: ${radioName ?? 'off'} (R)`}>📻</button>}
+          {phase === 'playing' && <button type="button" className={`hh-icon${radioName ? ' on' : ''}`} onClick={() => setRadioOpen((v) => !v)} aria-expanded={radioOpen} aria-label={`Radio: ${radioName ?? 'off'}. Choose a station (R on a keyboard for the next one)`} title={`Radio: ${radioName ?? 'off'} (R)`}>📻</button>}
           {phase === 'playing' && mode === 'explore' && <button type="button" className="hh-icon" onClick={() => engineRef.current?.unstick()} aria-label="Get me out: stuck in a building? Go to the nearest clear spot (with your car)" title="Stuck? Get me out">🆘</button>}
           <button type="button" className={`hh-icon${showChores ? ' on' : ''}`} onClick={() => setShowChores((v) => !v)} aria-label="Chores and rewards" title="Chores and rewards (C)">📋</button>
           <button type="button" className="hh-icon" onClick={toggleView} aria-label={third ? 'First-person view' : 'Third-person view'} title="Switch view (V)">{third ? '👁' : '🎥'}</button>
@@ -1325,7 +1339,7 @@ export default function HouseGame() {
                   <li><kbd>E</kbd> open doors, talk to the family</li>
                   <li><kbd>Space</kbd> jump over things · <kbd>Shift</kbd> run · <kbd>Z</kbd> sit down</li>
                   <li><kbd>E</kbd> by a brick car or the LvTS pickup to drive it (exploring) · <kbd>E</kbd> again to get out</li>
-                  <li><kbd>M</kbd> map · <kbd>C</kbd> chores · <kbd>V</kbd> view · <kbd>R</kbd> car radio</li>
+                  <li><kbd>M</kbd> map · <kbd>C</kbd> chores · <kbd>V</kbd> view · <kbd>R</kbd> radio</li>
                   <li><kbd>Q</kbd> work the machines and the crane at the building site</li>
                   {SHARED && <li><kbd>T</kbd> chat with other players while exploring</li>}
                 </>
@@ -1503,6 +1517,14 @@ body.hh-playing .dock, body.hh-playing .lvts-chat-bubble { opacity: 0 !important
 .hh-work-bar { height: 8px; background: rgba(255,255,255,0.2); border-radius: 99px; margin-top: 6px; overflow: hidden; }
 .hh-work-bar i { display: block; height: 100%; background: linear-gradient(90deg,#22c55e,#a3e635); border-radius: 99px; }
 .hh-icon.on { background: #15803d; }
+.hh-radio { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(280px, 84%); max-height: 82%; display: flex; flex-direction: column; background: rgba(15,23,42,0.94); color: #fff; border-radius: 14px; pointer-events: auto; z-index: 6; box-shadow: 0 12px 34px rgba(0,0,0,0.4); }
+.hh-radio-top { display: flex; justify-content: space-between; align-items: center; padding: 6px 6px 6px 14px; }
+.hh-radio-top button { width: 40px; height: 40px; border: none; background: none; color: #fff; font-size: 1rem; cursor: pointer; }
+.hh-radio-list { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 0 10px 10px; display: flex; flex-direction: column; gap: 4px; }
+.hh-radio-list span { font-size: 0.75rem; color: #cbd5e1; padding: 8px 4px 2px; }
+.hh-radio-list button { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; padding: 6px 12px; border: none; border-radius: 9px; background: rgba(255,255,255,0.1); color: #fff; font: inherit; font-size: 0.9rem; font-weight: 700; text-align: left; cursor: pointer; }
+.hh-radio-list button.on { background: #15803d; }
+.hh-radio-list small { font-weight: 500; color: #e2e8f0; }
 .hh-chores { position: absolute; top: 56px; left: 12px; width: min(370px, 62%); max-height: calc(100% - 130px); overflow-y: auto; background: #fff; color: #0f172a; border-radius: 16px; border: 2px solid #bbf7d0; box-shadow: 0 16px 40px rgba(15,23,42,0.3); padding: 10px 12px; z-index: 4; pointer-events: auto; font-size: 0.82rem; }
 .hh-is-touch .hh-chores { top: auto; left: 12px; right: 12px; bottom: 12px; width: auto; max-height: 62%; }
 .hh-chores-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
