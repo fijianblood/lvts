@@ -7,7 +7,7 @@
 // The models are LvTS's own brick style (not LEGO); the physics is a simple
 // bicycle model: speed along the nose, turning by speed / wheelbase × tan(steer).
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { roundBox } from './softBox.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paint, joinColours, type Finish } from './models.ts';
 import { canvasTexture } from './textures.ts';
@@ -149,7 +149,7 @@ export function outline(x: number, z: number, yaw: number, d: VehicleDims) {
 const P = 0.4, PL = 0.16, BRICK = 0.48;
 
 function block(parent: THREE.Object3D, w: number, h: number, d: number, color: string, x: number, y: number, z: number, finish: Finish = 'gloss', r = 0.03) {
-  const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 3, h / 3, d / 3)), paint(color, { finish }));
+  const m = new THREE.Mesh(roundBox(w, h, d, Math.min(r, w / 3, h / 3, d / 3)), paint(color, { finish }));
   m.position.set(x, y, z);
   m.castShadow = true;
   m.receiveShadow = true;
@@ -158,7 +158,7 @@ function block(parent: THREE.Object3D, w: number, h: number, d: number, color: s
 }
 
 function glowBlock(parent: THREE.Object3D, w: number, h: number, d: number, color: string, x: number, y: number, z: number) {
-  const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(0.02, w / 3, h / 3, d / 3)), paint(color, { emissive: color, finish: 'gloss' }));
+  const m = new THREE.Mesh(roundBox(w, h, d, Math.min(0.02, w / 3, h / 3, d / 3)), paint(color, { emissive: color, finish: 'gloss' }));
   m.position.set(x, y, z);
   parent.add(m);
   return m;
