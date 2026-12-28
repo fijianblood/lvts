@@ -33,7 +33,7 @@ import { SHOP_PROMOS, type PromoId } from './promos.ts';
 import { Minimap } from './minimap.ts';
 import { shopTall } from './shopInsides.ts';
 import { Sfx } from './audio.ts';
-import { CarRadio, isLive } from './radio.ts';
+import { CarRadio } from './radio.ts';
 import { turnWanted, easeTurn } from './turning.ts';
 import { AutoQuality, LEVELS, savedQuality, saveQuality, type Level, type Quality } from './quality.ts';
 import { TREE_BED } from './treehouse.ts';
@@ -3947,12 +3947,12 @@ export class HouseEngine {
 
   /** Turn the radio to the next station (or off), with a word on screen. */
   radioNext() { this.radioSay(this.radio.next()); }
-  /** Pick a station from the list (index into radio.ts's CHANNELS), or -1 for off. */
+  /** Pick a station from the list (index into radio.ts's LIVE), or -1 for off. */
   radioTune(i: number) { this.radioSay(this.radio.tune(i)); }
   private radioSay(st: ReturnType<CarRadio['next']>) {
     this.radio.onLive = (s, ok) => { if (!ok) this.notice(`📻 ${s.name} isn't answering. Try another station.`); };
     this.cb.onRadio?.(st ? st.name : null);
-    this.notice(!st ? '📻 Radio off' : isLive(st) ? `📻 ${st.name} · live` : `📻 ${st.name}`);
+    this.notice(!st ? '📻 Radio off' : `📻 ${st.name} · live`);
   }
 
   /** Home life (homeThings.ts): what happened when you used something, or when a job finished: heard, said, a menu, stars. */

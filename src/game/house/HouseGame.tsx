@@ -1,9 +1,9 @@
-import { type AnchorHTMLAttributes, Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type AnchorHTMLAttributes, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HouseEngine, type RunResult, type PerkPill, type TalkStart, type PetCard } from './engine.ts';
 import { opening, questions, quiz, farewell, address, type Say, type Question, type Quiz } from './talk.ts';
 import { PLACES, TOOLS, ITEMS, availableChores } from './chores.ts';
 import type { ChoreSnapshot, Work } from './choreSystem.ts';
-import { CHANNELS, LIVE, savedStation } from './radio.ts';
+import { LIVE, savedStation } from './radio.ts';
 import { shopItems, wallet, buy, toggleWear, loadWardrobe, saveWardrobe, type Wardrobe } from './starShop.ts';
 import type { Character } from './characters.ts';
 import { Portrait } from './portrait.tsx';
@@ -323,7 +323,7 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
   const setMouse = (o: { lock?: boolean; speed?: LookSpeed }) => { const e = engineRef.current; if (!e) return; e.setMouse(o); setMouseState(e.mouse); if (o.lock && e.state === 'playing') e.requestLock(); };
   const [machine, setMachine] = useState<'excavator' | 'backhoe' | 'dumper' | 'crane' | null>(null);
   const [tower, setTower] = useState<TowerState | null>(null);
-  const [radioName, setRadioName] = useState<string | null>(() => CHANNELS[savedStation()]?.name ?? null);
+  const [radioName, setRadioName] = useState<string | null>(() => LIVE[savedStation()]?.name ?? null);
   const [radioOpen, setRadioOpen] = useState(false);
   const changeWardrobe = (w: Wardrobe | null) => { if (!w) return; saveWardrobe(w); setWardrobe(w); engineRef.current?.setWorn(w.worn); };
   // a star shop's panel has buttons: free the mouse while it's open, and give it back after
@@ -1000,11 +1000,8 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
             <div className="hh-radio-list">
               <button type="button" className={radioName ? '' : 'on'} aria-pressed={!radioName} onClick={() => engineRef.current?.radioTune(-1)}>Off</button>
               <span>Fiji stations, live (uses data)</span>
-              {CHANNELS.map((c, i) => (
-                <Fragment key={c.id}>
-                  {i === LIVE.length && <span>Noqublox tunes</span>}
-                  <button type="button" className={radioName === c.name ? 'on' : ''} aria-pressed={radioName === c.name} onClick={() => engineRef.current?.radioTune(i)}>{c.name}{'about' in c && <small>{c.about}</small>}</button>
-                </Fragment>
+              {LIVE.map((c, i) => (
+                <button key={c.id} type="button" className={radioName === c.name ? 'on' : ''} aria-pressed={radioName === c.name} onClick={() => engineRef.current?.radioTune(i)}>{c.name}<small>{c.about}</small></button>
               ))}
             </div>
           </div>

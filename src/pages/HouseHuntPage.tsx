@@ -94,7 +94,7 @@ export default function HouseHuntPage({ onNav }: { onNav: (p: string) => void })
               <div style={{ ...sub, marginTop: '0.9rem' }}>🔘 The buttons on the screen</div>
               <ul style={list}>
                 <li><b>☰</b> hides all the buttons for a clear view, and brings them back (<Kbd>H</Kbd> on a computer).</li>
-                <li><b>✕</b> quit · <b>💬</b> chat with other players · <b>📻</b> radio: Fiji stations live, or our own tunes, while you walk, drive or build (live radio uses data) · <b>🆘</b> get me out, if you're stuck in a building (your car comes too)</li>
+                <li><b>✕</b> quit · <b>💬</b> chat with other players · <b>📻</b> radio: Fiji stations live, while you walk, drive or build (it uses data) · <b>🆘</b> get me out, if you're stuck in a building (your car comes too)</li>
                 <li><b>📋</b> chores and rewards · <b>🎥</b>/<b>👁</b> third or first person · <b>🖱</b> mouse look on or off (computers) · <b>🔊</b> sound · <b>⏸</b> pause, where <b>Picture</b> is set: Auto keeps the game smooth, or pick High, Medium or Low · <b>⛶</b> full screen</li>
                 <li>The top bar shows who you're playing as, the parts found 🔧 (hunt) or your stars ⭐ (exploring), the areas you've explored 🧭, today's riddles ❓, the Noqu Tower floors 🏗️, the days to Election Day 🗳️ and how many players are here 🌐.</li>
               </ul>
