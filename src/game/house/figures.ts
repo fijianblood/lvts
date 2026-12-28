@@ -7,7 +7,7 @@
 import type { WorshipPose } from './worship.ts';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { roundBox } from './softBox.ts';
 import { coatOn } from './bricks.ts';
 import { paint, type Finish } from './models.ts';
 import { canvasTexture } from './textures.ts';
@@ -82,7 +82,7 @@ function ipadScreen() {
 // ── the brick figure ───────────────────────────────────────────────────────
 /** A rounded block, centred on its own middle. */
 function blockGeo(w: number, h: number, d: number, r = 0.02) {
-  return new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 3, h / 3, d / 3));
+  return roundBox(w, h, d, Math.min(r, w / 3, h / 3, d / 3));
 }
 
 /** A round limb from its joint (y = 0) down to y = -len. */

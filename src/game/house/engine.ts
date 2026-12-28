@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { softBox } from './softBox.ts';
+import { TinyThings, Later, anyInView, awayFrom, seenPast, FURNITURE_FAR, type Span } from './farOff.ts';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -228,10 +230,14 @@ type Buckets = Map<string, THREE.BufferGeometry[]>;
 const PATCH = 48;
 /** People further than this are too small to see: they aren't drawn. */
 const PEOPLE_FAR = 60;
+/** Vehicles further than this are drawn as one simple piece. */
+const CAR_FAR = 45;
 /** A shop's logo is fetched when you're this near (m). */
 const LOGO_NEAR = 70;
 /** People in the house, seen from outside: only through a window or a door, so sooner. */
 const INDOORS_FAR = 13;
+/** The house without a hand's width along its outside walls. */
+const HOUSE_IN = { x0: HOUSE.x0 + 0.2, x1: HOUSE.x1 - 0.2, z0: HOUSE.z0 + 0.2, z1: HOUSE.z1 - 0.2 };
 const inHouse = (x: number, z: number) => x > HOUSE.x0 && x < HOUSE.x1 && z > HOUSE.z0 && z < HOUSE.z1 && roomAt(x, z)?.id !== 'veranda';
 
 function boxGeo(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
@@ -255,7 +261,7 @@ function furnBox(x0: number, y0: number, z0: number, x1: number, y1: number, z1:
   const w = x1 - x0, h = y1 - y0, d = z1 - z0;
   const min = Math.min(w, h, d);
   if (min < 0.04) return boxGeo(x0, y0, z0, x1, y1, z1);
-  const g = new RoundedBoxGeometry(w, h, d, 2, Math.min(0.022, min * 0.18));
+  const g = softBox(w, h, d, Math.min(0.022, min * 0.18));
   g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
   return g;
 }
@@ -568,7 +574,7 @@ type FocusKind = 'home' | 'door' | 'window' | 'poster' | 'npc' | 'shop' | 'promo
 const HOP_BEST = 'noqublox-hop-best';
 
 /** A drivable vehicle (vehicles.ts): where it is now, and its model. */
-interface Car { spec: VehicleSpec; model: VehicleModel; x: number; z: number; y: number; yaw: number; speed: number; steer: number; /** Another player is driving it (the one you see is theirs): not drawn, not solid, not for the taking. */ hidden?: boolean }
+interface Car { spec: VehicleSpec; model: VehicleModel; /** Its simple copy, for when it's far off. */ far?: THREE.Group; x: number; z: number; y: number; yaw: number; speed: number; steer: number; /** Another player is driving it (the one you see is theirs): not drawn, not solid, not for the taking. */ hidden?: boolean }
 
 export class HouseEngine {
   state: GameState = 'intro';
@@ -743,6 +749,29 @@ export class HouseEngine {
   /** Raiwai near the house (also seen from the compound in the hunt), and the rest (only when exploring). */
   private raiwaiNear = new THREE.Group();
   private raiwaiFar = new THREE.Group();
+  /** The furniture in the house, and everything on the street side of its walls: each drawn only when it can be seen (farOff.ts). */
+  private indoors = new THREE.Group();
+  private yard = new THREE.Group();
+  private tiny = new TinyThings();
+  private later = new Later();
+  /** Off only while testing, to compare the pictures. */
+  private unseen = true;
+  /** The house's windows and outside doors: with none of them in sight, a room shows nothing of the street. */
+  private lookouts = WALLS.filter((w) => w.exterior).flatMap((w) => w.openings.map((o) => {
+    const y0 = o.kind === 'window' ? (o.sill ?? 0.9) : 0, y1 = o.top ?? DOOR_TOP, a = w.line - 0.4, b = w.line + 0.4;
+    return w.at === 'x'
+      ? { box: new THREE.Box3(new THREE.Vector3(a, y0 - 0.2, o.from - 0.2), new THREE.Vector3(b, y1 + 0.2, o.to + 0.2)), span: { ax: w.line, az: o.from, bx: w.line, bz: o.to } }
+      : { box: new THREE.Box3(new THREE.Vector3(o.from - 0.2, y0 - 0.2, a), new THREE.Vector3(o.to + 0.2, y1 + 0.2, b)), span: { ax: o.from, az: w.line, bx: o.to, bz: w.line } };
+  }));
+  /** The walls between the rooms, from above, without their doorways (and a little short, so a sliver of a view still counts). */
+  private partitions: Span[] = WALLS.filter((w) => !w.exterior).flatMap((w) => {
+    const cuts = [w.from, ...[...w.openings].sort((p, q) => p.from - q.from).flatMap((o) => [o.from, o.to]), w.to], out: Span[] = [];
+    for (let i = 0; i < cuts.length; i += 2) {
+      const a = cuts[i] + 0.06, b = cuts[i + 1] - 0.06;
+      if (b > a) out.push(w.at === 'x' ? { ax: w.line, az: a, bx: w.line, bz: b } : { ax: a, az: w.line, bx: b, bz: w.line });
+    }
+    return out;
+  });
   /** The hills behind the town and the sea beyond it: drawn while you're in or near the hand-built map, not out in the real Suva. */
   /** Raiwai's lawn, which the real Suva's ground wears too. */
   private lawn?: THREE.Texture;
@@ -1003,13 +1032,21 @@ export class HouseEngine {
     if (mosaicBand.length) this.scene.add(new THREE.Mesh(mergeGeometries(mosaicBand), new THREE.MeshStandardMaterial({ map: this.tex(T.mosaic()) })));
 
     // furniture
+    const before = this.scene.children.length;
+    const furniture: Buckets = new Map(), street: Buckets = new Map();
     const glow: THREE.BufferGeometry[] = [];
     // the ceiling lights of a room with a light switch go in that room's own glow (homeThings.ts), so the switch can turn them off
     const glowRooms = new Map<string, THREE.BufferGeometry[]>();
     for (const prim of PROPS) {
       const room = prim.kind === 'box' && prim.emissive && !prim.tex ? switchedRoomAt((prim.min[0] + prim.max[0]) / 2, (prim.min[2] + prim.max[2]) / 2) : null;
-      this.addPrim(prim, solid, room ? (glowRooms.get(room) ?? glowRooms.set(room, []).get(room)!) : glow);
+      const [px, pz] = prim.kind === 'box' ? [(prim.min[0] + prim.max[0]) / 2, (prim.min[2] + prim.max[2]) / 2] : prim.kind === 'slope' ? [(prim.x0 + prim.x1) / 2, (prim.z0 + prim.z1) / 2] : [prim.base[0], prim.base[2]];
+      // on or beside the outside walls it stays with the house
+      const to = inHouse(px, pz) && awayFrom(HOUSE_IN, px, pz) === 0 ? furniture : awayFrom(HOUSE, px, pz) > 0.5 ? street : solid;
+      this.addPrim(prim, to, room ? (glowRooms.get(room) ?? glowRooms.set(room, []).get(room)!) : glow);
     }
+    this.flush(furniture, this.indoors);
+    this.flush(street, this.yard);
+    this.scene.add(this.indoors, this.yard);
     const lampMat = new THREE.MeshBasicMaterial({ color: '#fffdf5' });
     for (const [room, list] of glowRooms) { const m = new THREE.Mesh(mergeGeometries(list), lampMat); this.roomGlow.set(room, m); this.scene.add(m); }
     this.buildSwings();
@@ -1039,6 +1076,10 @@ export class HouseEngine {
     fan.userData.blades = blades;
     this.scene.add(fan);
     this.fanHead = fan;
+
+    // the pictures, lamps and other single things inside go with the furniture
+    const room = new THREE.Box3(new THREE.Vector3(HOUSE_IN.x0, -0.1, HOUSE_IN.z0), new THREE.Vector3(HOUSE_IN.x1, CEIL_H + 0.05, HOUSE_IN.z1)), box = new THREE.Box3();
+    for (const o of this.scene.children.slice(before)) if (o !== this.indoors && o !== this.yard && room.containsBox(box.setFromObject(o)) && inHouse((box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2)) this.indoors.add(o);
 
     this.buildWindows(solid);
     this.buildDoors(solid);
@@ -1264,8 +1305,8 @@ export class HouseEngine {
     else if (name in NAMED_TEX) tex = this.namedTex(name, NAMED_TEX[name]);
     else if (name === 'lvts') tex = this.namedTex(name, () => this.lvtsPlaque());
     else tex = this.tex(T.ceiling());
-    const box = new THREE.Mesh(boxGeo(x0, y0, z0, x1, y1, z1), prim.emissive ? new THREE.MeshBasicMaterial({ color: prim.color }) : paint(prim.color));
-    this.scene.add(box);
+    if (solid && !prim.emissive) push(solid, prim.color, boxGeo(x0, y0, z0, x1, y1, z1));
+    else this.scene.add(new THREE.Mesh(boxGeo(x0, y0, z0, x1, y1, z1), prim.emissive ? new THREE.MeshBasicMaterial({ color: prim.color }) : paint(prim.color)));
     const w = face.endsWith('x') ? z1 - z0 : x1 - x0;
     const h = face.endsWith('y') ? z1 - z0 : y1 - y0;
     const inset = name === 'tv' ? 0.92 : 1;
@@ -1567,15 +1608,27 @@ export class HouseEngine {
    * further out the hills and the sea. See raiwaiPlan.ts for where things go.
    */
   private buildRaiwai() {
-    const near: Buckets = new Map(), far: Buckets = new Map();
-    for (const it of PLAN) bake(this.placeRaiwai(it), it.far ? far : near, it.far ? this.raiwaiFar : this.raiwaiNear);
+    const near: Buckets = new Map();
+    // the streets further off are built a little each frame once the game is open, the nearest first (buildLater)
+    const blocks = new Map<string, { at: [number, number][]; put: ((b: Buckets) => void)[] }>();
+    const later = (x: number, z: number, put: (b: Buckets) => void) => {
+      const k = `${Math.floor(x / PATCH / 3)}|${Math.floor(z / PATCH / 3)}`;
+      const b = blocks.get(k) ?? blocks.set(k, { at: [], put: [] }).get(k)!;
+      b.at.push([x, z]);
+      b.put.push(put);
+    };
+    for (const it of PLAN) {
+      if (it.far) later(it.x, it.z, (b) => bake(this.placeRaiwai(it), b, this.raiwaiFar));
+      else bake(this.placeRaiwai(it), near, this.raiwaiNear);
+    }
 
-    for (const t of RAIWAI_TREES) {
+    const plant = (t: (typeof RAIWAI_TREES)[number], b: Buckets) => {
       const tree = t.kind === 'mango' ? R.mangoTree(t.s, Math.round(t.x * 13 + t.z)) : t.kind === 'palm' ? palm(t.s, 0.25) : t.kind === 'breadfruit' ? breadfruit(t.s) : R.bougainvillea(t.s, Math.round(t.x + t.z * 7));
       tree.position.set(t.x, heightAt(t.x, t.z), t.z);
       tree.rotation.y = t.x * 1.3 + t.z;
-      bake(tree, t.far ? far : near, t.far ? this.raiwaiFar : this.raiwaiNear, false);
-    }
+      bake(tree, b, t.far ? this.raiwaiFar : this.raiwaiNear, false);
+    };
+    for (const t of RAIWAI_TREES) { if (t.far) later(t.x, t.z, (b) => plant(t, b)); else plant(t, near); }
 
     // power poles, wired along each run
     const runs: THREE.Vector3[][][] = [];
@@ -1647,7 +1700,10 @@ export class HouseEngine {
     this.scenery.visible = this.mode === 'explore';
     this.scene.add(this.scenery);
     this.flush(near, this.raiwaiNear);
-    this.flush(far, this.raiwaiFar, PATCH * 3);
+    for (const { at, put } of blocks.values()) {
+      const b: Buckets = new Map();
+      this.later.add(at, [...put.map((p) => () => p(b)), () => { this.flush(b, this.raiwaiFar, PATCH * 3); this.shadeNew(at); }]);
+    }
     this.raiwaiFar.visible = this.mode === 'explore';
     this.scene.add(this.raiwaiNear, this.raiwaiFar);
   }
@@ -2413,7 +2469,11 @@ export class HouseEngine {
   setWorn(worn: string[]) {
     this.worn = [...worn];
     if (this.player) dressFigure(this.player, this.worn);
-    for (const c of this.cars) if (c.spec.kind !== 'bus') dressCar(c.model, this.worn);
+    for (const c of this.cars) if (c.spec.kind !== 'bus') {
+      dressCar(c.model, this.worn);
+      // its simple copy is made again, in the new colours
+      if (c.far) { c.far.removeFromParent(); for (const m of c.far.children) (m as THREE.Mesh).geometry.dispose(); c.far = undefined; }
+    }
   }
 
   /** A chat box or panel is open (keys go to it, and freeing the mouse doesn't pause the game). */
@@ -3181,6 +3241,32 @@ export class HouseEngine {
   }
 
   // ── vehicles ────────────────────────────────────────────────────────────
+  /** A vehicle seen from down the road: the whole of it as one piece, without the small print (made when first needed). */
+  private farCar(c: Car): THREE.Group {
+    if (c.far) return c.far;
+    const g = c.model.group, was = g.parent, b: Buckets = new Map(), rest = new THREE.Group(), all: Buckets = new Map();
+    // built where it stands, then moved back to its own middle, so it can be put wherever the vehicle is
+    bake(g, b, rest, false);
+    const inv = g.matrixWorld.clone().invert();
+    for (const [key, list] of b) {
+      // one finish for all of it; only the lights keep their glow
+      const [color, em] = [key.split('|')[0], key.split('|').find((k) => k.startsWith('e'))];
+      const to = em ? `${color}|${em}` : `${color}|fgloss`;
+      for (const p of list) { p.applyMatrix4(inv); (all.get(to) ?? all.set(to, []).get(to)!).push(p); }
+    }
+    // the glass, dark
+    for (const o of rest.children) {
+      const m = o as THREE.Mesh, mat = m.material as THREE.MeshStandardMaterial;
+      if (mat.transparent && !mat.map) push(all, '#2b3a44|fgloss', m.geometry.clone().applyMatrix4(m.matrix).applyMatrix4(inv), false);
+    }
+    const far = c.far = new THREE.Group();
+    this.flush(all, far, 1000);
+    far.matrixAutoUpdate = false;
+    far.visible = false;
+    (was ?? this.scene).add(far);
+    return far;
+  }
+
   private buildCars() {
     for (const spec of VEHICLES) {
       const model = vehicleModel(spec);
@@ -4353,6 +4439,55 @@ export class HouseEngine {
   }
 
   /** Everything solid casts and catches shadows, except the moving bits (the player, the spinning parts). */
+  private shadeNew(at: [number, number][]) {
+    for (const o of this.raiwaiFar.children) o.traverse((c) => {
+      const m = c as THREE.Mesh, mat = m.material as THREE.Material;
+      if (m.isMesh && !m.castShadow && mat instanceof THREE.MeshStandardMaterial && !mat.transparent) { m.castShadow = true; m.receiveShadow = true; }
+    });
+    if (at.some(([x, z]) => Math.hypot(x - this.sunAt[0], z - this.sunAt[1]) < 60)) this.refreshShadows();
+  }
+
+  /** The far streets, a little each frame: from the start card on, and while exploring (a hunt never shows them). */
+  private buildLater() {
+    if (this.later.left && (this.mode === 'explore' || this.state === 'intro')) this.later.step(this.pos[0], this.pos[1], 4, 60);
+  }
+
+  /** From a room: is a window or an outside door in view, and not behind a wall? */
+  private seesOut(x: number, z: number) {
+    const open = this.lookouts.filter((l) => seenPast(this.partitions, l.span, x, z));
+    return anyInView(open.map((l) => l.box), this.camera);
+  }
+
+  /** Leave out what can't be seen from here, for this one picture; the answer puts it back. */
+  private hideUnseen(): () => void {
+    const [x, z] = [this.camera.position.x, this.camera.position.z], hid: THREE.Object3D[] = [];
+    const near = awayFrom(HOUSE, x, z) < FURNITURE_FAR;
+    if (!near) for (const o of this.home?.group.children ?? []) if (o.visible && inHouse(o.position.x, o.position.z)) { o.visible = false; hid.push(o); }
+    if (near !== this.indoors.visible) { this.indoors.visible = near; if (near) this.refreshShadows(); }
+    this.camera.updateMatrixWorld();
+    if (inHouse(x, z) && this.camera.position.y < CEIL_H && !this.renderer.shadowMap.needsUpdate && !this.seesOut(x, z)) {
+      const out = [this.yard, this.raiwaiNear, this.raiwaiFar, this.scenery, this.site.root, this.games, this.sunset, this.xmas, this.zone, ...(this.animals ? [this.animals.group] : []), ...this.cars.map((c) => c.model.group)];
+      if (this.suva) out.push(this.suva.world.root);
+      for (const n of this.npcs) if (!inHouse(n.at[0], n.at[2])) out.push(n.rig.root);
+      for (const o of out) if (o.visible) { o.visible = false; hid.push(o); }
+    }
+    // vehicles down the road: their simple copies
+    const copies: THREE.Group[] = [];
+    let made = 0;
+    for (const c of this.cars) {
+      const g = c.model.group;
+      if (!g.visible || Math.hypot(g.position.x - x, g.position.z - z) < CAR_FAR) continue;
+      if (!c.far && made++) continue;   // one new copy a frame
+      const far = this.farCar(c);
+      g.updateMatrixWorld();
+      far.matrix.copy(g.matrixWorld);
+      far.matrixWorldNeedsUpdate = true;
+      g.visible = false; far.visible = true;
+      hid.push(g); copies.push(far);
+    }
+    return () => { for (const o of hid) o.visible = true; for (const o of copies) o.visible = false; };
+  }
+
   private setupShadows() {
     const skip = new Set<THREE.Object3D>();
     for (const it of this.items) it.group.traverse((o) => skip.add(o));
@@ -5249,10 +5384,14 @@ export class HouseEngine {
 
     this.updatePerk();
     if (this.state === 'playing') this.fetchLogos(now);
+    this.buildLater();
     // before drawing: changing the sharpness wipes the canvas, so after it you'd see an empty frame
     this.watchFrameRate(dt);
     const t2 = performance.now();
+    this.tiny.step(this.scene, this.camera);
+    const back = this.unseen ? this.hideUnseen() : null;
     if (this.composer && this.shade) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+    back?.();
     const t3 = performance.now();
     this.perf = { step: t1 - t0, hud: t2 - t1, render: t3 - t2, calls: this.renderer.info.render.calls, tris: this.renderer.info.render.triangles };
     if (this.visible) this.kick();
@@ -5332,6 +5471,9 @@ export class HouseEngine {
       perf: () => this.perf,
       quality: () => ({ picked: this.quality, level: this.level, ratio: this.renderer.getPixelRatio(), far: this.camera.far }),
       scene: () => this.scene,
+      unseen: (on: boolean) => { this.unseen = on; },
+      later: () => this.later.left,
+      frustum: () => new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)),
       /** Meshes in view, by what they belong to (tests: where the draw calls go). */
       inView: () => {
         const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
@@ -5401,6 +5543,7 @@ export class HouseEngine {
 
   dispose() {
     this.disposed = true;
+    this.later.clear();
     this.radio.dispose();
     this.remoteClear();
     cancelAnimationFrame(this.raf);
