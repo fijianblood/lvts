@@ -5,7 +5,7 @@ import { animal, walk, wander, walkerIn, type Walker } from './animals.ts';
 import { blocked, moveAndSlide, type OBB, type StaticWorld } from './collision.ts';
 import { cat } from './figures.ts';
 import { CAT_SPOT, floorAt, heightAt, type XYZ } from './layout.ts';
-import { paint } from './models.ts';
+import { paint, joinColours } from './models.ts';
 import { PALS, PALS_SECONDS, PERCH, mustCatchUp, pairKey, slotFor, type PetId, type PetInfo, type PetMode } from './pets.ts';
 import { canvasTexture } from './textures.ts';
 import { PETS } from './zoo.ts';
@@ -86,6 +86,7 @@ function walkingCat(): THREE.Group {
     legs.push(hip);
   }
   g.userData.legs = legs;
+  joinColours(g, true, new Set(legs));
   return g;
 }
 

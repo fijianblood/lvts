@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { paint, type Finish } from './models.ts';
+import { paint, joinColours, type Finish } from './models.ts';
 import { canvasTexture } from './textures.ts';
 import { MCFARLANE } from './layout.ts';
 import { wheel } from './wheel.ts';
@@ -191,10 +191,12 @@ function compact(g: THREE.Group) {
     merged.receiveShadow = true;
     g.add(merged);
   }
-  const studs = (g.userData.studs ?? {}) as Record<string, THREE.Matrix4[]>;
-  for (const [color, list] of Object.entries(studs)) {
-    const im = new THREE.InstancedMesh(studGeo, paint(color, { finish: 'gloss' }), list.length);
-    list.forEach((mx, i) => im.setMatrixAt(i, mx));
+  joinColours(g);
+  const studs = Object.entries((g.userData.studs ?? {}) as Record<string, THREE.Matrix4[]>), n = studs.reduce((k, [, list]) => k + list.length, 0);
+  if (n) {
+    const im = new THREE.InstancedMesh(studGeo, paint('#ffffff', { finish: 'gloss' }), n);
+    let i = 0;
+    for (const [color, list] of studs) { const c = new THREE.Color(color); for (const mx of list) { im.setMatrixAt(i, mx); im.setColorAt(i++, c); } }
     im.castShadow = true;
     g.add(im);
   }

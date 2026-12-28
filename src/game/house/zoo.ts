@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { heightAt } from './layout.ts';
-import { paint } from './models.ts';
+import { paint, joinColours } from './models.ts';
 import { canvasTexture } from './textures.ts';
 import { animal, fish, walk, wander, walkerIn, type AnimalKind, type Pen, type Walker } from './animals.ts';
 import type { Solid } from './collision.ts';
@@ -119,6 +119,7 @@ export class Animals {
     arrow.position.set(-63.2, sy + 2.1, 29.2);
     arrow.rotation.y = Math.PI;
     this.group.add(post, arrow);
+    joinColours(this.group);
     // the glass and the water, and fish swimming round in it
     const glass = new THREE.Mesh(boxGeo(TANK.x0, ty + 0.7, TANK.z0, TANK.x1, ty + TANK.h + 0.6, TANK.z1), new THREE.MeshStandardMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.32, roughness: 0.1, depthWrite: false }));
     this.group.add(glass);
@@ -157,8 +158,11 @@ export class Animals {
   }
 
   /** Move everything on. */
-  update(dt: number, t: number) {
+  update(dt: number, t: number, at?: readonly number[]) {
     this.beasts.forEach((b) => {
+      // too far off to see: they wait till you're nearer
+      b.g.visible = !at || Math.hypot(b.w.x - at[0], b.w.z - at[1]) < 110;
+      if (!b.g.visible) return;
       const moving = wander(b.w, b.pen, dt);
       if (moving) b.phase += dt * b.w.speed * 7;
       walk(b.g, b.phase, moving ? 1 : 0);

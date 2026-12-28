@@ -16,19 +16,61 @@ const mats = new Map<string, THREE.MeshStandardMaterial>();
  * shared per colour, finish and glow. With `brick`, walls get brick seams and flat
  * tops get studs (bricks.ts); the geometry must then carry a `brickw` attribute.
  */
-export function paint(color: string, opts: { emissive?: string; finish?: Finish; detail?: Detail; brick?: boolean } = {}): THREE.MeshStandardMaterial {
+export function paint(color: string, opts: { emissive?: string; finish?: Finish; detail?: Detail; brick?: boolean; /** Each corner of the geometry carries its own colour (a `color` attribute). */ tinted?: boolean } = {}): THREE.MeshStandardMaterial {
   const finish = opts.finish ?? 'matte';
-  const key = `${color}|${opts.emissive ?? ''}|${finish}|${opts.brick ? 'b' : ''}`;
+  const key = `${color}|${opts.emissive ?? ''}|${finish}|${opts.brick ? 'b' : ''}${opts.tinted ? 't' : ''}`;
   let m = mats.get(key);
   if (!m) {
     m = plasticMaterial(color, finish);
     if (opts.brick) brickify(m);
+    if (opts.tinted) m.vertexColors = true;
     if (opts.emissive) m.emissive = new THREE.Color(opts.emissive);
     if (finish === 'hair') m.side = THREE.DoubleSide;     // hair is open shells, seen from inside too
     m.userData.finish = finish;
     mats.set(key, m);
   }
   return m;
+}
+
+/** Give a geometry one colour all over (a `color` attribute, for `tinted` paint). */
+export function tint(g: THREE.BufferGeometry, color: THREE.Color): THREE.BufferGeometry {
+  const n = g.getAttribute('position').count, rgba = new Uint16Array(n * 4);
+  for (let k = 0; k < n; k++) { rgba[k * 4] = color.r * 65535; rgba[k * 4 + 1] = color.g * 65535; rgba[k * 4 + 2] = color.b * 65535; rgba[k * 4 + 3] = 65535; }
+  return g.setAttribute('color', new THREE.BufferAttribute(rgba, 4, true));
+}
+
+/**
+ * Join the plain painted meshes that sit side by side in a group into one for each finish, whatever their colours, so a
+ * dog or a car costs a few things to draw and not dozens. `keep` are the ones something moves by itself.
+ */
+export function joinColours(group: THREE.Object3D, deep = false, keep: ReadonlySet<unknown> = new Set()) {
+  if (deep) for (const c of group.children) joinColours(c, true, keep);
+  const sets = new Map<string, THREE.Mesh[]>();
+  for (const c of group.children) {
+    const m = c as THREE.Mesh, mat = m.material as THREE.MeshStandardMaterial;
+    if (!m.isMesh || m.children.length || keep.has(m) || !m.visible || (m as THREE.InstancedMesh).isInstancedMesh || Array.isArray(m.material)) continue;
+    if (!mat.userData.finish || mat.vertexColors || mat.map || mat.transparent || m.geometry.getAttribute('brickw')) continue;
+    const key = `${mat.userData.finish}|${mat.emissive.getHexString()}|${m.castShadow}|${m.receiveShadow}`;
+    const to = sets.get(key);
+    if (to) to.push(m); else sets.set(key, [m]);
+  }
+  for (const list of sets.values()) {
+    if (list.length < 2) continue;
+    const pieces = list.map((m) => {
+      m.updateMatrix();
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      g.applyMatrix4(m.matrix);
+      if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
+      for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+      return tint(g, (m.material as THREE.MeshStandardMaterial).color);
+    });
+    const mat = list[0].material as THREE.MeshStandardMaterial;
+    const joined = new THREE.Mesh(mergeGeometries(pieces), paint('#ffffff', { finish: mat.userData.finish as Finish, emissive: mat.emissive.getHex() ? `#${mat.emissive.getHexString(THREE.SRGBColorSpace)}` : undefined, tinted: true }));
+    joined.castShadow = list[0].castShadow;
+    joined.receiveShadow = list[0].receiveShadow;
+    for (const m of list) group.remove(m);
+    group.add(joined);
+  }
 }
 
 function addBox(g: THREE.Object3D, w: number, h: number, d: number, color: string, x = 0, y = 0, z = 0, emissive?: string) {
