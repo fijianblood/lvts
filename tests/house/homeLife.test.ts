@@ -146,7 +146,7 @@ test('home: cook a dish, it’s served at the table, eat it; a star for each dis
   assert.equal(s.step(30 + COOK_SECS)[0].stars, 0);
   // a full table
   for (let i = 0; i < PLATES.length; i++) { s.pick('cook', 0, 100 + i * 20); s.step(100 + i * 20 + COOK_SECS); }
-  assert.ok(s.plates.every((p) => p !== null));
+  assert.ok(s.plates.every((p, i) => (p !== null) === (PLATES[i].room === 'dining')), 'the dining table is full, and nothing went up to the treehouse');
   s.pick('cook', 2, 300);
   assert.match(s.step(300 + COOK_SECS)[0].say ?? '', /table's full/);
 });

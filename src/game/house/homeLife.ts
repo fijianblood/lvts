@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HomeState, THINGS, PLATES, DISHES, BURGER_MENU, BURGER_BOARD, TV_CHANNELS, DRAWER_OUT, swingAngle, type Thing, type Panel, type Inside } from './homeThings.ts';
+import { TREEHOUSE_Y } from './layout.ts';
+import { TREE_KITCHEN, TREE_TV } from './treehouse.ts';
 
 /** Many small coloured parts merged into one mesh (one draw call), the colour carried per vertex. */
 class Kit {
@@ -56,6 +58,9 @@ function glowTexture() {
 }
 
 /** A canvas you draw on now and then, as a texture. */
+/** The steam's start over the pot on the treehouse's stove. */
+const POT_TREE: [number, number, number] = [TREE_KITCHEN.stove + 0.15, TREEHOUSE_Y + TREE_KITCHEN.top + 0.18, 16.44];
+
 function drawable(w: number, h: number) {
   const canvas = document.createElement('canvas');
   canvas.width = w;
@@ -123,9 +128,50 @@ function fillInside(k: Kit, what: Inside, w: number, y0: number, y1: number) {
 }
 
 /** The TV's channels, drawn now and then (our own made-up shows: no real ones). */
+/** The treehouse console's game, playing itself: a brick car weaving up a road past the others. */
+function drawRacer(g: CanvasRenderingContext2D, w: number, h: number, t: number) {
+  const sky = h * 0.38, mid = w / 2;
+  g.fillStyle = '#7dd3fc'; g.fillRect(0, 0, w, sky);
+  g.fillStyle = '#3f9b4f'; g.fillRect(0, sky, w, h - sky);
+  g.fillStyle = '#2f7a3d'; g.beginPath(); g.moveTo(0, sky); g.lineTo(w * 0.22, sky * 0.45); g.lineTo(w * 0.4, sky); g.lineTo(w * 0.62, sky * 0.55); g.lineTo(w, sky); g.fill();
+  // the road, in strips that run toward you
+  const bend = Math.sin(t * 0.5) * 70, at = (p: number) => mid + bend * (1 - p) ** 2;
+  for (let y = sky; y < h; y += 4) {
+    const p = (y - sky) / (h - sky), half = 14 + p * w * 0.42, band = Math.floor(6 / (p + 0.12) + t * 9) % 2;
+    g.fillStyle = band ? '#e11d48' : '#f8fafc'; g.fillRect(at(p) - half * 1.08, y, half * 2.16, 4);
+    g.fillStyle = '#374151'; g.fillRect(at(p) - half, y, half * 2, 4);
+    if (band) { g.fillStyle = '#fde047'; g.fillRect(at(p) - half * 0.02 - 1, y, half * 0.04 + 2, 4); }
+  }
+  const car = (x: number, y: number, s: number, c: string) => {
+    g.fillStyle = '#111827'; g.fillRect(x - 38 * s, y - 14 * s, 16 * s, 18 * s); g.fillRect(x + 22 * s, y - 14 * s, 16 * s, 18 * s);
+    g.fillStyle = c; g.fillRect(x - 34 * s, y - 30 * s, 68 * s, 24 * s); g.fillRect(x - 24 * s, y - 48 * s, 48 * s, 20 * s);
+    for (const d of [-14, 6]) g.fillRect(x + d * s, y - 53 * s, 9 * s, 5 * s);   // brick studs
+    g.fillStyle = '#bfe4ff'; g.fillRect(x - 19 * s, y - 45 * s, 38 * s, 13 * s);
+    g.fillStyle = '#fca5a5'; g.fillRect(x - 31 * s, y - 24 * s, 9 * s, 6 * s); g.fillRect(x + 22 * s, y - 24 * s, 9 * s, 6 * s);
+  };
+  for (let i = 0; i < 3; i++) {
+    const p = ((t * 0.32 + i / 3) % 1) ** 2, side = [-0.5, 0.5, -0.45][i];
+    if (p > 0.03) car(at(p) + side * (14 + p * w * 0.42), sky + p * (h - sky), 0.15 + p, ['#f59e0b', '#22c55e', '#a855f7'][i]);
+  }
+  car(mid + Math.sin(t * 1.05) * w * 0.16, h * 0.93, 1.15, '#2563eb');
+  g.fillStyle = 'rgba(15,23,42,0.75)'; g.fillRect(0, 0, w, 34);
+  g.fillStyle = '#fff'; g.font = 'bold 22px system-ui, sans-serif';
+  g.fillText('BRICK RACER', 12, 25); g.textAlign = 'right'; g.fillText(`${Math.floor(t * 11) % 9000} m`, w - 12, 25);
+}
+
 function drawChannel(g: CanvasRenderingContext2D, w: number, h: number, ch: string, t: number) {
   g.save();
   if (ch === 'Off') { g.fillStyle = '#05070a'; g.fillRect(0, 0, w, h); g.restore(); return; }
+  if (ch === 'LvTS') {   // the lounge has the logo in the room; the treehouse's TV draws a plain LvTS card
+    const bg = g.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#0f172a'); bg.addColorStop(0.55, '#2563eb'); bg.addColorStop(1, '#7c3aed');
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#fff'; g.textAlign = 'center';
+    g.font = '900 96px system-ui, sans-serif'; g.fillText('LvTS', w / 2, h * 0.56);
+    g.font = '600 26px system-ui, sans-serif'; g.fillText('Living With Technology', w / 2, h * 0.74);
+    g.restore(); return;
+  }
+  if (ch === 'Brick Racer') { drawRacer(g, w, h, t); g.restore(); return; }
   if (ch === 'Noqu Toons') {
     const sky = g.createLinearGradient(0, 0, 0, h * 0.62);
     sky.addColorStop(0, '#5eb3ff'); sky.addColorStop(1, '#bfe6ff');
@@ -216,12 +262,13 @@ export class HomeLife {
   private amount: number[] = THINGS.map(() => 0);
   private nubs = new Map<number, THREE.Object3D>();
   private flames = new Map<number, { flame: THREE.Object3D; glow: THREE.Sprite }>();
-  private tv: { mesh: THREE.Mesh; d: ReturnType<typeof drawable>; drawnAt: number; channel: number } | null = null;
+  /** The TVs' pictures: the lounge's (over the LvTS logo in the room) and the treehouse's. */
+  private tvs: { mesh: THREE.Mesh; d: ReturnType<typeof drawable>; drawnAt: number; channel: string; tree: boolean }[] = [];
   private lid: THREE.Object3D | null = null;
   private lidAmt = 0;
   private keys: THREE.Object3D | null = null;
   private puffs: THREE.Mesh[] = [];
-  private burner: THREE.Mesh | null = null;
+  private burners = new Map<string, THREE.Mesh>();
   private plates: { group: THREE.Group; food: THREE.Group; curry: THREE.Mesh; dish: number }[] = [];
   private trayItems: THREE.Object3D[] = [];
   private tray: THREE.Object3D | null = null;
@@ -277,13 +324,13 @@ export class HomeLife {
         this.group.add(f);
       }
     } else if (t.kind === 'tv') {
-      const d = drawable(512, 266);
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 0.77), new THREE.MeshBasicMaterial({ map: d.tex, toneMapped: false }));
-      mesh.position.set(10.735, 0.955, 8.2);
+      const d = drawable(512, 266), tree = t.id === 'tree-tv';
+      const mesh = new THREE.Mesh(tree ? new THREE.PlaneGeometry(TREE_TV.w, TREE_TV.h) : new THREE.PlaneGeometry(1.48, 0.77), new THREE.MeshBasicMaterial({ map: d.tex, toneMapped: false }));
+      if (tree) mesh.position.set(t.x - 0.03, t.y, t.z); else mesh.position.set(10.735, 0.955, 8.2);
       mesh.rotation.y = -Math.PI / 2;
       mesh.visible = false;
       this.group.add(mesh);
-      this.tv = { mesh, d, drawnAt: -1, channel: 0 };
+      this.tvs.push({ mesh, d, drawnAt: -1, channel: '', tree });
     } else if (t.kind === 'laptop') {
       // the lid hinges at the back edge (by the wall) and the screen shows the LvTS website
       const lid = new THREE.Group();
@@ -306,11 +353,12 @@ export class HomeLife {
       this.keys.visible = false;
       this.group.add(this.keys);
     } else if (t.kind === 'stove') {
-      this.burner = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.014, 6, 28), new THREE.MeshBasicMaterial({ color: '#ff5a1f' }));
-      this.burner.rotation.x = Math.PI / 2;
-      this.burner.position.set(2.07, 0.912, 2.95);
-      this.burner.visible = false;
-      this.group.add(this.burner);
+      const b = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.014, 6, 28), new THREE.MeshBasicMaterial({ color: '#ff5a1f' }));
+      b.rotation.x = Math.PI / 2;
+      if (t.id === 'tree-stove') { b.position.set(POT_TREE[0], t.y + 0.016, POT_TREE[2]); b.scale.setScalar(0.75); } else b.position.set(2.07, 0.912, 2.95);
+      b.visible = false;
+      this.burners.set(t.id, b);
+      this.group.add(b);
     }
   }
 
@@ -443,16 +491,16 @@ export class HomeLife {
       }
     }
     // the TV: our own channels on a screen in front of the LvTS logo
-    if (this.tv) {
-      const ch = TV_CHANNELS[s.tv];
-      this.tv.mesh.visible = ch !== 'LvTS';
-      const near = eye.distanceTo(this.tv.mesh.position) < 22;
-      if (ch !== 'LvTS' && (this.tv.channel !== s.tv || (near && ch !== 'Off' && now - this.tv.drawnAt > 0.1))) {
-        drawChannel(this.tv.d.g, this.tv.d.w, this.tv.d.h, ch, now);
-        this.tv.d.tex.needsUpdate = true;
-        this.tv.drawnAt = now;
+    for (const tv of this.tvs) {
+      const ch = tv.tree && s.game ? 'Brick Racer' : TV_CHANNELS[tv.tree ? s.treeTv : s.tv];
+      tv.mesh.visible = tv.tree || ch !== 'LvTS';
+      const near = eye.distanceTo(tv.mesh.position) < (tv.tree ? 9 : 22), still = ch === 'Off' || ch === 'LvTS';
+      if (tv.mesh.visible && (tv.channel !== ch || (near && !still && now - tv.drawnAt > 0.1))) {
+        drawChannel(tv.d.g, tv.d.w, tv.d.h, ch, now);
+        tv.d.tex.needsUpdate = true;
+        tv.drawnAt = now;
       }
-      this.tv.channel = s.tv;
+      tv.channel = ch;
     }
     // the laptop's lid
     if (this.lid) {
@@ -461,18 +509,18 @@ export class HomeLife {
       if (this.keys) this.keys.visible = this.lidAmt > 0.2;
     }
     // steam: off the kettle while it heats, off the pot while it cooks
-    const kt = s.kettleT(now), ct = s.cookingT(now);
+    const kt = s.kettleT(now), at = s.cooking?.at ?? 'stove', ct = s.cookingT(now, at);
     this.puffs.forEach((m, i) => {
       const pot = i >= 6, t = pot ? ct : kt;
       if (t < 0 || (!pot && t < 0.35 && i % 2)) { m.visible = false; return; }
       const k = (now * 0.5 + (i % 6) / 6) % 1;
-      const [x, y, z] = pot ? [2.07, 1.12, 2.95] : [5.95, 1.23, 7.2];
+      const [x, y, z] = pot ? (at === 'tree-stove' ? POT_TREE : [2.07, 1.12, 2.95]) : [5.95, 1.23, 7.2];
       m.visible = true;
       m.position.set(x + Math.sin(i * 2.1 + now) * 0.04 * k, y + k * 0.45, z + Math.cos(i * 1.3) * 0.03 * k);
       m.scale.setScalar(0.5 + k * 1.4);
       (m.material as THREE.MeshBasicMaterial).opacity = 0.45 * (1 - k) * Math.min(1, t * 3 + 0.3);
     });
-    if (this.burner) this.burner.visible = ct >= 0;
+    for (const [id, b] of this.burners) b.visible = s.cookingT(now, id) >= 0;
     // the meals at the table
     this.plates.forEach((p, k) => {
       const dish = s.plates[k];

@@ -102,7 +102,7 @@ test('every chore, tool and lock can be reached and worked from where you can st
 });
 
 test('the treehouse is up in the tree, and the ladder joins it to the garden', () => {
-  const deck = heightAt(3.0, 17.4), below = heightAt(3.0, 16.6);
+  const deck = heightAt(3.0, 17.4), below = heightAt(3.0, 15.8);
   assert.ok(deck - below > 1.7, `deck only ${(deck - below).toFixed(2)} m up`);
   assert.ok(Math.abs(heightAt(3.0, 19.41) - deck) < 0.03, 'the ladder top meets the deck');
   assert.ok(Math.abs(heightAt(3.0, 20.79) - heightAt(3.0, 20.9)) < 0.05, 'the ladder foot meets the garden');
