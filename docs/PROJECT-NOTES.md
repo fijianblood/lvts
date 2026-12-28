@@ -1,12 +1,12 @@
 # LvTS website: project notes (short handoff)
 
 Add this file to the Claude Project so new chats start with the context and don't need it
-re-explained. Last updated 8 December 2026.
+re-explained. Last updated 29 December 2026.
 
 ## The business and the site
 - LomaVata Tech Services (LvTS), Raiwai, Suva, Fiji. Phone 833 1088, WhatsApp +679 746 6941.
-- Website: https://lomavata.com.fj (repo `fijianblood/lvts`). Copy on Cloudflare:
-  https://lvts.lomavatatechfiji.workers.dev
+- Website: https://lomavata.com.fj (repo `fijianblood/lvts`). This is the
+  only address to use in notes, posts and links (owner, 29 Dec 2026).
 - **The official LvTS website, not a portfolio.** Goal: rank well on Google and bring in work.
 - Built with React + TypeScript + Vite. Pushing to `main` publishes it automatically.
 
@@ -130,7 +130,7 @@ Each page has its own Google title, description and link-preview image.
   at once. Vehicles are only remembered in the server's memory. From outside the bus you can't see its
   passengers (dark solid windows).
 - **Fixed and merged at the owner's request:** on the
-  Cloudflare address (`lvts.lomavatatechfiji.workers.dev`) the Noqu Vuli, Little Chef and MediTrack
+  Cloudflare copy the Noqu Vuli, Little Chef and MediTrack
   games showed the LvTS home page instead of the game, for visitors who had been before. Cause:
   Cloudflare redirects `/kids/app.html` to `/kids/app` (no ".html"), and the service worker answers
   any address without a file extension with the home page. Fix: `vite.config.ts` now tells the service
