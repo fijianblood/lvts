@@ -404,7 +404,7 @@ const WORSHIP = (() => {
     { a: [MASJID.x - MASJID.w / 2, 31.6], b: [MASJID.x - MASJID.w / 2, wz], kind: 'invisible', h: 1, t: 0.1, mode: 'explore' },
     { a: [MASJID.x + MASJID.w / 2, 31.6], b: [MASJID.x + MASJID.w / 2, wz], kind: 'invisible', h: 1, t: 0.1, mode: 'explore' },
     f([mx0, wz], [sx0, wz]), f([sx1, wz], [mx1, wz]), f([mx0, wz], [mx0, bz]), f([mx1, wz], [mx1, bz]), f([mx0, bz], [mx1, bz]),
-    // the masjid's prayer hall: open, with its door at x -1.5 to -0.3 on the front (raiwai.ts jameMasjid draws it)
+    // the masjid's prayer hall: open, with its door (WORSHIP.doors) at x -1.5 to -0.3 on the front (raiwai.ts jameMasjid draws it)
     f([MASJID.x - 1.6, MASJID.z - 2.6], [MASJID.x - 1.5, MASJID.z - 2.6]), f([MASJID.x - 0.3, MASJID.z - 2.6], [MASJID.x + 6.6, MASJID.z - 2.6]),
     f([MASJID.x - 1.6, MASJID.z + 5.4], [MASJID.x + 6.6, MASJID.z + 5.4]), f([MASJID.x - 1.6, MASJID.z - 2.6], [MASJID.x - 1.6, MASJID.z + 5.4]), f([MASJID.x + 6.6, MASJID.z - 2.6], [MASJID.x + 6.6, MASJID.z + 5.4]),
     ...rect(MASJID.x - 7.0, MASJID.z - 0.6, MASJID.x - 1.6, MASJID.z + 5.4),
@@ -432,6 +432,8 @@ const WORSHIP = (() => {
   const doors: Door[] = [
     { kind: 'hinged', id: 'temple-gate-l', label: 'temple gate', hinge: [TEMPLE.x - gh, gz], width: gh, closed: 0, swing: -Math.PI / 2, color: '#b8bcc0', exterior: true, style: 'bars', height: 1.8, base: groundY(gz), pair: 'temple-gate-r' },
     { kind: 'hinged', id: 'temple-gate-r', label: 'temple gate', hinge: [TEMPLE.x + gh, gz], width: gh, closed: Math.PI, swing: Math.PI / 2, color: '#b8bcc0', exterior: true, style: 'bars', height: 1.8, base: groundY(gz), pair: 'temple-gate-l' },
+    // the prayer hall's wooden door: E pushes it open away from you, from the veranda or from inside
+    { kind: 'hinged', id: 'masjid-door', label: 'masjid door', hinge: [MASJID.x - 0.34, MASJID.z - 2.5], width: 1.12, closed: Math.PI, swing: -Math.PI / 2, color: '#7a4a2a', exterior: true, base: ROAD_Y + M.lift + 0.02, height: 2.16, bothWays: true },
     { kind: 'hinged', id: 'masjid-gate', label: 'masjid gate', hinge: [sx0, wz], width: sx1 - sx0, closed: 0, swing: Math.PI / 2, color: '#1f8f8c', exterior: true, style: 'bars', height: 1.0, base: ROAD_Y + M.lift },
   ];
   return { barriers, props, rooms, doors };

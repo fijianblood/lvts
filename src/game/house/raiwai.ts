@@ -388,7 +388,7 @@ export function jameMasjid(): THREE.Group {
 
   // the main building: two storeys, a teal hipped roof
   const B0 = LIFT, H = 5.6, HALL = 2.9;
-  // the prayer hall downstairs is open (the kids, Dec 2026): walls round it with the door left open, the storey above on top
+  // the prayer hall downstairs is open (the kids, Dec 2026): walls round it, the storey above on top; its door is one you push open (layout.ts)
   // (the hall's inside is x -1.4 to 6.4, z -2.4 to 5.2 here; layout.ts walls it to match)
   const DOOR = { x0: -1.5, x1: -0.3, h: 2.2 };
   box(g, DOOR.x0 + 1.6, HALL, 0.2, WHITE, (DOOR.x0 - 1.6) / 2, B0 + HALL / 2, -2.5);

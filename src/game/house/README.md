@@ -343,7 +343,7 @@ From the gate, the places along the road to the left (east) are:
 
 - the **Methodist Church** (Raiwai branch), the big A-frame church, set back up the bank with its sign by the road;
 - across the road, the **pool** with its covered stand, the **teal two-storey building**, and the **Lomaiviti Training Ground** with rugby posts;
-- after the training ground, on the same side, the **Raiwai Jame Masjid**: white with teal roofs, on a raised yard behind a teal wall with white pillars and little minaret tops, and steps up from the footpath to a teal gate that opens with E onto the yard (`MASJID_YARD` in `layout.ts`); the buildings stay shut;
+- after the training ground, on the same side, the **Raiwai Jame Masjid**: white with teal roofs, on a raised yard behind a teal wall with white pillars and little minaret tops, and steps up from the footpath to a teal gate that opens with E onto the yard (`MASJID_YARD` in `layout.ts`); the prayer hall has a wooden door you push open away from you, from the veranda or from inside; the buildings stay shut;
 - the green **Nasese bus** at the stop by the pool (you can drive it, see "Driving" in vehicles.ts), and cars parked along the north kerb (you bump into them);
 - across from the training ground, the campus of **The University of the South Pacific** (USP), with its entrance sign where McFarlane Road ends to the east;
 - beyond the training ground, the commercial sheds, the arena and stadium lights, and the sea with the reef's surf;

@@ -1861,6 +1861,19 @@ a.hh-riddle-a { justify-content: center; text-decoration: none; }
 .hh-is-touch .hh-work { min-width: 0; width: 230px; }
 .hh-is-touch .hh-feed { left: var(--side); max-width: 380px; width: calc(100% - var(--side) - 136px); }
 .hh-is-touch .hh-touch-hint { left: var(--side); max-width: calc(100% - var(--side) - 136px); }
+/* the compass and the words of the salah: a narrow panel at the left, so the figure praying in the middle is always in full view;
+   upright, where there's no room beside it, along the bottom under the figure */
+.hh-qibla { position: absolute; left: 14px; top: 62px; box-sizing: border-box; width: min(300px, calc(50% - 150px)); flex-direction: column; align-items: flex-start !important; gap: 8px; padding: 10px 14px; font: 600 13px/1.4 system-ui, sans-serif; }
+.hh-is-touch .hh-qibla { left: calc(var(--side) + var(--sl, 0px)); padding: 8px 10px; gap: 6px; font-size: 12px; line-height: 1.3; }
+.hh-is-touch.hh-lying .hh-qibla { top: calc(max(var(--pills, 90px), 40px) + var(--st, 0px) + 50px); width: min(250px, calc(50% - var(--side) - var(--sl, 0px) - 72px)); }
+.hh-is-touch.hh-low .hh-qibla { font-size: 11px; line-height: 1.25; padding: 6px 8px; }
+.hh-is-touch.hh-upright .hh-qibla { flex-direction: row; align-items: center !important; top: calc(max(var(--pills, 90px), 40px) + var(--st, 0px) + 58px); width: calc(100% - var(--side) - 12px); }
+/* while it shows, a message goes below it, not behind it */
+.hh-is-touch:has(.hh-qibla:not([style*="display: none"])) .hh-toast { top: auto; bottom: calc(62px + var(--sb, 0px)); max-width: calc(50% - var(--side)); }
+.hh-is-touch.hh-lying:has(.hh-qibla:not([style*="display: none"])) .hh-toast { max-width: min(250px, calc(50% - var(--side) - var(--sl, 0px) - 72px)); }
+/* upright, the big buttons would be over your head as you prostrate: only ✋ and ⏸ stay, side by side at the bottom */
+.hh-is-touch.hh-upright:has(.hh-qibla:not([style*="display: none"])) .hh-tbtn:not(.hh-tbtn-use, :last-child) { display: none; }
+.hh-is-touch.hh-upright:has(.hh-qibla:not([style*="display: none"])) .hh-touch-buttons .hh-tbtn { grid-column: auto !important; width: var(--tb) !important; }
 /* ☰ pressed: only itself, the hand, the jump and a machine's own button are left */
 .hh-bare .hh-icon:not(.hh-menu), .hh-bare .hh-pills, .hh-bare .hh-map:not(.hh-map-big), .hh-bare .hh-touch-hint, .hh-bare .hh-tbtn:not(.hh-tbtn-use, .hh-tbtn-jump) { display: none; }
 .hh-bare:not(.hh-is-touch) .hh-corner { top: 12px; }
