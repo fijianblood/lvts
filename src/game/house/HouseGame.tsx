@@ -1,5 +1,5 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { HouseEngine, type RunResult, type PerkPill, type TalkStart } from './engine.ts';
+import { HouseEngine, type RunResult, type PerkPill, type TalkStart, type PetCard } from './engine.ts';
 import { opening, questions, quiz, farewell, address, type Say, type Question, type Quiz } from './talk.ts';
 import { PLACES, TOOLS, ITEMS, availableChores } from './chores.ts';
 import type { ChoreSnapshot, Work } from './choreSystem.ts';
@@ -28,6 +28,7 @@ import { countdown, countdownText } from './newYear.ts';
 import { electionDays, electionText } from './election.ts';
 import { sendWaiting } from './voteBox.ts';
 import { PartyCard } from './PartyCard.tsx';
+import { PetTalk } from './PetTalk.tsx';
 import { VoteCard } from './VoteCard.tsx';
 import { readOutfits, saveOutfit, outfitOf, wearing, type Outfit } from './outfits.ts';
 
@@ -325,6 +326,8 @@ export default function HouseGame() {
   const [parties, setParties] = useState(false);
   // home life (homeThings.ts): the stove's and Noqu Burger's menus; the clothes card at the wardrobe; what each family character wears
   const [menu, setMenu] = useState<Menu | null>(null);
+  /** The pet you're talking to (pets.ts), or null. */
+  const [pet, setPet] = useState<PetCard | null>(null);
   const [clothes, setClothes] = useState<Outfit | null>(null);
   const [outfits, setOutfits] = useState(readOutfits);
   // the days to Election Day (election.ts), looked at again every minute, and a ballot that couldn't be sent last time
@@ -431,6 +434,7 @@ export default function HouseGame() {
     e?.setUiOpen(false);
     if (!touch && e?.state === 'playing') e.requestLock();
   }, [touch, showToast]);
+  useEffect(() => { if (phase !== 'playing' && pet) engineRef.current?.closePet(); }, [phase, pet]);
   const closeRiddle = useCallback(() => {
     setRiddle(null);
     engineRef.current?.setUiOpen(false);
@@ -641,6 +645,13 @@ export default function HouseGame() {
           onStreet: (st) => setStreet(st),
           onRadio: (name) => setRadioName(name),
           onMenu: (m) => { setMenu(m); if (m) { setShop(null); setPromo(null); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); } },
+          onPet: (card) => {
+            setPet(card);
+            if (card) { setShop(null); setPromo(null); setChatOpen(false); if (document.pointerLockElement) document.exitPointerLock(); }
+            const e = engineRef.current;
+            e?.setUiOpen(!!card);
+            if (!card && !touch && e?.state === 'playing') e.requestLock();
+          },
           onClothes: () => {
             const c = engineRef.current?.character;
             if (!c) return;
@@ -983,6 +994,7 @@ export default function HouseGame() {
           {phase === 'playing' && <button type="button" className="hh-icon hh-quit" onClick={askQuit} aria-label="Quit the game" title="Quit the game">✕</button>}
           {phase === 'playing' && inWorld && world.status === 'online' && <button type="button" className={`hh-icon${chatOpen ? ' on' : ''}`} onClick={() => (chatOpen ? closeChat() : openChat())} aria-label={chatOpen ? 'Close the chat' : 'Chat with other players'} title="Chat (T)">💬</button>}
           {phase === 'playing' && <button type="button" className={`hh-icon${radioName ? ' on' : ''}`} onClick={() => setRadioOpen((v) => !v)} aria-expanded={radioOpen} aria-label={`Radio: ${radioName ?? 'off'}. Choose a station (R on a keyboard for the next one)`} title={`Radio: ${radioName ?? 'off'} (R)`}>📻</button>}
+          {phase === 'playing' && <button type="button" className={`hh-icon${pet ? ' on' : ''}`} onClick={() => engineRef.current?.callPets()} aria-label="Talk to your pets (P on a keyboard)" title="Your pets (P)">🐶</button>}
           {phase === 'playing' && mode === 'explore' && <button type="button" className="hh-icon" onClick={() => engineRef.current?.unstick()} aria-label="Get me out: stuck in a building? Go to the nearest clear spot (with your car)" title="Stuck? Get me out">🆘</button>}
           <button type="button" className={`hh-icon${showChores ? ' on' : ''}`} onClick={() => setShowChores((v) => !v)} aria-label="Chores and rewards" title="Chores and rewards (C)">📋</button>
           <button type="button" className="hh-icon" onClick={toggleView} aria-label={third ? 'First-person view' : 'Third-person view'} title="Switch view (V)">{third ? '👁' : '🎥'}</button>
@@ -1063,6 +1075,8 @@ export default function HouseGame() {
           ))}
         </div>
       )}
+
+      {phase === 'playing' && pet && <PetTalk key={pet.index} card={pet} touch={touch} onWord={(w, all) => engineRef.current?.petWord(w, all)} onTell={(t) => engineRef.current?.petTell(t)} onClose={() => engineRef.current?.closePet()} />}
 
       {/* The wardrobe: change what the family character you're playing wears (outfits.ts) */}
       {phase === 'playing' && clothes && !talk && (() => {
@@ -1340,7 +1354,8 @@ export default function HouseGame() {
                 <>
                   <li><b>Left thumb</b> walk</li>
                   <li><b>Right thumb</b> look</li>
-                  <li><b>✋</b> open doors, talk to the family</li>
+                  <li><b>✋</b> open doors, talk to the family and the pets</li>
+                  <li><b>🐶</b> talk to your pets: tell them to follow you, stay or do a trick</li>
                   <li><b>⬆️</b> jump over things · <b>🏃</b> run · <b>🪑</b> sit down</li>
                   <li><b>✋</b> by a brick car or the LvTS pickup to drive it (exploring) · <b>✋</b> again to get out</li>
                   <li><b>🗺️</b> map · <b>📋</b> chores · <b>🎥</b> view · <b>🔄</b> rotate · <b>✕</b> quit</li>
@@ -1352,7 +1367,8 @@ export default function HouseGame() {
                   <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · <kbd>←</kbd><kbd>→</kbd> turn</li>
                   <li><b>Hold a mouse button and drag</b> to look (the mouse stays free for the buttons) · <b>🖱</b> locks it instead</li>
                   <li><kbd>Esc</kbd> pause (and mouse settings) · <kbd>X</kbd> quit</li>
-                  <li><kbd>E</kbd> open doors, talk to the family</li>
+                  <li><kbd>E</kbd> open doors, talk to the family and the pets</li>
+                  <li><kbd>P</kbd> talk to your pets: tell them to follow you, stay or do a trick</li>
                   <li><kbd>Space</kbd> jump over things · <kbd>Shift</kbd> run · <kbd>Z</kbd> sit down</li>
                   <li><kbd>E</kbd> by a brick car or the LvTS pickup to drive it (exploring) · <kbd>E</kbd> again to get out</li>
                   <li><kbd>M</kbd> map · <kbd>C</kbd> chores · <kbd>V</kbd> view · <kbd>R</kbd> radio</li>
@@ -1624,6 +1640,15 @@ body.hh-playing .dock, body.hh-playing .lvts-chat-bubble { opacity: 0 !important
 .hh-riddle-q { font-size: 0.95rem; font-weight: 700; margin: 6px 2px 8px; line-height: 1.35; }
 .hh-riddle-a { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 6px; padding: 10px 12px; border: 2px solid #c4b5fd; border-radius: 12px; background: #f5f3ff; color: #3b0764; font: 700 0.9rem system-ui, sans-serif; text-align: left; cursor: pointer; }
 .hh-riddle-a:hover { background: #ede9fe; }
+.hh-pet small { font-weight: 600; color: #64748b; font-size: 0.76rem; }
+.hh-pet-hearts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 0.86rem; margin-bottom: 4px; }
+.hh-pet .hh-riddle-q { min-height: 2.6em; margin: 4px 0 8px; }
+.hh-pet-orders { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.hh-pet-orders .hh-riddle-a { margin-top: 0; padding: 9px 10px; font-size: 0.84rem; }
+.hh-is-touch .hh-pet .hh-riddle-q { min-height: 0; margin: 2px 0 5px; font-size: 0.9rem; }
+.hh-is-touch .hh-pet .hh-chores-head, .hh-is-touch .hh-pet .hh-pet-hearts { margin-bottom: 2px; }
+.hh-is-touch .hh-pet-orders { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 5px; margin-top: 5px; }
+.hh-is-touch .hh-pet-orders .hh-riddle-a { padding: 8px 9px; font-size: 0.8rem; }
 .hh-riddle-a kbd { font-size: 0.75rem; }
 .hh-riddle { border-color: #a78bfa; }
 .hh-ny { background: #13254a; color: #fde68a; }

@@ -98,6 +98,7 @@ export default function HouseHuntPage({ onNav }: { onNav: (p: string) => void })
             <div>
               <div style={sub}>🌴 Things to do when you explore</div>
               <ul style={list}>
+                <li><b>Pets:</b> Loma the bird waits on her perch by the driveway, and Bingo, Snowy and Kitty live behind the house. Talk to them, tell them “follow me” and explore together. Spend time with them and they become your friends, and friends with each other. What you type to a pet stays on your device.</li>
                 <li><b>Riddle Hunt:</b> six purple “?” posts along McFarlane Road with new riddles every day. Each post gives one star a day.</li>
                 <li><b>Build plots:</b> six behind the house and 24 out in Suva. Type what to build, or send a photo of a house or shop. LvTS checks every build before others see it.</li>
                 <li><b>The Noqublox Vote:</b> it's election season in Fiji. Walk into the polling place just past the front gate, press <Kbd>E</Kbd> and fill in two ballots about what LvTS builds next. One vote each, in secret, until 6 pm on Wednesday 3 February 2027. It's a game vote: for the real General Election and National Referendum, go to the Fijian Elections Office, <a href="https://www.feo.org.fj" target="_blank" rel="noopener noreferrer" style={{ color: '#2563eb', fontWeight: 700 }}>feo.org.fj</a>.</li>

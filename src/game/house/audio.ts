@@ -56,6 +56,12 @@ export class Sfx {
   jump() { this.tone(330, 0, 0.1, 'sine', 0.05); this.tone(520, 0.04, 0.12, 'sine', 0.04); }
   /** Landing on the bouncy castle. */
   boing() { this.tone(160, 0, 0.16, 'sine', 0.05); this.tone(320, 0.03, 0.2, 'sine', 0.04); }
+  /** A pet answers: a chirp, a woof or a meow. */
+  pet(kind: 'bird' | 'dog' | 'cat') {
+    if (kind === 'bird') [2100, 2700, 2300].forEach((f, i) => this.tone(f, i * 0.09, 0.08, 'sine', 0.045));
+    else if (kind === 'dog') for (const at of [0, 0.2]) { this.tone(260, at, 0.1, 'sawtooth', 0.05); this.noise(at, 0.09, 700, 0.06); }
+    else { this.tone(620, 0, 0.16, 'triangle', 0.05); this.tone(480, 0.13, 0.24, 'triangle', 0.045); }
+  }
   /** Sitting down, or getting up. */
   sit() { this.noise(0, 0.08, 500, 0.03); }
   /** A light switch. */

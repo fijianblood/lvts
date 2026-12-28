@@ -12,13 +12,13 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
   C, ROOMS, WALLS, DOORS, WINDOWS, PROPS, COLLECTIBLES, GOLDEN_SPOTS, SPAWN, EXPLORE_SPAWN, EXIT_ZONE, POSTER, PROMO_SPOTS, SEATS, SWINGS, TREEHUT, EHOUSE,
-  BARRIERS, TREES, NEIGHBOURS, RAMPS, NPC_SPOTS, CAT_SPOT, BACK_Y, ROAD_Y, GROUND_BREAKS, PARKED, MCFARLANE,
+  BARRIERS, TREES, NEIGHBOURS, RAMPS, NPC_SPOTS, BACK_Y, ROAD_Y, GROUND_BREAKS, PARKED, MCFARLANE,
   WALL_H, CEIL_H, DOOR_TOP, HOUSE, WORLD_EDGE, CINEMA_SCREEN, beyondEdge, roomAt, roomAtLevel, groundY, groundAt, heightAt, floorAt, PRAYER_MATS,
   EDGE_SLOPE, type GameMode, type WallRun, type Prim, type Door, type HingedDoor, type WindowSpec, type Room, type XYZ, type Barrier, type NpcSpot,
 } from './layout.ts';
 import { buildStaticWorld, buildCameraWorld, doorOBB, bodyOBB, moveAndSlide, circleHitsOBB, blocked, resolve, runsInto, supportAt, airStep, jumpSpeed, JUMP, JUMP_ROAM, BOUNCE, SLIDE_SPEED, rebound, type OBB, type StaticWorld } from './collision.ts';
 import { CHARACTERS, characterById, firstName, type Character, type CharacterId, type Look } from './characters.ts';
-import { buildFigure, animate, applyPose, blendPose, bakeStatic, bakeMoving, cat, type Rig } from './figures.ts';
+import { buildFigure, animate, applyPose, blendPose, bakeStatic, bakeMoving, type Rig } from './figures.ts';
 import { SALAH, SALAH_SECS, LINE_UP, PEWS, CHURCH_AREA, CHURCH_PEWS, salahAt, worshipPoseNumber, worshipPoseOf, type WorshipPose } from './worship.ts';
 import { QIBLA_BEARING, QIBLA_YAW, bearingOfYaw, turnToQibla, compassPoint } from './qibla.ts';
 import { dressFigure, dressCar } from './dressUp.ts';
@@ -35,7 +35,9 @@ import { CarRadio, isLive } from './radio.ts';
 import { turnWanted, easeTurn } from './turning.ts';
 import { TREE_BED } from './treehouse.ts';
 import { FixIt, GEN_USE, FIX_SECS, FIX_STARS } from './fixit.ts';
-import { Animals, PETS } from './zoo.ts';
+import { Animals } from './zoo.ts';
+import { PetPals } from './petPals.ts';
+import { BEST_STARS, PALS, befriend, heartsFor, isOrder, loadPets, modeAfter, pairKey, petInfo, reply, savePets, understand, type PetInfo, type PetMode, type PetWord } from './pets.ts';
 import { ALL_NEW_SHOPS } from './newShops.ts';
 import { drawFilm } from './film.ts';
 import { SISTER_HOUSE, sisterHouseModel, sisterHousePush } from './sisterHouse.ts';
@@ -153,9 +155,14 @@ export interface EngineCallbacks extends ChoreCallbacks {
   onRadio?: (station: string | null) => void;
   /** Home life (homeThings.ts): a menu to pick from (the stove, Noqu Burger's counter), or null to close it. Answer with pickMenu(). */
   onMenu?: (menu: Menu | null) => void;
+  /** You're talking to a pet (pets.ts): show its card, or null to close it. Answer with petWord(), petTell() or closePet(). */
+  onPet?: (card: PetCard | null) => void;
   /** You opened the wardrobe: show the clothes card (answer with setOutfit()). */
   onClothes?: () => void;
 }
+
+/** The pet you're talking to, for its card: the last thing it said, how good friends you are, and who it's friends with. */
+export interface PetCard { index: number; info: PetInfo; line: string; hearts: number; mode: PetMode; friends: string[]; /** How many pets are out with you. */ out: number }
 
 export interface EngineOptions { touch: boolean; baseUrl: string }
 
@@ -546,7 +553,7 @@ interface Item {
   golden: boolean; taken: boolean; seen: boolean; phase: number; base: number;
 }
 interface Burst { mesh: THREE.InstancedMesh; vel: THREE.Vector3[]; t: number }
-type FocusKind = 'home' | 'door' | 'window' | 'poster' | 'npc' | 'cat' | 'shop' | 'promo' | 'seat' | 'pew' | 'pray' | 'vehicle' | 'ride' | 'riddle' | 'vote' | 'parties' | 'kiosk' | 'plot' | 'buildhere' | 'bed' | 'fix' | 'generator' | 'pet' | 'crane' | ChoreFocus;
+type FocusKind = 'home' | 'door' | 'window' | 'poster' | 'npc' | 'shop' | 'promo' | 'seat' | 'pew' | 'pray' | 'vehicle' | 'ride' | 'riddle' | 'vote' | 'parties' | 'kiosk' | 'plot' | 'buildhere' | 'bed' | 'fix' | 'generator' | 'pet' | 'crane' | ChoreFocus;
 
 const HOP_BEST = 'noqublox-hop-best';
 
@@ -638,7 +645,6 @@ export class HouseEngine {
   private player?: Rig;
   /** The family (and visitors' characters): where each is now (`at`, `yaw`); the standing ones stroll about near their spot (`walk`). */
   private npcs: { id: CharacterId; char: Character; rig: Rig; spot: NpcSpot; obb?: OBB; baseQuat: THREE.Quaternion; visitor?: boolean; at: XYZ; yaw: number; walk?: { to: [number, number] | null; wait: number; phase: number; room: string | null } }[] = [];
-  private kitty?: THREE.Group;
   /** Other players in the shared world (explore mode): eased towards where they last said they were. */
   private remotes = new Map<string, Remote>();
   /** The shared world's connection, set by the game while you're in it: asks to put you in or out of a passenger seat. */
@@ -690,9 +696,16 @@ export class HouseEngine {
   private wasInCar = false;
   /** The HARD course's trophy: its stars are paid once a visit. */
   private hardDone = false;
-  /** The zoo's animals and the pets (zoo.ts); the dog you're petting stays still a moment. */
+  /** The zoo's animals and the fish (zoo.ts). */
   private animals: Animals | null = null;
-  private petting = { dog: -1, until: 0 };
+  /** Loma the bird, the dogs and the cat (petPals.ts), how good friends you are, and what they've said so far. */
+  private pals: PetPals | null = null;
+  private petMemory = loadPets();
+  private petLines = 0;
+  /** When talking last made you better friends, how long you've been out together, and where you were (your speed, for them). */
+  private petGrew = -9;
+  private petWalk = 0;
+  private petFrom: [number, number] = [0, 0];
   /** Screen 1's film (film.ts): redrawn a dozen times a second while you're near the cinema. */
   private film: { ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; last: number } | null = null;
   private hardSaid = false;
@@ -859,7 +872,7 @@ export class HouseEngine {
     this.buildSunset();
     if (isFestive(new Date())) this.buildChristmas();
     this.buildNewYearSign();
-    // the zoo, and the dogs at home
+    // the zoo
     this.animals = new Animals();
     this.animals.addSeaFish(SEA, 20);
     // the film on Screen 1 at Damodar Cinemas
@@ -875,6 +888,9 @@ export class HouseEngine {
       this.film = { ctx: cv.getContext('2d')!, tex, last: -1 };
     }
     this.scene.add(this.animals.group);
+    this.pals = new PetPals(bubbleSprite);
+    this.pals.onPals = (a, b) => this.petsMadeFriends(a, b);
+    this.scene.add(this.pals.group);
     this.buildZone();
     this.site.root.visible = this.mode === 'explore';
     this.scene.add(this.site.root);
@@ -1902,11 +1918,6 @@ export class HouseEngine {
         at: [...spot.pos] as XYZ, yaw: spot.yaw, walk: strolls ? { to: null, wait: 2 + Math.random() * 8, phase: 0, room } : undefined,
       });
     }
-    const k = cat();
-    k.position.set(CAT_SPOT.pos[0], CAT_SPOT.pos[1], CAT_SPOT.pos[2]);
-    k.rotation.y = CAT_SPOT.yaw;
-    this.scene.add(k);
-    this.kitty = k;
     this.setCharacter(this.char.id);
   }
 
@@ -3597,6 +3608,8 @@ export class HouseEngine {
   // ── run lifecycle ────────────────────────────────────────────────────────
   reset() {
     this.endTalk();
+    this.closePet();
+    this.pals?.allHome();
     this.leaveCar();
     this.parkCars();
     for (const [v, at] of this.sharedParked) if (!this.cars[v]?.hidden) this.carFree(v, at);
@@ -3825,6 +3838,98 @@ export class HouseEngine {
       else this.cb.onClothes?.();
     }
     this.applyLights();
+  }
+
+  // ── the pets (pets.ts, petPals.ts) ───────────────────────────────────────
+  private stepPets(dt: number) {
+    if (!this.pals) return;
+    const away = this.driving >= 0 || !!this.riding || this.craneOn;
+    const speed = dt > 0 ? Math.min(45, Math.hypot(this.pos[0] - this.petFrom[0], this.pos[1] - this.petFrom[1]) / dt) : 0;
+    this.petFrom = [this.pos[0], this.pos[1]];
+    this.pals.step(dt, { pos: this.pos, floor: this.floorY, yaw: this.yaw, speed, away, swimming: this.swimming, world: this.solid, bodies: () => this.shutDoorBodies() });
+    // every minute out together, you're a little better friends
+    const out = this.pals.pals.flatMap((p, i) => (p.mode === 'follow' ? [i] : []));
+    this.petWalk = out.length ? this.petWalk + dt : 0;
+    if (this.petWalk > 60) { this.petWalk = 0; for (const i of out) this.petGrow(i); }
+  }
+
+  /** P, or the 🐶 button: talk to the nearest pet that's out with you, or be told where they are. */
+  callPets() {
+    if (this.state !== 'playing' || !this.pals || this.talkingTo !== null) return;
+    if (this.pals.talking >= 0) { this.closePet(); return; }
+    if (this.driving >= 0 || this.riding || this.craneOn) { this.notice('🐾 Your pets are riding along. Get out to talk to them.'); return; }
+    const far = (i: number) => Math.hypot(this.pals!.pals[i].at[0] - this.pos[0], this.pals!.pals[i].at[2] - this.pos[1]);
+    const near = this.pals.pals.map((_, i) => i).filter((i) => this.pals!.pals[i].mode !== 'home' || far(i) < 6).sort((a, b) => far(a) - far(b))[0];
+    if (near === undefined) { this.notice('🐾 No pets with you yet. Loma is on her perch by the driveway, and Bingo, Snowy and Kitty are behind the house. Walk up and say hello!'); return; }
+    this.openPet(near);
+  }
+
+  private openPet(i: number) {
+    if (!this.pals) return;
+    this.endTalk();
+    this.pals.talking = i;
+    this.petSays(i, 'hello');
+    this.petCard(i);
+  }
+  closePet() {
+    if (!this.pals || this.pals.talking < 0) return;
+    this.pals.talking = -1;
+    this.cb.onPet?.(null);
+  }
+
+  private petLine = '';
+  private petSays(i: number, word: PetWord | 'lost') {
+    if (!this.pals) return;
+    const p = PALS[i];
+    this.petLine = reply(p.id, word, firstName(this.char), this.petLines++);
+    this.sfx.pet(p.kind);
+  }
+  private petCard(i: number) {
+    if (!this.pals) return;
+    const p = PALS[i], key = (o: PetInfo) => this.petMemory.pals.includes(pairKey(p.id, o.id));
+    this.cb.onPet?.({ index: i, info: p, line: this.petLine, hearts: heartsFor(this.petMemory.points[p.id] ?? 0), mode: this.pals.pals[i].mode, friends: PALS.filter((o) => o !== p && key(o)).map((o) => o.name), out: this.pals.pals.filter((q) => q.mode === 'follow').length });
+  }
+
+  /** You typed to the pet you're talking to. */
+  petTell(text: string) {
+    const got = understand(text);
+    if (got) this.petWord(got.word, got.all);
+    else if (this.pals && this.pals.talking >= 0) { const i = this.pals.talking; this.petSays(i, 'lost'); this.petCard(i); }
+  }
+  /** You said (or tapped) something to the pet you're talking to. `all`: to every pet nearby or out with you. */
+  petWord(word: PetWord, all = false) {
+    if (!this.pals || this.pals.talking < 0) return;
+    const i = this.pals.talking, mode = modeAfter(word);
+    const who = all ? this.pals.pals.flatMap((p, k) => (k === i || p.mode !== 'home' || Math.hypot(p.at[0] - this.pos[0], p.at[2] - this.pos[1]) < 14 ? [k] : [])) : [i];
+    for (const k of who) {
+      if (mode) this.pals.setMode(k, mode);
+      if (word === 'trick') this.pals.trick(k);
+      if (word === 'cuddle' || word === 'love' || word === 'friend') this.pals.love(k);
+    }
+    this.petSays(i, word);
+    if (this.time - this.petGrew > 3) { this.petGrew = this.time; this.petGrow(i); }
+    if (isOrder(word)) { this.pals.say(i, this.petLine); this.closePet(); }   // off you go: its answer in a bubble
+    else this.petCard(i);
+  }
+
+  private petGrow(i: number) {
+    const p = PALS[i], g = befriend(this.petMemory, p.id);
+    this.petMemory = g.memory;
+    savePets(g.memory);
+    if (!g.became) return;
+    this.pals?.love(i, 7);
+    this.sfx.golden();
+    if (g.became === 'best') this.chores.award(BEST_STARS);
+    this.notice(g.became === 'best' ? `💖 ${p.name} is your best friend! +${BEST_STARS} ⭐` : `❤️ ${p.name} is your friend now!`);
+  }
+  private petsMadeFriends(a: PetInfo['id'], b: PetInfo['id']) {
+    const key = pairKey(a, b);
+    if (!this.pals || this.petMemory.pals.includes(key)) return;
+    this.petMemory = { ...this.petMemory, pals: [...this.petMemory.pals, key] };
+    savePets(this.petMemory);
+    for (const id of [a, b]) this.pals.love(PALS.findIndex((p) => p.id === id), 5);
+    this.sfx.golden();
+    this.notice(`🐾 ${petInfo(a).name} and ${petInfo(b).name} are friends now!`);
   }
 
   /** The menu's answer (HouseGame closes its card): the dish to cook or what to order, or -1 for none. */
@@ -4099,10 +4204,7 @@ export class HouseEngine {
     } else if (f.kind === 'chore' || f.kind === 'tool' || f.kind === 'lock') {
       this.chores.interact(f.kind, f.index);
     } else if (f.kind === 'pet') {
-      this.petting = { dog: f.index, until: this.time + 4 };
-      this.cb.onSay?.([{ who: PETS[f.index].name, text: PETS[f.index].says }]);
-    } else if (f.kind === 'cat') {
-      this.cb.onSay?.([{ who: 'The cat', text: 'Purrr… (it flicks its tail and goes back to sleep)' }]);
+      this.openPet(f.index);
     } else if (f.kind === 'window') {
       const w = this.windows[f.index];
       w.target = w.target > 0.5 ? 0 : 1;
@@ -4126,6 +4228,7 @@ export class HouseEngine {
     if (code === 'KeyM' && !e.repeat) { this.toggleMap(); return; }
     if (code === 'KeyQ' && !e.repeat) { this.work(); return; }
     if (code === 'KeyR' && !e.repeat) { this.radioNext(); return; }
+    if (code === 'KeyP' && !e.repeat) { this.callPets(); return; }
     if (code === 'KeyV' && !e.repeat) { this.toggleView(); return; }
     if (code === 'Space') { if (!e.repeat) this.jump(); return; }
     if (code === 'KeyZ') { if (!e.repeat) this.toggleSit(); return; }
@@ -4218,6 +4321,7 @@ export class HouseEngine {
       m.receiveShadow = solid;
     });
     this.markPlayerShadow();
+    for (const p of this.pals?.pals ?? []) p.g.traverse((o) => { o.castShadow = false; });   // they move, and the shadows are only drawn now and then
     this.renderer.shadowMap.needsUpdate = true;
   }
 
@@ -4385,7 +4489,8 @@ export class HouseEngine {
     if (inCar !== this.wasInCar) { this.wasInCar = inCar; this.cb.onInCar?.(inCar); }
     if (this.mode === 'explore') this.stepFixIt(dt);
     this.stepSite();
-    if (this.animals) { if (this.time > this.petting.until) this.petting.dog = -1; this.animals.update(dt, this.time, this.petting.dog); }
+    this.animals?.update(dt, this.time);
+    this.stepPets(dt);
     if (this.film && CINEMA_SCREEN && this.time - this.film.last > 1 / 12 && Math.hypot(this.pos[0] - (CINEMA_SCREEN.x0 + CINEMA_SCREEN.x1) / 2, this.pos[1] - CINEMA_SCREEN.z) < 30) {
       this.film.last = this.time;
       drawFilm(this.film.ctx, 512, 256, this.time);
@@ -4702,8 +4807,8 @@ export class HouseEngine {
       }
     });
     this.npcs.forEach((n, i) => { if (n.rig.root.visible) consider('npc', i, n.at[0], n.at[2], 2.0); });
-    if (this.kitty) consider('cat', 0, CAT_SPOT.pos[0], CAT_SPOT.pos[2], 1.6);
-    if (this.animals && this.driving < 0) this.animals.pets.forEach((p, i) => consider('pet', i, p.w.x, p.w.z, 1.6, 0.3));
+    // the pets: one that's with you never gets in the way of a door or a person (P talks to it from anywhere)
+    if (this.pals && this.driving < 0) this.pals.pals.forEach((p, i) => { if (p.g.visible && Math.abs(p.at[1] - this.floorY) < 2.2) consider('pet', i, p.at[0], p.at[2], p.mode === 'follow' ? 3.8 : 2, p.mode === 'follow' ? -3 : 0.2); });
     const inside = roomAt(this.pos[0], this.pos[1]);
     if (inside && !inside.outside) this.windows.forEach((w, i) => {
       const mid = (w.spec.from + w.spec.to) / 2;
@@ -4778,8 +4883,7 @@ export class HouseEngine {
     if (b?.kind === 'window') { const w = this.windows[b.index]; text = `${key} · ${w.target > 0.5 ? 'Close' : 'Open'} the window`; }
     if (b?.kind === 'poster') text = `${key} · Read the poster: how a database index works`;
     if (b?.kind === 'npc') text = this.talkingTo === b.index ? `${key} · Say goodbye` : `${key} · Talk to ${firstName(this.npcs[b.index].char)}`;
-    if (b?.kind === 'cat') text = `${key} · Pet the cat`;
-    if (b?.kind === 'pet') text = `${key} · Pet ${PETS[b.index]?.name ?? 'the dog'} 🐶`;
+    if (b?.kind === 'pet') text = `${key} · Talk to ${PALS[b.index].name} ${PALS[b.index].emoji}`;
     if (b?.kind === 'vehicle') text = `${key} · Drive the ${this.cars[b.index].spec.name}`;
     if (b?.kind === 'ride') {
       const id = this.rideTargets[b.index], r = id ? this.remotes.get(id) : undefined;
@@ -5126,6 +5230,10 @@ export class HouseEngine {
   /** For the dev-only debug hook in HouseGame. */
   debug() {
     return {
+      /** The pets: where each one is and what it's doing; talk to one; say something to it. */
+      pets: () => ({ talking: this.pals?.talking, memory: this.petMemory, list: this.pals?.pals.map((p) => ({ id: p.info.id, at: p.at.map((n) => +n.toFixed(2)), mode: p.mode, air: +p.air.toFixed(2), going: +p.going.toFixed(2) })) }),
+      openPet: (i: number) => this.openPet(i),
+      petTell: (t: string) => this.petTell(t),
       /** `feet`: land on the floor at that height where floors overlap (upstairs at Garden City). */
       teleport: (x: number, z: number, yaw?: number, feet?: number) => { this.pos = [x, z]; this.floorY = feet === undefined ? heightAt(x, z) : floorAt(x, z, feet); this.air = false; this.vy = 0; if (yaw !== undefined) this.yaw = yaw; },
       jump: () => this.jump(),
