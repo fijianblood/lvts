@@ -8,9 +8,10 @@ export default function Footer() {
     <>
       <div style={{ maxWidth: 700, margin: '3rem auto 0', padding: '0 1.5rem' }}>
         <img
-          src={`${import.meta.env.BASE_URL}payment-methods.png`}
+          src={`${import.meta.env.BASE_URL}payment-methods.webp`}
+          width={1400} height={196} loading="lazy" decoding="async"
           alt="Accepted payment methods: Visa, Amex, MasterCard, M-PAiSA, MyCash"
-          style={{ width: '100%', display: 'block', borderRadius: 10 }}
+          style={{ width: '100%', height: 'auto', display: 'block', borderRadius: 10 }}
         />
       </div>
 

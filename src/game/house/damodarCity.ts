@@ -52,8 +52,8 @@ const BSP_GREEN = '#0f8a43';
 const BONDWELL_RED = '#e3262b';
 /** Digicel's and Vodafone's shops: their red, the board their logo sits on, and the hidden reward card (promos.ts). */
 const TELCO = {
-  digicel: { name: 'Digicel', red: '#c4001a', logo: 'logo/digicel.png@#c4001a', logoBoard: '#c4001a' },
-  vodafone: { name: 'Vodafone', red: '#e60000', logo: 'logo/vodafone.png', logoBoard: '#ffffff' },
+  digicel: { name: 'Digicel', red: '#c4001a', logo: 'logo/digicel.webp@#c4001a', logoBoard: '#c4001a' },
+  vodafone: { name: 'Vodafone', red: '#e60000', logo: 'logo/vodafone.webp', logoBoard: '#ffffff' },
 } as const;
 const CARD_GOLD = '#f2c230';
 
@@ -88,8 +88,8 @@ export function damodarCity(y: number): { rooms: Room[]; barriers: Barrier[]; pr
   add(
     box(px0, y, R + 0.2, px1, y + 4.2, R + 0.6, SLATE, true),
     box(px0 - 0.1, y + 4.2, R + 0.15, px1 + 0.1, y + 5.0, R + 0.65, '#3f4d5e', false, { tex: 'dcname:-z' }),
-    box(px0 + 0.1, y + 3.05, R + 0.14, px1 - 0.1, y + 4.05, R + 0.66, '#d61f26', false, { tex: 'logo/damodar-cinemas.png@#070707:-z' }),
-    box(px0 + 0.1, y + 1.9, R + 0.14, px1 - 0.1, y + 2.9, R + 0.66, BSP_GREEN, false, { tex: 'logo/bsp.png:-z' }),
+    box(px0 + 0.1, y + 3.05, R + 0.14, px1 - 0.1, y + 4.05, R + 0.66, '#d61f26', false, { tex: 'logo/damodar-cinemas.webp@#070707:-z' }),
+    box(px0 + 0.1, y + 1.9, R + 0.14, px1 - 0.1, y + 2.9, R + 0.66, BSP_GREEN, false, { tex: 'logo/bsp.webp:-z' }),
     box(px0 + 0.1, y + 0.75, R + 0.14, px1 - 0.1, y + 1.75, R + 0.66, '#ffffff', false, { tex: 'dcsoon:-z' }),
   );
   const mid = (in0 + in1) / 2 + 1;
@@ -168,9 +168,9 @@ export function damodarCity(y: number): { rooms: Room[]; barriers: Barrier[]; pr
     };
     add(
       box(u + 0.25, y + 3.3, F, u1 - 0.25, y + 3.5, F + 0.06, RED),                                       // the fascia over the door
-      box(u + 0.4, y + 1.1, F - 0.03, u + 1.95, y + 1.68, F - 0.01, '#ffffff', false, { tex: 'logo/bondwell.png:-z' }),   // in the window
+      box(u + 0.4, y + 1.1, F - 0.03, u + 1.95, y + 1.68, F - 0.01, '#ffffff', false, { tex: 'logo/bondwell.webp:-z' }),   // in the window
       box(u + 0.08, y, Z - 0.25, u1 - 0.08, y + 3.5, Z - 0.2, RED),                                       // the red back wall
-      box(u + 0.9, y + 2.05, Z - 0.28, u1 - 0.9, y + 2.9, Z - 0.25, '#ffffff', false, { tex: 'logo/bondwell.png:-z' }),
+      box(u + 0.9, y + 2.05, Z - 0.28, u1 - 0.9, y + 2.9, Z - 0.25, '#ffffff', false, { tex: 'logo/bondwell.webp:-z' }),
       // the counter, a till and a screen
       box(u + 0.6, y, 66.0, u1 - 0.6, y + 1.05, 66.7, '#f4f4f2', true), box(u + 0.6, y + 0.25, 65.98, u1 - 0.6, y + 0.85, 66.0, RED),
       box(u + 0.55, y + 1.05, 65.95, u1 - 0.55, y + 1.1, 66.75, DARKG),
@@ -226,7 +226,7 @@ export function damodarCity(y: number): { rooms: Room[]; barriers: Barrier[]; pr
       box(u1 - 0.2, y + 0.9, 59.8, u1 - 0.12, y + 2.6, 64.4, '#eef0f2'),
       // LvTS's reward on the west wall, and the wallet it pays by over it
       box(u + 0.1, y + 1.15, 59.6, u + 0.16, y + 2.55, 61.8, '#ffffff', false, { tex: `promo-${id}:+x` }),
-      box(u + 0.1, y + 2.62, 59.95, u + 0.16, y + 3.12, 61.45, '#ffffff', false, { tex: `logo/${id === 'digicel' ? 'mycash' : 'mpaisa'}.png:+x` }),
+      box(u + 0.1, y + 2.62, 59.95, u + 0.16, y + 3.12, 61.45, '#ffffff', false, { tex: `logo/${id === 'digicel' ? 'mycash' : 'mpaisa'}.webp:+x` }),
       // lights
       box(m - 0.8, y + 3.44, 61.5, m + 0.8, y + 3.48, 61.9, '#fffdf5', false, { emissive: true }),
       box(m - 0.8, y + 3.44, 64.5, m + 0.8, y + 3.48, 64.9, '#fffdf5', false, { emissive: true }),
@@ -289,7 +289,7 @@ export function damodarCity(y: number): { rooms: Room[]; barriers: Barrier[]; pr
     // its sign on the balustrade, its upstairs window (a poster in some)
     const telco = k === P.digicel ? TELCO.digicel : k === P.vodafone ? TELCO.vodafone : null;
     const shop = DC_SHOPS[free.indexOf(k)];
-    const sign = k === P.bsp ? 'logo/bsp.png' : k === P.bondwell ? 'logo/bondwell.png' : telco ? telco.logo : shop ? `ns-${shop.id}` : 'dcsoon';
+    const sign = k === P.bsp ? 'logo/bsp.webp' : k === P.bondwell ? 'logo/bondwell.webp' : telco ? telco.logo : shop ? `ns-${shop.id}` : 'dcsoon';
     add(box(u + 0.9, y + 3.86, W - 0.03, u1 - 0.9, y + 4.62, W, k === P.bsp ? BSP_GREEN : telco ? telco.logoBoard : '#ffffff', false, { tex: `${sign}:-z` }));
     add(box(u + 0.3, y + 3.95, F - 0.04, u1 - 0.3, y + 6.7, F, k % 3 ? DARK_GLASS : '#bfd6e0'));
     if (k % 2 === 0) add(box(u + 1.5, y + 4.6, F - 0.06, u1 - 1.5, y + 5.6, F - 0.04, '#ffffff', false, { tex: `${shop ? `ns-${shop.id}` : 'dcsoon'}:-z` }));
@@ -330,7 +330,7 @@ export function damodarCity(y: number): { rooms: Room[]; barriers: Barrier[]; pr
     box(bmid - 1.06, y, F - 0.02, bmid - 1.0, y + 2.4, F + 0.08, '#3b3f44'), box(bmid + 1.0, y, F - 0.02, bmid + 1.06, y + 2.4, F + 0.08, '#3b3f44'),
     box(bx0 + 0.25, y + 3.3, F, bx1 - 0.25, y + 3.5, F + 0.06, BSP_GREEN),
     box(bx0 + 0.08, y, Z - 0.25, bx1 - 0.08, y + 3.5, Z - 0.2, BSP_GREEN),
-    box(bx0 + 1.1, y + 2.0, Z - 0.28, bx1 - 1.1, y + 2.9, Z - 0.25, '#ffffff', false, { tex: 'logo/bsp.png:-z' }),
+    box(bx0 + 1.1, y + 2.0, Z - 0.28, bx1 - 1.1, y + 2.9, Z - 0.25, '#ffffff', false, { tex: 'logo/bsp.webp:-z' }),
     box(bx0 + 0.6, y, 66.0, bx1 - 0.6, y + 1.05, 66.7, WHITE, true), box(bx0 + 0.6, y + 0.25, 65.98, bx1 - 0.6, y + 0.85, 66.0, BSP_GREEN),
     box(bx0 + 0.55, y + 1.05, 65.95, bx1 - 0.55, y + 1.1, 66.75, '#3b3f44'), box(bx0 + 0.6, y + 1.1, 66.3, bx1 - 0.6, y + 1.6, 66.32, '#d6ecf3'),
     ...[59.4, 60.5].flatMap((z) => [
@@ -361,7 +361,7 @@ export function damodarCity(y: number): { rooms: Room[]; barriers: Barrier[]; pr
     box(cdoor.x0 - 0.06, y, F - 0.03, cdoor.x0, y + 2.46, F + 0.18, '#9aa0a6'), box(cdoor.x1, y, F - 0.03, cdoor.x1 + 0.06, y + 2.46, F + 0.18, '#9aa0a6'),
     box(cdoor.x0 - 0.06, y + 2.4, F - 0.03, cdoor.x1 + 0.06, y + 2.46, F + 0.18, '#9aa0a6'),
     box(cin + 1.2, y + 0.6, F - 0.04, cin + 3.4, y + 3.0, F - 0.02, '#f3d36b'), box(x1 - 3.4, y + 0.6, F - 0.04, x1 - 1.2, y + 3.0, F - 0.02, '#f3d36b'),
-    box(cin + 1.5, y + 8.1, F - 0.06, x1 - 1.5, y + 9.7, F - 0.02, '#d61f26', false, { tex: 'logo/damodar-cinemas.png@#070707:-z' }),
+    box(cin + 1.5, y + 8.1, F - 0.06, x1 - 1.5, y + 9.7, F - 0.02, '#d61f26', false, { tex: 'logo/damodar-cinemas.webp@#070707:-z' }),
     lvtsPlaque(x1 - 1.1, y + 1.25, F - 0.005),
     // the lobby: a red carpet, the ticket counter, the candy bar and popcorn, posters, benches, the doors to the screens
     box(ci0, y + 0.004, cf, ci1, y + 0.016, PZ, '#6b1d24'),

@@ -125,7 +125,7 @@ function TreasureModal({ onClose }: { onClose: () => void }) {
         }}
       >
         <img
-          src={`${import.meta.env.BASE_URL}treasure-victory.png`}
+          src={`${import.meta.env.BASE_URL}treasure-victory.webp`}
           alt=""
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
         />

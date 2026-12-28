@@ -95,13 +95,26 @@ function pageFiles(base: string): Plugin {
   return {
     name: 'lvts-page-files',
     apply: 'build',
-    writeBundle(options) {
+    writeBundle(options, bundle) {
+      // Each page's address fetches that page's own code straight away, rather than after the main file has run and asked for it.
+      const app = readFileSync('src/App.tsx', 'utf8')
+      const chunks = Object.values(bundle).filter((c) => c.type === 'chunk')
+      const entry = chunks.find((c) => c.isEntry)
+      const preload = (id: string) => {
+        const name = id.startsWith('post-') ? 'BlogPostPage' : app.match(new RegExp(`case '${id}':[^<]*(?:<Suspense[^\\n]*?>\\s*)?[^\\n]*?<(\\w+Page)\\b`))?.[1]
+        const own = name && chunks.find((c) => c.facadeModuleId?.endsWith(`/src/pages/${name}.tsx`))
+        if (!own || own === entry) return ''
+        const files = [own.fileName, ...own.imports].filter((f) => f !== entry?.fileName && !entry?.imports.includes(f))
+        return [...files.map((f) => `    <link rel="modulepreload" crossorigin href="${base}${f}" />`),
+          ...[...(own.viteMetadata?.importedCss ?? [])].map((f) => `    <link rel="stylesheet" crossorigin href="${base}${f}" />`)].join('\n')
+      }
       const out = options.dir ?? 'dist'
       const shell = readFileSync(join(out, 'index.html'), 'utf8')
       for (const r of ROUTES) {
         const dir = r.slug ? join(out, r.slug) : out
         mkdirSync(dir, { recursive: true })
-        writeFileSync(join(dir, 'index.html'), pageHtml(shell, r))
+        const links = r.id === 'home' ? '' : preload(r.id)
+        writeFileSync(join(dir, 'index.html'), links ? pageHtml(shell, r).replace('</head>', () => `${links}\n  </head>`) : pageHtml(shell, r))
       }
       // GitHub Pages sends this (with a "not found" status) for any address that isn't a page.
       // The app then shows the home page.
@@ -225,7 +238,7 @@ export default defineConfig(({ mode }) => {
           // precached — they're cached lazily via runtimeCaching below the
           // first time they're actually requested, so a first-time visitor
           // isn't forced to download megabytes of code/media they never use.
-          globPatterns: ['index.html', 'favicon.png', 'pwa-192.png', 'pwa-512.png', 'apple-touch-icon.png', 'assets/index-*.js', 'assets/index-*.css'],
+          globPatterns: ['index.html', 'favicon.png', 'pwa-192.png', 'pwa-512.png', 'apple-touch-icon.png', 'assets/index-*.js', 'assets/index-*.css', 'assets/{rolldown-runtime,jsx-runtime,createLucideIcon,loader-circle}-*.js'],
           navigateFallback: `${base}index.html`,
           // Don't hijack direct navigations to real static files (images, videos,
           // pdfs, etc — anything with a file extension) — only fall back to the
@@ -244,7 +257,7 @@ export default defineConfig(({ mode }) => {
               handler: 'CacheFirst',
               options: {
                 cacheName: 'lvts-assets',
-                expiration: { maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 * 365 },
+                expiration: { maxEntries: 90, maxAgeSeconds: 60 * 60 * 24 * 365 },
                 cacheableResponse: { statuses: [0, 200] },
               },
             },

@@ -218,14 +218,14 @@ export function gardenCity(y: number): { rooms: Room[]; barriers: Barrier[]; pro
       box(u + 0.1, y + 0.002, fz, u1 - 0.1, y + 0.014, Bk - 0.2, '#ecebe8'),                                    // a finished floor
       box(u + 0.1, y, fz, u + 0.14, y + 3.48, Bk - 0.2, '#f4f4f2'), box(u1 - 0.14, y, fz, u1 - 0.1, y + 3.48, Bk - 0.2, '#f4f4f2'),
       box(u + 0.1, y, Bk - 0.24, u1 - 0.1, y + 3.48, Bk - 0.2, RED_W),                                          // red back wall
-      box(u + 1.0, y + 2.0, Bk - 0.27, u1 - 1.0, y + 2.9, Bk - 0.24, '#ffffff', false, { tex: 'logo/westpac.png:-z' }),
+      box(u + 1.0, y + 2.0, Bk - 0.27, u1 - 1.0, y + 2.9, Bk - 0.24, '#ffffff', false, { tex: 'logo/westpac.webp:-z' }),
       // the shopfront: glass either side of an open doorway, a white band with the logo
       box(u + 0.25, y, fz, mid - 0.9, y + 2.7, fz + 0.06, '#bfe0ee', true), box(mid + 0.9, y, fz, u1 - 0.25, y + 2.7, fz + 0.06, '#bfe0ee', true),
       box(mid - 0.9, y + 2.3, fz, mid + 0.9, y + 2.7, fz + 0.06, '#bfe0ee'),                  // over the double glass doors (below)
       box(mid - 0.95, y, fz - 0.02, mid - 0.85, y + 2.7, fz + 0.08, '#3b3f44'), box(mid + 0.85, y, fz - 0.02, mid + 0.95, y + 2.7, fz + 0.08, '#3b3f44'),
       box(u + 0.25, y + 2.7, fz - 0.04, u1 - 0.25, y + 3.48, fz + 0.06, '#ffffff'),
-      box(u + 0.6, y + 2.76, fz - 0.07, u1 - 0.6, y + 3.42, fz - 0.04, '#ffffff', false, { tex: 'logo/westpac.png:-z' }),
-      box(u + 0.6, y + 3.42, W - 0.09, u1 - 0.6, y + 3.88, W - 0.06, '#ffffff', false, { tex: 'logo/westpac.png:-z' }),   // on the canopy's edge too
+      box(u + 0.6, y + 2.76, fz - 0.07, u1 - 0.6, y + 3.42, fz - 0.04, '#ffffff', false, { tex: 'logo/westpac.webp:-z' }),
+      box(u + 0.6, y + 3.42, W - 0.09, u1 - 0.6, y + 3.88, W - 0.06, '#ffffff', false, { tex: 'logo/westpac.webp:-z' }),   // on the canopy's edge too
       // the counter along the back, with a glass screen
       box(u + 0.6, y, 53.6, u1 - 0.6, y + 1.05, 54.3, '#f4f4f2', true), box(u + 0.6, y + 0.25, 53.58, u1 - 0.6, y + 0.85, 53.6, RED_W),
       box(u + 0.55, y + 1.05, 53.55, u1 - 0.55, y + 1.1, 54.35, '#3b3f44'), box(u + 0.6, y + 1.1, 53.9, u1 - 0.6, y + 1.6, 53.92, '#d6ecf3'),

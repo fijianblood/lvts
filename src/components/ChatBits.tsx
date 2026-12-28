@@ -1,8 +1,10 @@
-import type { ReactNode } from 'react';
-import ReactMarkdown from 'react-markdown';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { type ChatMessage, markdownComponents, timeOf } from '../lib/lvtsChat';
 import { BubbleFiles } from './ChatComposer';
 import LomaAvatar from './LomaAvatar';
+
+// Fetched with the first reply shown: it's big, and most visits never open the chat.
+const ReactMarkdown = lazy(() => import('react-markdown'));
 
 // Pieces of Loma's chat that the visitor's window and LvTS's desk share.
 
@@ -18,7 +20,7 @@ export function MessageRow({ message: m, mine, children }: { message: ChatMessag
       <div className="lc-card">
         {human && !mine && <div className="lc-who">Human · {m.name}</div>}
         {photo ? <a href={photo} target="_blank" rel="noopener noreferrer"><img className="lc-photo" src={photo} alt={m.files![0].name} /></a> : m.files && <BubbleFiles files={m.files} />}
-        {markdown ? <div className="lc-md"><ReactMarkdown components={markdownComponents}>{m.text}</ReactMarkdown></div>
+        {markdown ? <div className="lc-md"><Suspense fallback={<span className="lc-plain">{m.text.replace(/[*_`#]/g, '')}</span>}><ReactMarkdown components={markdownComponents}>{m.text}</ReactMarkdown></Suspense></div>
           : m.text && <div className={`lc-plain${m.streaming ? ' lc-typing' : ''}`}>{m.text}</div>}
         {children}
         {m.failed && <div className="lc-failed" role="alert">Not sent. {m.failed}</div>}

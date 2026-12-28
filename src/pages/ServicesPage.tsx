@@ -124,7 +124,7 @@ export default function ServicesPage() {
           <div ref={flyerRef} className="fade-in">
             <div style={{ fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase', color: '#2563eb', marginBottom: '1rem' }}>Repair Flyer</div>
             <div className="card-3d" style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid #e2e8f0' }}>
-              <img src={`${import.meta.env.BASE_URL}laptop-flyer.jpg`} alt="Laptop Repair Services" style={{ width: '100%', display: 'block' }} />
+              <img src={`${import.meta.env.BASE_URL}laptop-flyer.webp`} alt="Laptop Repair Services" style={{ width: '100%', display: 'block' }} />
             </div>
             <div style={{ marginTop: '1.5rem', background: 'linear-gradient(135deg,rgba(37,99,235,0.12),rgba(6,182,212,0.04))', border: '1px solid rgba(37,99,235,0.2)', borderRadius: 12, padding: '1.2rem' }}>
               <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: '0.25rem' }}>Laptop/Computer/Printer</div>
