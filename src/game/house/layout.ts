@@ -21,6 +21,7 @@ import { DAMODAR_CITY, damodarCity } from './damodarCity.ts';
 import { LOMA, lomaCastle } from './playground.ts';
 import { treehouse } from './treehouse.ts';
 import { pollingPlace } from './pollingPlace.ts';
+import { electionHouse, ELECTION_HOUSE } from './electionHouse.ts';
 import { shopInsides, SHOP_DOOR_GAPS } from './shopInsides.ts';
 import { LOOKOUT, LOOKOUT_PATH, climb } from './towers.ts';
 import { mihrabIn, minbarAt, prayerMats, sides, type Mat } from './qibla.ts';
@@ -335,6 +336,9 @@ PLATFORMS.push(...PLAY.platforms);
 /** The Noqublox polling place, by the road just east of the gate (pollingPlace.ts). */
 const POLL = pollingPlace();
 PLATFORMS.push(POLL.platform);
+/** The Election House, just past the playground: every registered party, shown the same way (electionHouse.ts). */
+export const EHOUSE = electionHouse(groundY(ELECTION_HOUSE.z1));
+PLATFORMS.push(EHOUSE.platform);
 /** The playground's benches and swings and the treehouse's bean bags, which you sit on with E. */
 export const SEATS = [...PLAY.seats, ...TREEHUT.seats];
 /** The playground's swings (the engine draws them: they move). */
@@ -511,6 +515,7 @@ export const ROOMS: Room[] = [
   // Loma Castle Playground: the bouncy castle, the slide, the playground round them
   ...PLAY.rooms,
   POLL.room,
+  EHOUSE.room,
 ];
 
 // The house footprint (interior faces of the exterior walls sit 0.1 inside these).
@@ -901,6 +906,7 @@ export const BARRIERS: Barrier[] = [
   { a: [SHOP_ROW.x1 + 0.4, 31.6], b: [LOOKOUT_PATH.x0, 31.6], kind: 'low', h: 0.9, t: 0.2, mode: 'explore' },
   { a: [LOOKOUT_PATH.x1, 31.6], b: [MASJID.x - MASJID.w / 2, 31.6], kind: 'low', h: 0.9, t: 0.2, mode: 'explore' },
   ...LOOK.barriers,                                                                                            // the lookout tower: its walls, and the rails up its stairs
+  ...EHOUSE.barriers,
   ...POLL.barriers,
   ...PLAY.barriers,                                                                                            // Loma Castle Playground: its fence, the castle's walls, the slide's
   ...WORSHIP.barriers,                                                                                         // the temple's and the masjid's walls (gates open with E)
@@ -908,7 +914,9 @@ export const BARRIERS: Barrier[] = [
   ...CAMPUS.barriers,                                                                                          // the road goes on into the USP campus
   { a: [SIDE_ROAD.x0, SIDE_ROAD.z0], b: [SIDE_ROAD.x0, 22.3], kind: 'low', h: 0.9, t: 0.2, mode: 'explore' },   // walls along the side road
   // (open opposite Loma Castle Playground's gate)
-  { a: [SIDE_ROAD.x1, SIDE_ROAD.z0], b: [SIDE_ROAD.x1, LOMA.gate[0]], kind: 'low', h: 0.9, t: 0.2, mode: 'explore' },
+  // (open in front of the Election House, and at the playground's gate)
+  { a: [SIDE_ROAD.x1, SIDE_ROAD.z0], b: [SIDE_ROAD.x1, (ELECTION_HOUSE.z0 + ELECTION_HOUSE.z1) / 2 - 1.9], kind: 'low', h: 0.9, t: 0.2, mode: 'explore' },
+  { a: [SIDE_ROAD.x1, (ELECTION_HOUSE.z0 + ELECTION_HOUSE.z1) / 2 + 1.9], b: [SIDE_ROAD.x1, LOMA.gate[0]], kind: 'low', h: 0.9, t: 0.2, mode: 'explore' },
   { a: [SIDE_ROAD.x1, LOMA.gate[1]], b: [SIDE_ROAD.x1, 22.3], kind: 'low', h: 0.9, t: 0.2, mode: 'explore' },
 
   // ── places you unlock with stars from chores (each has one way in, shut by a lock until then) ──
@@ -1053,6 +1061,7 @@ PROPS.push(
   ...WORSHIP.props,
   ...LOOK.props,
   ...PLAY.props,
+  ...EHOUSE.props,
   ...POLL.props,
 
   // the way out: a green sign on the gate pillar

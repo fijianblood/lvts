@@ -11,6 +11,7 @@
 // anyone's real home. Public places are modelled on drone photos of the area.
 import { MCFARLANE, SIDE_ROAD, NEIGHBOURS, MASJID, TEMPLE } from './layout.ts';
 import { LOMA } from './playground.ts';
+import { ELECTION_HOUSE } from './electionHouse.ts';
 import { SHOP_ROW } from './shops.ts';
 import { GARDEN_CITY } from './gardenCity.ts';
 import { USP, USP_BUILDINGS, USP_NORTH, USP_TREES, USP_SIGN } from './uspCampus.ts';
@@ -152,6 +153,7 @@ const taken: Box[] = [
   { x0: USP.x0, x1: USP.x1, z0: USP.z0, z1: USP.z1 },                                                      // the USP campus grounds
   ...(DAMODAR_CITY ? [{ x0: DAMODAR_CITY.x0 - 0.5, x1: DAMODAR_CITY.x1 + 0.5, z0: 31.6, z1: DAMODAR_CITY.z1 + 1 }] : []),   // Damodar City
   { x0: SIDE_ROAD.x0 - 0.5, x1: SIDE_ROAD.x1 + 0.5, z0: SIDE_ROAD.z0 - 1, z1: 22.5 },
+  { x0: SIDE_ROAD.x1, x1: ELECTION_HOUSE.x1 + 1, z0: ELECTION_HOUSE.z0 - 1, z1: ELECTION_HOUSE.z1 + 1 },   // the Election House, past the playground
   { x0: 92, x1: 114, z0: -34, z1: 22 },                                      // the church grounds
   { x0: SIDE_ROAD.x1, x1: LOMA.x1 + 1, z0: LOMA.z0 - 1, z1: LOMA.z1 + 0.5 }, // Loma Castle Playground, and the way to it from the side road
 ];
