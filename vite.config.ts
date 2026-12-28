@@ -12,6 +12,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { encodePrizeCodes } from './src/game/house/prizeCodec.ts'
 import { SHOP_PROMOS, PROMO_CODE } from './src/game/house/promos.ts'
 import { LISTED_ROUTES, ROUTES, SITE_URL, canonicalFor, ogImageFor, pathFor, type PageRoute } from './src/data/routes.ts'
+import { NOQUBLOX_HEAD } from './src/data/noqubloxApp.ts'
 import { BLOG_POSTS, type BlogPost } from './src/data/blogPosts.ts'
 
 /**
@@ -86,6 +87,14 @@ function pageFiles(base: string): Plugin {
     html = swap(html, tag('name', 'twitter:image'), `<meta name="twitter:image" content="${img}" />`, 'twitter:image')
     // The desk installs as its own app (public/desk.webmanifest), so a tapped alert opens the desk.
     if (r.id === 'loma-desk') html = swap(html, /<link rel="manifest" href="[^"]*"/, `<link rel="manifest" href="${base}desk.webmanifest"`, 'manifest link')
+    // The game's page installs as an app of its own too, "Noqublox", which opens with no browser bars.
+    if (r.id === 'house-play') {
+      for (const h of NOQUBLOX_HEAD) {
+        const line = `<${h.tag} ${h.key[0]}="${h.key[1]}" ${h.attr}="${h.value.replace(/^\.\//, base)}" />`
+        const re = new RegExp(`<${h.tag} ${h.key[0]}="${h.key[1]}"[^>]*>`)
+        html = re.test(html) ? html.replace(re, () => line) : html.replace('</title>', () => `</title>\n    ${line}`)
+      }
+    }
     if (r.index === false) html = html.replace('</title>', '</title>\n    <meta name="robots" content="noindex" />')
     const schema = schemaFor(r)
     if (schema) html = html.replace('</head>', () => `  <script type="application/ld+json">${JSON.stringify(schema).replace(/</g, '\\u003c')}</script>\n  </head>`)
@@ -246,8 +255,8 @@ export default defineConfig(({ mode }) => {
           // target="_blank" link straight to e.g. /lvts/rammap.png gets
           // intercepted as a navigation and incorrectly redirected to index.html.
           // The same goes for the standalone pages, at the address Cloudflare redirects them to (no ".html").
-          // The desk page comes from the server too, because it has its own manifest.
-          navigateFallbackDenylist: [/\.[a-zA-Z0-9]{2,5}$/, addressPattern(`${base}loma-desk`), ...standalonePages().map((f) => addressPattern(base + f.replace(/\.html$/, '')))],
+          // The desk page and the game's own page come from the server too, because each has its own manifest.
+          navigateFallbackDenylist: [/\.[a-zA-Z0-9]{2,5}$/, addressPattern(`${base}loma-desk`), addressPattern(`${base}noqublox/play`), ...standalonePages().map((f) => addressPattern(base + f.replace(/\.html$/, '')))],
           runtimeCaching: [
             {
               // Any other hashed JS/CSS chunk (dynamic imports like jspdf,

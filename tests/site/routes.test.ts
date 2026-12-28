@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { NOQUBLOX_HEAD } from '../../src/data/noqubloxApp.ts';
 import { LISTED_ROUTES, ROUTES, SITE_URL, canonicalFor, pageFromPath, pathFor, routeById } from '../../src/data/routes.ts';
 
 const BASES = ['/lvts/', '/'];
@@ -67,6 +68,15 @@ test('Noqublox plays on its own page, and Google is sent to the page about it', 
   assert.equal(pageFromPath('/noqublox/', '/'), 'house');
   assert.equal(routeById('house-play')?.index, false);
   assert.ok(LISTED_ROUTES.some((r) => r.id === 'house') && !LISTED_ROUTES.some((r) => r.id === 'house-play'));
+});
+
+test("the game's page installs as its own app, Noqublox, with no browser bars", () => {
+  const m = JSON.parse(readFileSync('public/noqublox.webmanifest', 'utf8'));
+  assert.equal(m.display, 'fullscreen');
+  assert.equal(m.start_url, `./${routeById('house-play')?.slug}/`);
+  assert.ok(m.start_url.startsWith(m.scope));
+  for (const i of m.icons) assert.ok(existsSync(`public/${i.src}`), i.src);
+  for (const h of NOQUBLOX_HEAD) if (h.value.startsWith('./')) assert.ok(existsSync(`public/${h.value}`), h.value);
 });
 
 test('no page address would overwrite a file in public/', () => {

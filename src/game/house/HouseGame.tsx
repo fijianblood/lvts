@@ -31,6 +31,7 @@ import { sendWaiting } from './voteBox.ts';
 import { PartyCard } from './PartyCard.tsx';
 import { PetTalk } from './PetTalk.tsx';
 import { VoteCard } from './VoteCard.tsx';
+import { WholeScreen } from './WholeScreen.tsx';
 import { readOutfits, saveOutfit, outfitOf, wearing, type Outfit } from './outfits.ts';
 
 // Drive around Suva (OpenStreetMap, the Monsta Autocare car wash): only loaded when someone asks for it
@@ -1348,6 +1349,7 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
               <button type="button" className="hh-btn" onClick={() => play('hunt')}>Start the hunt as {firstName(me)} →</button>
               <button type="button" className="hh-btn hh-btn-explore" onClick={() => play('explore')}>🏘️ Explore the neighbourhood</button>
             </div>
+            {solo && <WholeScreen />}
             <div className="hh-start-row hh-suva-row">
               <button type="button" className="hh-btn hh-btn-suva" onClick={() => openSuva()}>🚗 Drive around Suva</button>
               <button type="button" className="hh-btn hh-btn-carwash" onClick={() => openSuva('monsta-autocare')}>🧽 Monsta Autocare car wash</button>
@@ -1532,8 +1534,25 @@ body.hh-playing .dock, body.hh-playing .lvts-chat-bubble { opacity: 0 !important
 .hh-wrap.hh-rotated .hh-rotor { inset: auto; top: 0; left: 0; width: 100vh; width: 100dvh; height: 100vw; transform-origin: top left; transform: translateX(100vw) rotate(90deg); }
 .hh-rotate.on { background: #2563eb; }
 /* turned to landscape on a phone held upright: lay the corner buttons out along the top, left of the map, clear of the touch buttons */
-.hh-wrap.hh-rotated .hh-corner { top: 12px; bottom: auto; right: 144px; flex-direction: row; }
-.hh-wrap.hh-rotated .hh-pills { max-width: calc(100% - 420px); }
+.hh-wrap.hh-rotated .hh-corner { top: 12px; bottom: auto; right: 144px; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; width: 204px; }
+.hh-wrap.hh-rotated .hh-pills { max-width: calc(100% - 372px); }
+/* lying down there's little height: the prompt goes above the thumb's hint, clear of the pills */
+.hh-wrap.hh-rotated .hh-prompt, .hh-wrap.hh-is-touch.hh-short .hh-prompt { top: auto; bottom: 62px; max-width: calc(100% - 300px); }
+.hh-wrap.hh-rotated .hh-explore-pill { display: none; }
+/* on its own page the game runs to the edges of the screen; its buttons keep clear of the camera and the home bar */
+.hh-solo { --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px); }
+.hh-solo.hh-rotated { --st: env(safe-area-inset-right, 0px); --sr: env(safe-area-inset-bottom, 0px); --sb: env(safe-area-inset-left, 0px); --sl: env(safe-area-inset-top, 0px); }
+.hh-solo .hh-hud, .hh-solo .sv-root { inset: var(--st) var(--sr) var(--sb) var(--sl); }
+.hh-solo .hh-touch-buttons { margin: 0 var(--sr) var(--sb) 0; }
+.hh-solo .hh-touch-hint { margin: 0 0 var(--sb) var(--sl); }
+.hh-solo .hh-overlay { padding: calc(16px + var(--st)) calc(16px + var(--sr)) calc(16px + var(--sb)) calc(16px + var(--sl)); }
+.hh-solo .hh-info { margin: var(--st) 0 0 var(--sl); }
+.hh-whole { margin: 0 0 1rem; }
+.hh-btn-whole { width: 100%; background: #0f172a; }
+.hh-whole-steps { margin-top: 8px; padding: 10px 14px; border-radius: 12px; background: #f1f5f9; color: #334155; font-size: 0.86rem; line-height: 1.5; text-align: left; }
+.hh-whole-steps ol { margin: 6px 0 0; padding-left: 1.2rem; list-style: decimal; }
+.hh-whole-steps li { margin-bottom: 4px; }
+.hh-whole-steps button { border: 1px solid #94a3b8; border-radius: 999px; background: #fff; padding: 3px 10px; font: 600 0.8rem 'Space Grotesk', sans-serif; color: #1e40af; }
 .hh-hud { position: absolute; inset: 0; pointer-events: none; transition: opacity .3s; }
 .hh-hud-dim { opacity: 0.35; }
 .hh-pills { position: absolute; top: 12px; left: 12px; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 210px); }
@@ -1799,11 +1818,12 @@ a.hh-riddle-a { justify-content: center; text-decoration: none; }
   .hh-talk-menu { grid-template-columns: 1fr; }
 }
 /* the way back sits above the card on an upright phone, and beside a shorter card on one lying down */
-@media (max-width: 760px) { .hh-solo .hh-overlay:has(> .hh-info) { padding-top: 58px; } }
+@media (max-width: 760px) { .hh-solo .hh-overlay:has(> .hh-info) { padding-top: calc(58px + var(--st)); } }
 @media (max-height: 520px) {
+  .hh-is-touch:not(.hh-rotated) .hh-map:not(.hh-map-big) { width: 104px; height: 104px; }
   .hh-info-long { display: none; }
   .hh-info-short { display: inline; }
-  .hh-solo .hh-overlay:has(> .hh-info) { padding: 8px 100px; }
+  .hh-solo .hh-overlay:has(> .hh-info) { padding: 8px calc(100px + var(--sr)) 8px calc(100px + var(--sl)); }
   .hh-solo .hh-card:has(> .hh-pick) { max-width: 720px; padding: 0.7rem 1rem; }
   .hh-solo .hh-card:has(> .hh-pick) > :is(.hh-eyebrow, .hh-where, .hh-lead, .hh-pick-label) { display: none; }
   .hh-solo .hh-card:has(> .hh-pick) > .hh-title { font-size: 1.3rem; margin-bottom: 0.35rem; }

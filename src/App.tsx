@@ -10,6 +10,7 @@ import { postById } from './data/blogPosts';
 import { canonicalFor, ogImageFor, pageFromPath, routeById } from './data/routes';
 import { BASE, hrefFor } from './links';
 import { lazyPage } from './lib/lazyPage';
+import { NOQUBLOX_HEAD } from './data/noqubloxApp';
 
 // Every page but Home is fetched when someone opens it, so no one waits for pages they aren't looking at. (The build has
 // each page's address fetch its file straight away: pageFiles in vite.config.ts.)
@@ -104,6 +105,13 @@ function PageLoading({ what }: { what: string }) {
   return <div style={{ padding: '160px 1.5rem', textAlign: 'center', color: '#64748b' }}>Loading {what}…</div>;
 }
 
+/** What the site's other pages have for the tags the game's page changes (someone may have opened the game's page first). */
+const SITE_HEAD: Record<string, string> = {
+  'link[rel="manifest"]': `${BASE}manifest.webmanifest`,
+  'link[rel="apple-touch-icon"]': `${BASE}apple-touch-icon.png`,
+  'meta[name="viewport"]': 'width=device-width, initial-scale=1.0',
+};
+
 /** Pages that are the whole window: no menu, footer or chat bubble. */
 const SOLO_PAGES = new Set(['house-play']);
 
@@ -182,6 +190,18 @@ export default function App() {
   useEffect(() => { applyPageHead(page); }, [page]);
   const solo = SOLO_PAGES.has(page);
   useEffect(() => { window.scrollTo(0, 0); }, [solo]);
+
+  // the game's page is an app of its own on the Home Screen; the site's own tags go back when you leave it
+  useEffect(() => {
+    if (page !== 'house-play') return;
+    const undo = NOQUBLOX_HEAD.map((h) => {
+      const found = document.head.querySelector(h.find), el = found ?? document.createElement(h.tag), was = el.getAttribute(h.attr);
+      if (!found) { el.setAttribute(...h.key); document.head.appendChild(el); }
+      el.setAttribute(h.attr, h.value.replace(/^\.\//, BASE));
+      return () => { if (!found) el.remove(); else if (was !== null) el.setAttribute(h.attr, SITE_HEAD[h.find] ?? was); };
+    });
+    return () => undo.forEach((u) => u());
+  }, [page]);
 
   if (solo) return <main><Suspense fallback={<div className="solo-loading">Opening Noqublox…</div>}>{renderPage(page, navigate)}</Suspense></main>;
 
