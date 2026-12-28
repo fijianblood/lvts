@@ -5249,9 +5249,10 @@ export class HouseEngine {
 
     this.updatePerk();
     if (this.state === 'playing') this.fetchLogos(now);
+    // before drawing: changing the sharpness wipes the canvas, so after it you'd see an empty frame
+    this.watchFrameRate(dt);
     const t2 = performance.now();
     if (this.composer && this.shade) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
-    this.watchFrameRate(dt);
     const t3 = performance.now();
     this.perf = { step: t1 - t0, hud: t2 - t1, render: t3 - t2, calls: this.renderer.info.render.calls, tris: this.renderer.info.render.triangles };
     if (this.visible) this.kick();
