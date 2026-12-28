@@ -32,6 +32,7 @@ import { Minimap } from './minimap.ts';
 import { shopTall } from './shopInsides.ts';
 import { Sfx } from './audio.ts';
 import { CarRadio } from './radio.ts';
+import { turnWanted, easeTurn } from './turning.ts';
 import { FixIt, GEN_USE, FIX_SECS, FIX_STARS } from './fixit.ts';
 import { Animals, PETS } from './zoo.ts';
 import { ALL_NEW_SHOPS } from './newShops.ts';
@@ -189,6 +190,8 @@ const LOOK = 0.0022;
 const LOOK_SPIKE = 140;
 /** How quickly the view catches up with the mouse (s): small enough to feel direct, enough to take the judder out. */
 const LOOK_EASE = 0.045;
+/** A thumb on glass reports in bigger, less even steps than a mouse, so it gets a little more. */
+const TOUCH_EASE = 0.07;
 /** The mouse settings, kept on this device: lock the mouse to look (like a shooter game) or keep it free and drag to look; and how fast. */
 const MOUSE_PREFS = 'noqublox-mouse';
 export type LookSpeed = 'slow' | 'normal' | 'fast';
@@ -730,6 +733,8 @@ export class HouseEngine {
   private bob = 0;
   private keys = new Set<string>();
   private touchMove: [number, number] = [0, 0];
+  /** How fast you're turning as you walk (turning.ts), in radians a second; right is positive. */
+  private turning = 0;
   private running = false;
 
   // run
@@ -3723,7 +3728,7 @@ export class HouseEngine {
   private easeLook(dt: number) {
     const [px, py] = this.lookPending;
     if (px === 0 && py === 0) return;
-    const k = 1 - Math.exp(-dt / LOOK_EASE);
+    const k = 1 - Math.exp(-dt / (this.opts.touch ? TOUCH_EASE : LOOK_EASE));
     const ax = Math.abs(px) < 1e-5 ? px : px * k, ay = Math.abs(py) < 1e-5 ? py : py * k;
     this.yaw -= ax;
     this.pitch = Math.max(-1.35, Math.min(1.35, this.pitch - ay));
@@ -4354,13 +4359,19 @@ export class HouseEngine {
       const fwd = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + this.touchMove[1];
       const side = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + this.touchMove[0];
       const run = this.running || k.has('ShiftLeft') || k.has('ShiftRight');
+      if (this.craneOn || this.driving >= 0 || this.riding) this.turning = 0;
       if (this.craneOn) this.stepCrane(dt, fwd, side);
       else if (this.driving >= 0) this.stepDrive(dt, this.job?.car === this.driving ? 0 : fwd, this.job?.car === this.driving ? 0 : side);
       else if (this.riding) this.stepRide();
       else {
+      // on your feet, the thumb's sideways push and ← → turn you gradually; A and D still sidestep
+      const step = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
+      const turn = (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0) + this.touchMove[0];
+      this.turning = this.seat ? 0 : easeTurn(this.turning, turnWanted(turn), dt);
+      this.yaw -= this.turning * dt;
       const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
-      fx = -sin * fwd + cos * side;
-      fz = -cos * fwd - sin * side;
+      fx = -sin * fwd + cos * step;
+      fz = -cos * fwd - sin * step;
       const len = Math.hypot(fx, fz);
       if (len > 1) { fx /= len; fz /= len; }
       // swimming is slower than walking

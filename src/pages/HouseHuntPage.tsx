@@ -74,7 +74,7 @@ export default function HouseHuntPage({ onNav }: { onNav: (p: string) => void })
               <ul style={list}>
                 <li><b>Look around:</b> hold the left or right mouse button in the game and drag (on a touchpad, press and drag). The mouse stays free, so you can click the buttons on the screen any time.</li>
                 <li><b>Prefer the mouse locked</b> to the game, like a shooter game? Click <b>🖱</b>. <Kbd>Esc</Kbd> frees it again; click the game to lock it back.</li>
-                <li><Kbd>W</Kbd><Kbd>A</Kbd><Kbd>S</Kbd><Kbd>D</Kbd> or the arrow keys to walk, <Kbd>Shift</Kbd> to run, <Kbd>Space</Kbd> to jump, <Kbd>Z</Kbd> to sit down or get up.</li>
+                <li><Kbd>W</Kbd><Kbd>A</Kbd><Kbd>S</Kbd><Kbd>D</Kbd> to walk, or <Kbd>↑</Kbd><Kbd>↓</Kbd> to walk and <Kbd>←</Kbd><Kbd>→</Kbd> to turn smoothly as you go, <Kbd>Shift</Kbd> to run, <Kbd>Space</Kbd> to jump, <Kbd>Z</Kbd> to sit down or get up.</li>
                 <li><Kbd>E</Kbd> (or <Kbd>Enter</Kbd>) to open doors, gates, windows, cupboards and the fridge, flick a light switch, change the TV channel, cook, talk to the family (then <Kbd>1</Kbd>–<Kbd>7</Kbd> to pick), do a chore, get in or out of a car, answer a riddle, build on a plot, or work the tower crane.</li>
                 <li><Kbd>Q</Kbd> to dig, scoop, tip or hook at the building site. <Kbd>M</Kbd> big map, <Kbd>V</Kbd> first or third person, <Kbd>C</Kbd> chores, <Kbd>T</Kbd> chat, <Kbd>R</Kbd> next station on the car radio.</li>
                 <li><Kbd>Esc</Kbd> pauses: that's also where you pick <b>free or locked mouse</b> and the <b>look speed</b> (slow, normal, fast). <Kbd>X</Kbd> quits.</li>
@@ -83,7 +83,7 @@ export default function HouseHuntPage({ onNav }: { onNav: (p: string) => void })
             <div>
               <div style={sub}>📱 On a phone or tablet</div>
               <ul style={list}>
-                <li>Drag the <b>left side</b> to walk and the <b>right side</b> to look.</li>
+                <li>Drag the <b>left side</b> to walk: push it sideways to turn as you go. Drag the <b>right side</b> to look around.</li>
                 <li><b>✋</b> to open things, talk (then tap a question), do a chore, drive or build. <b>⬆️</b> jump, <b>🏃</b> run, <b>🪑</b> sit, <b>🗺️</b> map, <b>⏸</b> pause.</li>
                 <li>At the building site a big button shows what to do: <b>⛏️ Dig</b>, <b>🪣 Scoop</b>, <b>⬆️ Tip</b> or <b>🪝 Hook</b>.</li>
                 <li><b>🔄</b> switches between landscape and portrait.</li>
