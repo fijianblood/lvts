@@ -27,7 +27,7 @@ export const SLIDE = { x0: 65, x1: 69, climb: 71, z0: -21.5, top: -18.5, end: -1
 export const SWING_SET = { x0: 46.8, x1: 59.2, z: -3, beam: 2.75, rope: 2.2, at: [49.5, 53, 56.5] };
 
 /** A seat you sit on with E: on a bench (its seat height above the ground) or on a swing (`swing`, an index into SWINGS). */
-export interface Seat { id: string; label: string; x: number; z: number; yaw: number; seat: number; stand: XZ; swing?: number }
+export interface Seat { id: string; label: string; x: number; z: number; yaw: number; seat: number; stand: XZ; swing?: number; /** Its floor (world y), if that's an upper floor. */ y?: number }
 /** A swing: where its beam is (pivot, world y), its rope's length, and the floor under it. */
 export interface Swing { x: number; z: number; pivot: number; rope: number; ground: number }
 

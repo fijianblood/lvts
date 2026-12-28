@@ -19,6 +19,7 @@ import { GARDEN_CITY, gardenCity } from './gardenCity.ts';
 import { uspCampus } from './uspCampus.ts';
 import { DAMODAR_CITY, damodarCity } from './damodarCity.ts';
 import { LOMA, lomaCastle } from './playground.ts';
+import { treehouse } from './treehouse.ts';
 import { pollingPlace } from './pollingPlace.ts';
 import { shopInsides, SHOP_DOOR_GAPS } from './shopInsides.ts';
 import { LOOKOUT, LOOKOUT_PATH, climb } from './towers.ts';
@@ -244,7 +245,6 @@ export const PLATFORMS: Platform[] = [
   { x0: -1.52, x1: 0, z0: 2.3, z1: 6.3, y: 0 },          // kitchen balcony
   { x0: -2.65, x1: -1.52, z0: 2.35, z1: 3.25, y: 0 },    // top of the side stairs
   { x0: 0.65, x1: 2.25, z0: -8.6, z1: -7.6, y: 0 },      // back landing
-  { x0: 1.7, x1: 4.3, z0: 17.0, z1: 19.4, y: TREEHOUSE_Y },  // the treehouse in the breadfruit tree
 ];
 
 /** Stairs, walked as ramps: height runs linearly from y0 at z0 to y1 at z1. */
@@ -325,13 +325,18 @@ export const LOOKOUT_START = LOOK.start;
 
 /** Loma Castle Playground (playground.ts): the bouncy castle's floor and step, the slide, its platform and steps. */
 const PLAY = lomaCastle(groundY(LOMA.z0));
+/** The treehouse in the breadfruit tree: two floors, with a kitchen, a bed, a TV and bean bags (treehouse.ts). */
+export const TREEHUT = treehouse(TREEHOUSE_Y, groundY);
+RAMPS.push(...TREEHUT.ramps);
+PLATFORMS.push(...TREEHUT.platforms);
+UPPER_FLOORS.push(...TREEHUT.upper);
 RAMPS.push(...PLAY.ramps);
 PLATFORMS.push(...PLAY.platforms);
 /** The Noqublox polling place, by the road just east of the gate (pollingPlace.ts). */
 const POLL = pollingPlace();
 PLATFORMS.push(POLL.platform);
-/** The playground's benches and swings, which you sit on with E. */
-export const SEATS = PLAY.seats;
+/** The playground's benches and swings and the treehouse's bean bags, which you sit on with E. */
+export const SEATS = [...PLAY.seats, ...TREEHUT.seats];
 /** The playground's swings (the engine draws them: they move). */
 export const SWINGS = PLAY.swings;
 
@@ -475,7 +480,7 @@ export const ROOMS: Room[] = [
   { id: 'vstairs', name: 'Veranda stairs', x0: 11.1, x1: 12.28, z0: 9.6, z1: 13.0, floor: 'stairs', ceiling: false, outside: true },
   { id: 'landing', name: 'Back steps', x0: 0.65, x1: 2.25, z0: -8.6, z1: -7.6, floor: 'deck', ceiling: false, outside: true },
   { id: 'backsteps', name: 'Back steps', x0: 0.65, x1: 2.25, z0: -10.0, z1: -8.6, floor: 'stairs', ceiling: false, outside: true },
-  { id: 'treehouse', name: 'Treehouse', x0: 1.7, x1: 4.3, z0: 17.0, z1: 19.4, floor: 'deck', y: TREEHOUSE_Y, ceiling: false, outside: true, area: true },
+  ...TREEHUT.rooms.slice().reverse(),   // downstairs first: roomAt() is the floor below
   { id: 'treeladder', name: 'Treehouse', x0: 2.6, x1: 3.4, z0: 19.4, z1: 20.8, floor: 'stairs', ceiling: false, outside: true },
   { id: 'garden', name: 'Vegetable garden', x0: 11.8, x1: 15.6, z0: -14, z1: -11.0, floor: 'grass', ceiling: false, outside: true, ground: true, area: true },
   { id: 'bure', name: 'Family bure', x0: -2.2, x1: 1.2, z0: -13.7, z1: -11.2, floor: 'deck', ceiling: false, outside: true, ground: true, area: true },
@@ -917,12 +922,8 @@ export const BARRIERS: Barrier[] = [
   { a: [-2.2, -13.7], b: [1.2, -13.7], kind: 'woven', h: 1.55, t: 0.12, noJump: true },
   { a: [-2.2, -13.7], b: [-2.2, -11.2], kind: 'woven', h: 1.55, t: 0.12, noJump: true },
   { a: [1.2, -13.7], b: [1.2, -11.2], kind: 'woven', h: 1.55, t: 0.12, noJump: true },
-  // treehouse: a rail all round the deck, open only at the top of the ladder; rails up both sides of the ladder
-  { a: [1.7, 17.0], b: [4.3, 17.0], kind: 'rail', h: 0.95, t: 0.08, noJump: true },
-  { a: [1.7, 19.4], b: [2.6, 19.4], kind: 'rail', h: 0.95, t: 0.08, noJump: true },
-  { a: [3.4, 19.4], b: [4.3, 19.4], kind: 'rail', h: 0.95, t: 0.08, noJump: true },
-  { a: [1.7, 17.0], b: [1.7, 19.4], kind: 'rail', h: 0.95, t: 0.08, noJump: true },
-  { a: [4.3, 17.0], b: [4.3, 19.4], kind: 'rail', h: 0.95, t: 0.08, noJump: true },
+  // treehouse: its walls and rails, and rails up both sides of the ladder
+  ...TREEHUT.barriers,
   { a: [2.6, 19.4], b: [2.6, 20.8], kind: 'rail', h: 0.9, t: 0.08, noJump: true },
   { a: [3.4, 19.4], b: [3.4, 20.8], kind: 'rail', h: 0.9, t: 0.08, noJump: true },
 ];
@@ -947,7 +948,7 @@ export const TREES: Tree[] = [
   { kind: 'banana', x: -1.9, z: -10.5, s: 1 }, { kind: 'banana', x: 2.4, z: -13.4, s: 1.1 }, { kind: 'banana', x: 6.0, z: -12.6, s: 1 },
   { kind: 'banana', x: 9.4, z: -12.9, s: 1.05 }, { kind: 'banana', x: 10.7, z: -13.4, s: 1 }, { kind: 'palm', x: 4.2, z: -13.3, s: 6 },
   // front garden
-  { kind: 'breadfruit', x: 6.3, z: 17.3, s: 1.25 }, { kind: 'bush', x: 0.6, z: 19.6, s: 1.0 }, { kind: 'bush', x: 6.8, z: 20.4, s: 0.9 },
+  { kind: 'breadfruit', x: 6.9, z: 17.3, s: 1.25 }, { kind: 'bush', x: 0.6, z: 19.6, s: 1.0 }, { kind: 'bush', x: 6.8, z: 20.4, s: 0.9 },
   { kind: 'bush', x: 9.8, z: 19.0, s: 0.9 }, { kind: 'palm', x: -1.6, z: 17.2, s: 5.2 },
   // beyond the fences
   { kind: 'palm', x: -4.2, z: 6, s: 6 }, { kind: 'palm', x: -4.0, z: -3, s: 5.4 }, { kind: 'palm', x: 18.0, z: 9, s: 6.2 },
@@ -1062,7 +1063,6 @@ PROPS.push(
 // (the messes, the tools and the locks change during a game, so the engine
 // builds those; these are the fixed parts)
 {
-  const T = TREEHOUSE_Y;
   const beds = [-13.4, -12.5, -11.6];
   PROPS.push(
     // kitchen bin by the end of the sink run, and the tool rack on the back-room wall
@@ -1097,13 +1097,7 @@ PROPS.push(
     box(-0.9, B, -12.2, -0.1, B + 0.3, -11.7, '#5b3a22', true),                   // low table
     box(-2.13, B + 0.6, -13.0, -2.12, B + 1.3, -11.9, '#3f2a1d'), box(-2.125, B + 0.68, -12.9, -2.115, B + 1.22, -12.0, '#e7d7b8'),   // masi cloth
 
-    // treehouse: deck, posts down to the ground, a little roof, a bench and a spyglass
-    box(1.7, T - 0.14, 17.0, 4.3, T - 0.002, 19.4, '#8b5e34'),
-    ...[[1.75, 17.05], [4.25, 17.05], [1.75, 19.35], [4.25, 19.35]].map(([x, z]) => cyl(x, groundY(z) - 0.05, z, 0.07, T - groundY(z), '#6b4a2b', false, 6)),
-    { kind: 'cone', base: [3.0, T + 1.95, 18.2], r: 1.95, h: 0.9, color: '#a9844f', seg: 6 },
-    ...[[1.75, 17.05], [4.25, 17.05], [1.75, 19.35], [4.25, 19.35]].map(([x, z]) => cyl(x, T, z, 0.05, 1.95, '#6b4a2b', false, 6)),
-    box(1.76, T, 17.5, 2.0, T + 0.42, 18.9, '#a0703f', true),
-    cyl(4.0, T, 17.3, 0.03, 0.9, '#3f3f46', false, 5), cyl(4.0, T + 0.9, 17.25, 0.05, 0.4, '#1f2937', false, 8),
+    ...TREEHUT.props,   // the treehouse (treehouse.ts)
   );
 }
 

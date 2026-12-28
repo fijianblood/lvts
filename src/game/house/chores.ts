@@ -172,7 +172,7 @@ export const PLACES: Place[] = [
   { id: 'bure', name: 'Family bure', emoji: '🛖', stars: 15, where: 'in the back yard, past the back steps',
     reward: 'A cosy thatched hut with mats and cushions for the whole family', lock: { a: [-0.8, -11.2], b: [0.2, -11.2] } },
   { id: 'treehouse', name: 'Treehouse', emoji: '🌳', stars: 30, where: 'in the front garden, by the breadfruit tree',
-    reward: 'A lookout: from up there the whole map is revealed', lock: { a: [2.6, 20.8], b: [3.4, 20.8] } },
+    reward: 'Two floors in the tree: a kitchen, and upstairs a bed, a TV, a game console and bean bags. The whole map is revealed too', lock: { a: [2.6, 20.8], b: [3.4, 20.8] } },
 ];
 
 /** The lock across a place's way in, as a thin box for collision. */

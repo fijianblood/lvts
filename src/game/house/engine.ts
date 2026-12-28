@@ -11,7 +11,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
-  C, ROOMS, WALLS, DOORS, WINDOWS, PROPS, COLLECTIBLES, GOLDEN_SPOTS, SPAWN, EXPLORE_SPAWN, EXIT_ZONE, POSTER, PROMO_SPOTS, SEATS, SWINGS,
+  C, ROOMS, WALLS, DOORS, WINDOWS, PROPS, COLLECTIBLES, GOLDEN_SPOTS, SPAWN, EXPLORE_SPAWN, EXIT_ZONE, POSTER, PROMO_SPOTS, SEATS, SWINGS, TREEHUT,
   BARRIERS, TREES, NEIGHBOURS, RAMPS, NPC_SPOTS, CAT_SPOT, BACK_Y, ROAD_Y, GROUND_BREAKS, PARKED, MCFARLANE,
   WALL_H, CEIL_H, DOOR_TOP, HOUSE, WORLD_EDGE, CINEMA_SCREEN, beyondEdge, roomAt, roomAtLevel, groundY, groundAt, heightAt, floorAt, PRAYER_MATS,
   EDGE_SLOPE, type GameMode, type WallRun, type Prim, type Door, type HingedDoor, type WindowSpec, type Room, type XYZ, type Barrier, type NpcSpot,
@@ -33,6 +33,7 @@ import { shopTall } from './shopInsides.ts';
 import { Sfx } from './audio.ts';
 import { CarRadio, isLive } from './radio.ts';
 import { turnWanted, easeTurn } from './turning.ts';
+import { TREE_BED } from './treehouse.ts';
 import { FixIt, GEN_USE, FIX_SECS, FIX_STARS } from './fixit.ts';
 import { Animals, PETS } from './zoo.ts';
 import { ALL_NEW_SHOPS } from './newShops.ts';
@@ -63,7 +64,7 @@ import { isFestive, treeUp, TREE, TREE_H, TREE_R, ARCH as XMAS_ARCH, GATE_LIGHTS
 import { sunsetWeight, sunsetHour, ARCH_X, RINGS, RING_R, NEON, KIOSK } from './sunsetDrive.ts';
 import { COLUMNS, columnTop, columnRect, START, SPINNER, spinnerAngle, spinnerHits, ARCH, inPool, POOL, GROUND, RIDDLES, RIDDLE_POSTS, POST_BRICKS, RIDDLE_WAIT, shuffleAnswers, fijiDay, riddlesForDay, postRiddle, cleanRiddles, readProgress, HARD_STARS, type Column, type Riddle } from './hopClimb.ts';
 /** The beds at home (layout.ts bed()): the kids' two, bedroom 3's and the main bedroom's (x, z of the mattress's middle). */
-const BEDS: [number, number][] = [[6.95, 0.15], [8.85, 0.15], [9.9, -2.45], [8.0, -6.45]];
+const BEDS: [number, number, number][] = [[6.95, 0.15, 0], [8.85, 0.15, 0], [9.9, -2.45, 0], [8.0, -6.45, 0], [(TREE_BED.x0 + TREE_BED.x1) / 2, (TREE_BED.z0 + TREE_BED.z1) / 2, TREEHUT.up]];
 /** Night: when the beds offer sleep; and the hour you wake up. */
 const isNight = (h: number) => h >= 18.75 || h < 5.5;
 const WAKE_HOUR = 7;
@@ -74,7 +75,7 @@ import { HomeLife } from './homeLife.ts';
 import { countdown } from './newYear.ts';
 import { electionDays, votingSeason } from './election.ts';
 import { HALL_BOARD, HALL, HALL_Y, HALL_H, VOTE_SPOT } from './pollingPlace.ts';
-import { switchedRoomAt, MENUS, type Menu, type MenuId, type Outcome } from './homeThings.ts';
+import { switchedRoomAt, thingIndex, MENUS, type Menu, type MenuId, type Outcome } from './homeThings.ts';
 import { readOutfits, wearing, type Outfit } from './outfits.ts';
 
 export type GameState = 'intro' | 'playing' | 'paused' | 'won';
@@ -2041,7 +2042,7 @@ export class HouseEngine {
     } else {
       this.seat = { kind: 'bench', i, yaw: s.yaw };
       this.pos = [s.x, s.z];
-      this.floorY = heightAt(s.x, s.z);
+      this.floorY = s.y ?? heightAt(s.x, s.z);
     }
     this.yaw = s.yaw;
     this.vel = [0, 0];
@@ -2067,7 +2068,7 @@ export class HouseEngine {
       const s = SEATS[st.i];
       if (s.swing !== undefined) { this.swingRigs[s.swing].rider = null; }
       this.pos = [s.stand[0], s.stand[1]];
-      this.floorY = heightAt(s.stand[0], s.stand[1]);
+      this.floorY = s.y ?? heightAt(s.stand[0], s.stand[1]);
     }
     this.applyMyPose();
   }
@@ -4609,6 +4610,13 @@ export class HouseEngine {
       // sitting: the only thing to do is get up (or swing)
       this.focus = this.seat.kind === 'floor' ? null : { kind: 'seat', index: this.seat.i };
       const up = this.opts.touch ? 'Tap 🪑 or move to get up' : 'Z or move to get up';
+      // on a bean bag in the treehouse, the TV is yours to change without getting up
+      if (this.seat.kind === 'bench' && SEATS[this.seat.i].y !== undefined) {
+        const tv = thingIndex('tree-tv');
+        this.focus = { kind: 'home', index: tv };
+        this.setPrompt(`${this.home.state.prompt(tv, key)} · ${up}`);
+        return;
+      }
       this.setPrompt(this.seat.kind === 'swing' ? `${this.opts.touch ? 'Push forward' : 'Hold W'} to swing higher · ${key} to get off` : this.seat.kind === 'bench' ? `${key} or move to get up` : up);
       return;
     }
@@ -4647,7 +4655,7 @@ export class HouseEngine {
     });
     // the playground's benches and swings (not for a crawling baby)
     if (this.mode === 'explore' && !this.char.crawl) SEATS.forEach((st, i) => {
-      if (Math.abs(heightAt(st.x, st.z) - this.floorY) > 1) return;
+      if (Math.abs((st.y ?? heightAt(st.x, st.z)) - this.floorY) > 1) return;
       const sw = st.swing !== undefined ? this.swingRigs[st.swing] : null;
       if (sw?.rider && sw.rider !== 'me') return;
       consider('seat', i, st.x, st.z, 1.7);
@@ -4687,7 +4695,7 @@ export class HouseEngine {
       if (this.fixit.blackout) consider('generator', 0, GEN_USE.x, GEN_USE.z, 1.8, 1.0);
     }
     // the beds at home, at night: sleep till morning
-    if (this.driving < 0 && !this.riding && isNight(this.hourNow) && this.sleepUntil < 0) BEDS.forEach(([bx, bz], i) => consider('bed', i, bx, bz, 2.1, 1.2));   // at night sleeping comes before making the bed
+    if (this.driving < 0 && !this.riding && isNight(this.hourNow) && this.sleepUntil < 0) BEDS.forEach(([bx, bz, by], i) => { if (Math.abs(by - this.floorY) < 1) consider('bed', i, bx, bz, 2.1, 1.2); });   // at night sleeping comes before making the bed
     if (this.mode === 'explore' && this.driving < 0) this.plots.forEach((p, i) => consider('plot', i, p.sign.x, p.sign.z, 2.4, 0.4));
     if (this.mode === 'explore' && this.driving < 0 && !this.riding && !this.craneOn) consider('crane', 0, CRANE_BOX.x, CRANE_BOX.z, 2.2, 0.4);
     // standing on a plot with a build (inside a house…): add something right here

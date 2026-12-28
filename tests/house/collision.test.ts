@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildStaticWorld, doorOBB, bodyOBB, moveAndSlide, blocked, resolve, PLAYER_R, type OBB } from '../../src/game/house/collision.ts';
-import { DOORS, COLLECTIBLES, GOLDEN_SPOTS, SPAWN, EXIT_ZONE, PROPS, NPC_SPOTS, RAMPS, heightAt, roomAtLevel, type XZ } from '../../src/game/house/layout.ts';
+import { DOORS, COLLECTIBLES, GOLDEN_SPOTS, SPAWN, EXIT_ZONE, PROPS, NPC_SPOTS, RAMPS, heightAt, roomAtLevel, barriersFor, type XZ } from '../../src/game/house/layout.ts';
 import { CHARACTERS } from '../../src/game/house/characters.ts';
 
 const world = buildStaticWorld();
@@ -240,7 +240,9 @@ test('in the hunt only furniture and loose things can be jumped: every wall, fen
   const w = buildStaticWorld({ mode: 'hunt' });
   const jumpable = w.rects.filter((q) => q.top !== undefined).length + w.circles.filter((c) => c.top !== undefined).length;
   const solidProps = PROPS.filter((p) => p.kind !== 'cone' && p.solid).length;
-  assert.ok(jumpable <= solidProps, `hunt: ${jumpable} jumpable solids but only ${solidProps} solid props`);
+  // (a wall you walk over only from the floor above it isn't a jump: the side of the treehouse's stairs)
+  const under = barriersFor('hunt').filter((b) => b.top !== undefined).length;
+  assert.ok(jumpable - under <= solidProps, `hunt: ${jumpable} jumpable solids but only ${solidProps} solid props`);
 });
 
 test('exploring, a run and a jump clears the compound fence; in the hunt it never does', () => {
