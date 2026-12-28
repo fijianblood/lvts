@@ -311,9 +311,16 @@ export class Minimap {
     }
     g.setTransform(scale, 0, 0, scale, ox, oy);
     g.imageSmoothingEnabled = true;
-    if (this.mode === 'explore') g.drawImage(this.world, this.mx(W.x0), this.my(W.z0), (W.x1 - W.x0) * PPM, (W.z1 - W.z0) * PPM);
-    g.drawImage(this.base, 0, 0);
-    g.drawImage(this.fog, 0, 0);
+    // only the part of each drawing that's in view: scaling the whole of Raiwai every time was the slowest thing in the game
+    const vx0 = -ox / scale, vy0 = -oy / scale, vx1 = (c.width - ox) / scale, vy1 = (c.height - oy) / scale;
+    const part = (img: HTMLCanvasElement, x: number, y: number, k: number) => {
+      const sx = Math.max(0, Math.floor((vx0 - x) * k) - 1), sy = Math.max(0, Math.floor((vy0 - y) * k) - 1);
+      const w = Math.min(img.width, Math.ceil((vx1 - x) * k) + 1) - sx, h = Math.min(img.height, Math.ceil((vy1 - y) * k) + 1) - sy;
+      if (w > 0 && h > 0) g.drawImage(img, sx, sy, w, h, x + sx / k, y + sy / k, w / k, h / k);
+    };
+    if (this.mode === 'explore') part(this.world, this.mx(W.x0), this.my(W.z0), WPPM / PPM);
+    part(this.base, 0, 0, 1);
+    part(this.fog, 0, 0, 1);
 
     // breadcrumb trail
     if (this.trail.length > 1) {
@@ -321,7 +328,14 @@ export class Minimap {
       g.lineWidth = 2.2 / scale * dpr;
       g.setLineDash([4 / scale * dpr, 4 / scale * dpr]);
       g.beginPath();
-      this.trail.forEach(([x, z], i) => (i ? g.lineTo(this.mx(x), this.my(z)) : g.moveTo(this.mx(x), this.my(z))));
+      // just the steps in view (the trail gets long)
+      let on = false;
+      for (const [x, z] of this.trail) {
+        const X = this.mx(x), Y = this.my(z);
+        if (X < vx0 - 20 || X > vx1 + 20 || Y < vy0 - 20 || Y > vy1 + 20) { on = false; continue; }
+        if (on) g.lineTo(X, Y); else g.moveTo(X, Y);
+        on = true;
+      }
       g.lineTo(this.mx(px), this.my(pz));
       g.stroke();
       g.setLineDash([]);

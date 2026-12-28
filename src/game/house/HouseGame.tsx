@@ -17,6 +17,7 @@ import {
 } from './neighbourhood.ts';
 import { deliver as towerDeliver, lift as towerLift, cleanTower, TOWER_WHY, FLOORS_MAX, type TowerState } from './towerSite.ts';
 import type { LookSpeed } from './engine.ts';
+import { LEVELS, savedQuality, type Quality } from './quality.ts';
 import { useSharedWorld, SHARED, SHARED_CSS, CHAT_MAX, BUILDS_CHANGED, type JoinWho } from './useSharedWorld.ts';
 import { loadMyBuilds, storeMyBuilds, type Build } from './buildZone.ts';
 import { WorldPill, ChatFeed, ChatPanel } from './SharedWorld.tsx';
@@ -301,6 +302,7 @@ export default function HouseGame() {
   const [wardrobe, setWardrobe] = useState<Wardrobe>(() => loadWardrobe());
   /** The site machine (or the tower crane) you're working, for its work button; and how far Noqu Tower has got. */
   /** On a computer: lock the mouse to the game (mouse look) or keep it free and drag to look; and the look speed (engine.ts, kept on this device). */
+  const [picture, setPicture] = useState<Quality>(savedQuality);
   const [mouse, setMouseState] = useState<{ lock: boolean; speed: LookSpeed }>({ lock: false, speed: 'normal' });
   const setMouse = (o: { lock?: boolean; speed?: LookSpeed }) => { const e = engineRef.current; if (!e) return; e.setMouse(o); setMouseState(e.mouse); if (o.lock && e.state === 'playing') e.requestLock(); };
   const [machine, setMachine] = useState<'excavator' | 'backhoe' | 'dumper' | 'crane' | null>(null);
@@ -1414,6 +1416,11 @@ export default function HouseGame() {
                 </div>
               </div>
             )}
+            <div className="hh-mouse">
+              <div><span>Picture</span>
+                {(['auto', 'high', 'medium', 'low'] as const).map((q) => <button key={q} type="button" className={picture === q ? 'on' : ''} aria-pressed={picture === q} onClick={() => { engineRef.current?.setPicture(q); setPicture(q); }}>{q === 'auto' ? 'Auto' : LEVELS[q].label}</button>)}
+              </div>
+            </div>
             <div className="hh-row">
               <button type="button" className="hh-btn" onClick={resume}>Resume</button>
               <button type="button" className="hh-btn hh-btn-ghost" onClick={restart}>Restart</button>

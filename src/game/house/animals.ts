@@ -1,7 +1,7 @@
 // Animals: the dogs at home, the fish, and the zoo's giraffes, lions, zebras and elephants. Toy-like shapes (no
 // real brand's figures), each with legs that swing as it walks, wandering about its own pen or yard.
 import * as THREE from 'three';
-import { paint } from './models.ts';
+import { paint, joinColours } from './models.ts';
 
 export type AnimalKind = 'dog' | 'giraffe' | 'lion' | 'zebra' | 'elephant';
 export interface Pen { x0: number; x1: number; z0: number; z1: number }
@@ -118,6 +118,7 @@ export function animal(kind: AnimalKind, color?: string): THREE.Group {
     for (const [x, z] of [[-0.4, -0.7], [0.4, -0.7], [-0.4, 0.7], [0.4, 0.7]]) legs.push(leg(g, 0.42, 1.4, c, x, 1.4, z, '#6b7075'));
   }
   g.userData.legs = legs;
+  joinColours(g, true, new Set(Object.values(g.userData).flat()));
   return g;
 }
 
@@ -141,5 +142,6 @@ export function fish(color: string): THREE.Group {
   tail.position.z = 0.17;
   g.add(tail);
   for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 4), paint('#111', { finish: 'gloss' })); e.position.set(s * 0.05, 0.03, -0.09); g.add(e); }
+  joinColours(g);
   return g;
 }

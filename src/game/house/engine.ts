@@ -33,6 +33,7 @@ import { shopTall } from './shopInsides.ts';
 import { Sfx } from './audio.ts';
 import { CarRadio, isLive } from './radio.ts';
 import { turnWanted, easeTurn } from './turning.ts';
+import { AutoQuality, LEVELS, savedQuality, saveQuality, type Level, type Quality } from './quality.ts';
 import { TREE_BED } from './treehouse.ts';
 import { FixIt, GEN_USE, FIX_SECS, FIX_STARS } from './fixit.ts';
 import { Animals } from './zoo.ts';
@@ -72,7 +73,7 @@ const isNight = (h: number) => h >= 18.75 || h < 5.5;
 const WAKE_HOUR = 7;
 /** Today's Riddle Hunt on this device: the posts solved and how many riddles each has asked (hopClimb.ts readProgress). */
 const RIDDLES_TODAY = 'noqublox-riddles-today';
-import { partModel, goldenChip, palm, bushTree, banana, breadfruit, van, paint, type Finish, type Detail } from './models.ts';
+import { partModel, goldenChip, palm, bushTree, banana, breadfruit, van, paint, tint, joinColours, type Finish, type Detail } from './models.ts';
 import { HomeLife } from './homeLife.ts';
 import { countdown } from './newYear.ts';
 import { electionDays, votingSeason } from './election.ts';
@@ -223,6 +224,13 @@ const LIFTED = 0.15;
 
 // ── geometry helpers ────────────────────────────────────────────────────────
 type Buckets = Map<string, THREE.BufferGeometry[]>;
+/** Scenery is joined in patches this big (m), so the ones out of view can be skipped. */
+const PATCH = 48;
+/** People further than this are too small to see: they aren't drawn. */
+const PEOPLE_FAR = 60;
+/** People in the house, seen from outside: only through a window or a door, so sooner. */
+const INDOORS_FAR = 13;
+const inHouse = (x: number, z: number) => x > HOUSE.x0 && x < HOUSE.x1 && z > HOUSE.z0 && z < HOUSE.z1 && roomAt(x, z)?.id !== 'veranda';
 
 function boxGeo(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
   const g = new THREE.BoxGeometry(Math.max(1e-3, x1 - x0), Math.max(1e-3, y1 - y0), Math.max(1e-3, z1 - z0));
@@ -775,7 +783,6 @@ export class HouseEngine {
   private raf = 0;
   private last = 0;
   private revealClock = 0;
-  private mapFrame = 0;
   private promptText = '';
   private focus: { kind: FocusKind; index: number } | null = null;
   private visible = true;
@@ -787,8 +794,11 @@ export class HouseEngine {
   /** Soft shading where surfaces meet (computers only; switched off if the frame rate drops). */
   private composer?: EffectComposer;
   private ao?: GTAOPass;
-  private frameAvg = 1 / 60;
-  private slowFor = 0;
+  /** How much is drawn (quality.ts): what the player picked, and Auto's judge. */
+  private quality: Quality = savedQuality();
+  private auto = new AutoQuality();
+  private mapAt = 0;
+  private seenFrom = '';
   /** Testing only: never switch the soft shading off. */
   private aoPinned = false;
   private sun!: THREE.DirectionalLight;
@@ -1045,15 +1055,28 @@ export class HouseEngine {
   }
 
   /** Merge each colour bucket into one mesh. */
-  private flush(buckets: Buckets, parent: THREE.Object3D = this.scene) {
+  private flush(buckets: Buckets, parent: THREE.Object3D = this.scene, patch = PATCH) {
+    // one mesh for each finish and glow in each patch of ground, whatever the colours (each corner carries its own), instead of
+    // one for every colour over the whole map: far fewer things to draw, and what's behind you isn't drawn at all
+    const joined = new Map<string, { list: THREE.BufferGeometry[]; mat: THREE.MeshStandardMaterial }>();
     for (const [key, list] of buckets) {
       if (key === 'transparent' || !list.length) continue;
       const [color, ...rest] = key.split('|');
       const em = rest.find((r) => r.startsWith('e'))?.slice(1);
       const finish = rest.find((r) => r.startsWith('f'))?.slice(1) as Finish | undefined;
       const surface = finish ? { finish } : em ? { finish: 'matte' as Finish } : surfaceFor(color);
-      parent.add(new THREE.Mesh(mergeGeometries(list), paint(color, { emissive: em ? `#${em}` : undefined, ...surface, brick: true })));
+      const mat = paint('#ffffff', { emissive: em ? `#${em}` : undefined, finish: surface.finish, brick: true, tinted: true });
+      const c = new THREE.Color(color);
+      for (const g of list) {
+        tint(g, c);
+        g.computeBoundingBox();
+        const b = g.boundingBox!;
+        const at = `${surface.finish}|${em ?? ''}|${Math.floor((b.min.x + b.max.x) / 2 / patch)}|${Math.floor((b.min.z + b.max.z) / 2 / patch)}`;
+        const to = joined.get(at);
+        if (to) to.list.push(g); else joined.set(at, { list: [g], mat });
+      }
     }
+    for (const { list, mat } of joined.values()) parent.add(new THREE.Mesh(mergeGeometries(list), mat));
   }
 
   private skinRoom(room: Room, tiles: THREE.BufferGeometry[], band: THREE.BufferGeometry[]) {
@@ -1616,13 +1639,13 @@ export class HouseEngine {
     this.buildRoadOut();
     const scn: Buckets = new Map(), back: Buckets = new Map();
     this.buildScenery(scn, back);
-    this.flush(scn, this.scenery);
-    this.flush(back, this.backdrop);
+    this.flush(scn, this.scenery, PATCH * 3);
+    this.flush(back, this.backdrop, PATCH * 3);
     this.scenery.add(this.backdrop);
     this.scenery.visible = this.mode === 'explore';
     this.scene.add(this.scenery);
     this.flush(near, this.raiwaiNear);
-    this.flush(far, this.raiwaiFar);
+    this.flush(far, this.raiwaiFar, PATCH * 3);
     this.raiwaiFar.visible = this.mode === 'explore';
     this.scene.add(this.raiwaiNear, this.raiwaiFar);
   }
@@ -2316,9 +2339,7 @@ export class HouseEngine {
     if (this.suva) this.suva.world.root.visible = explore;
     const fog = this.scene.fog as THREE.Fog;
     fog.near = explore ? 70 : 34;
-    fog.far = explore ? 700 : 110;
-    this.camera.far = explore ? 1600 : 160;
-    this.camera.updateProjectionMatrix();
+    this.applyQuality();
     this.followSun();
     this.refreshShadows();
     this.minimap.showExit = mode === 'hunt';
@@ -2934,13 +2955,17 @@ export class HouseEngine {
       c.font = '600 22px system-ui, sans-serif'; c.fillText('Type it or send a', w / 2, 92);
       c.fillText('photo: we build it!', w / 2, 122);
     }));
-    const face = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 });
-    const board = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.8, 0.08), [post, post, post, post, face, face]);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.8, 0.078), post);
+    const back = new THREE.PlaneGeometry(1.3, 0.8), front = new THREE.PlaneGeometry(1.3, 0.8);
+    back.rotateY(Math.PI).translate(0, 0, -0.041); front.translate(0, 0, 0.041);
+    const face = new THREE.Mesh(mergeGeometries([front, back]), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 }));
+    face.position.set(PLOT_SIZE / 2, 1.35, PLOT_SIZE + 0.55);
     board.position.set(PLOT_SIZE / 2, 1.35, PLOT_SIZE + 0.55);
     const pole = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.0, 0.1), post);
     pole.position.set(PLOT_SIZE / 2, 0.5, PLOT_SIZE + 0.55);
     board.castShadow = pole.castShadow = true;
-    g.add(board, pole);
+    g.add(board, pole, face);
+    joinColours(g);
     this.flush(b, g);
     parent.add(g);
   }
@@ -3653,6 +3678,7 @@ export class HouseEngine {
     this.applyDoors();
     this.applyWindows();
     this.minimap.reset();
+    this.seenFrom = '';
     if (this.minimap.expanded) { this.minimap.expanded = false; this.cb.onMap?.(false); }
     this.hud.timer.textContent = '00:00.0';
     this.setPrompt('');
@@ -3776,7 +3802,7 @@ export class HouseEngine {
   }
   toggleMap(): boolean {
     this.minimap.expanded = !this.minimap.expanded;
-    this.mapFrame = 0;
+    this.mapAt = 0;
     this.cb.onMap?.(this.minimap.expanded);
     return this.minimap.expanded;
   }
@@ -4372,18 +4398,31 @@ export class HouseEngine {
     this.composer.setSize(w, h);
   }
 
-  /** If frames are slow with the soft shading on, turn it off for the rest of the visit. */
+  /** The level the game is drawn at now. */
+  private get level(): Level { return this.quality === 'auto' ? this.auto.level : this.quality; }
+  private get shade() { return this.aoPinned || LEVELS[this.level].shade; }
+  get picture(): Quality { return this.quality; }
+  setPicture(q: Quality) {
+    this.quality = q;
+    saveQuality(q);
+    this.auto = new AutoQuality();
+    this.applyQuality();
+    this.kick();
+  }
+  /** Sharpness and how far you see, for the level and the kind of game. */
+  private applyQuality() {
+    const L = LEVELS[this.level], explore = this.mode === 'explore';
+    const best = Math.min(window.devicePixelRatio || 1, this.opts.touch ? 1.25 : 1.5), ratio = best * L.sharp;
+    if (Math.abs(this.renderer.getPixelRatio() - ratio) > 0.01) { this.renderer.setPixelRatio(ratio); this.sizeAO(); }
+    // everything fades into the sky's colour before the edge of what's drawn
+    (this.scene.fog as THREE.Fog).far = explore ? Math.min(700, L.far * 0.92) : 110;
+    this.camera.far = explore ? L.far : 160;
+    this.camera.updateProjectionMatrix();
+  }
+  /** On Auto: if frames stay slow, draw less (quality.ts). */
   private watchFrameRate(dt: number) {
-    if (!this.composer || this.state !== 'playing' || this.aoPinned) return;
-    this.frameAvg += (dt - this.frameAvg) * 0.05;
-    this.slowFor = this.frameAvg > 1 / 36 ? this.slowFor + dt : 0;
-    if (this.slowFor > 2.5) {
-      this.composer.dispose();
-      this.ao?.dispose();
-      this.composer = undefined;
-      this.ao = undefined;
-      console.info('[house-hunt] soft shading switched off to keep the game smooth');
-    }
+    if (this.state !== 'playing' || this.quality !== 'auto' || this.aoPinned) return;
+    if (this.auto.frame(dt)) this.applyQuality();
   }
 
   /** Redraw the sun's shadows on the next frame (after a door moves or someone appears). */
@@ -4489,7 +4528,7 @@ export class HouseEngine {
     if (inCar !== this.wasInCar) { this.wasInCar = inCar; this.cb.onInCar?.(inCar); }
     if (this.mode === 'explore') this.stepFixIt(dt);
     this.stepSite();
-    this.animals?.update(dt, this.time);
+    this.animals?.update(dt, this.time, this.pos);
     this.stepPets(dt);
     if (this.film && CINEMA_SCREEN && this.time - this.film.last > 1 / 12 && Math.hypot(this.pos[0] - (CINEMA_SCREEN.x0 + CINEMA_SCREEN.x1) / 2, this.pos[1] - CINEMA_SCREEN.z) < 30) {
       this.film.last = this.time;
@@ -5141,8 +5180,11 @@ export class HouseEngine {
     // the family turn their heads to look at you when you come close
     this.stepStrolls(dt);
     for (const n of this.npcs) {
-      if (!n.rig.root.visible || n.spot.pose === 'lie') continue;
       const dx = this.pos[0] - n.at[0], dz = this.pos[1] - n.at[2];
+      // (the ones baked in one piece keep their head and body right under the root)
+      const seen = Math.hypot(dx, dz) < (inHouse(n.at[0], n.at[2]) && !inHouse(this.pos[0], this.pos[1]) ? INDOORS_FAR : PEOPLE_FAR);
+      if (n.rig.root.userData.seen !== seen) { n.rig.root.userData.seen = seen; for (const c of n.rig.root.children) c.visible = seen; }
+      if (!n.rig.root.visible || !seen || n.spot.pose === 'lie') continue;
       const near = Math.hypot(dx, dz) < 3.5;
       let turn = 0;
       if (near) {
@@ -5160,7 +5202,9 @@ export class HouseEngine {
       if (this.revealClock <= 0) {
         this.revealClock = 0.12;
         const shut = this.doors.filter((d) => d.open < 0.4).map((d) => doorOBB(d.door, d.open));
-        this.minimap.reveal(this.pos[0], this.pos[1], shut, this.char.sight ?? DEFAULT_SIGHT);
+        // standing still with the doors as they were, there's nothing new to see
+        const from = `${this.pos[0].toFixed(1)}|${this.pos[1].toFixed(1)}|${this.doors.map((d) => (d.open < 0.4 ? 0 : 1)).join('')}|${this.char.id}|${this.mode}`;
+        if (from !== this.seenFrom) { this.seenFrom = from; this.minimap.reveal(this.pos[0], this.pos[1], shut, this.char.sight ?? DEFAULT_SIGHT); }
         const radar = this.char.radar ?? 0;
         for (const it of this.items) {
           if (it.golden || it.taken || it.seen) continue;
@@ -5168,7 +5212,8 @@ export class HouseEngine {
         }
       }
     }
-    if (this.mapFrame++ % (this.minimap.expanded ? 2 : 3) === 0) {
+    if (now - this.mapAt > (this.minimap.expanded ? 45 : 65)) {
+      this.mapAt = now;
       if (this.mode === 'explore' && this.suva && beyondEdge(this.pos[0], this.pos[1])) this.drawSuvaMap();
       else {
       const spotted = this.items.filter((it) => !it.golden && it.seen && !it.taken).map((it) => [it.pos[0], it.pos[2]] as [number, number]);
@@ -5186,7 +5231,7 @@ export class HouseEngine {
 
     this.updatePerk();
     const t2 = performance.now();
-    if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+    if (this.composer && this.shade) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
     this.watchFrameRate(dt);
     const t3 = performance.now();
     this.perf = { step: t1 - t0, hud: t2 - t1, render: t3 - t2, calls: this.renderer.info.render.calls, tris: this.renderer.info.render.triangles };
@@ -5265,6 +5310,8 @@ export class HouseEngine {
       setLook: (yaw: number, pitch: number) => { this.yaw = yaw; this.pitch = pitch; },
       press: (code: string, down: boolean) => { if (down) this.keys.add(code); else this.keys.delete(code); },
       perf: () => this.perf,
+      quality: () => ({ picked: this.quality, level: this.level, ratio: this.renderer.getPixelRatio(), far: this.camera.far }),
+      scene: () => this.scene,
       /** Meshes in view, by what they belong to (tests: where the draw calls go). */
       inView: () => {
         const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
