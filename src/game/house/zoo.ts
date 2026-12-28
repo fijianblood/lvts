@@ -22,10 +22,10 @@ export const ZOO_PENS: { kind: AnimalKind; name: string; pen: Pen; count: number
 export const TANK = { x0: -38.6, x1: -35.4, z0: 136.6, z1: 138.2, h: 1.6 };
 const FENCE_H = 3.2, FENCE_T = 0.2;
 
-/** The pets at home: their names and the patch of back yard they roam (clear of the washing line and the garden). */
-export const PETS: { name: string; color: string; pen: Pen; says: string }[] = [
-  { name: 'Bingo', color: '#b7793f', pen: { x0: 3.2, x1: 9.6, z0: -12.2, z1: -9.4 }, says: 'Woof woof! (Bingo wags his tail and rolls over for a belly rub)' },
-  { name: 'Snowy', color: '#f1ede4', pen: { x0: 3.2, x1: 9.6, z0: -12.2, z1: -9.4 }, says: 'Arf! (Snowy licks your hand and runs in a circle)' },
+/** The dogs at home (petPals.ts walks them): their names and the patch of back yard they roam (clear of the washing line and the garden). */
+export const PETS: { name: string; color: string; pen: Pen }[] = [
+  { name: 'Bingo', color: '#b7793f', pen: { x0: 3.2, x1: 9.6, z0: -12.2, z1: -9.4 } },
+  { name: 'Snowy', color: '#f1ede4', pen: { x0: 3.2, x1: 9.6, z0: -12.2, z1: -9.4 } },
 ];
 
 /** The fences, solid all the way up (no `top`), with the tank. */
@@ -49,12 +49,10 @@ const boxGeo = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: 
 
 interface Beast { g: THREE.Group; w: Walker; pen: Pen; phase: number }
 
-/** The zoo and the pets: build once, then update() every frame. */
+/** The zoo: build once, then update() every frame. */
 export class Animals {
   readonly group = new THREE.Group();
   private beasts: Beast[] = [];
-  /** The pets, in PETS order. */
-  readonly pets: Beast[] = [];
   private fishes: { g: THREE.Group; r: number; speed: number; y: number; off: number }[] = [];
 
   constructor() {
@@ -129,11 +127,10 @@ export class Animals {
       this.group.add(f);
       this.fishes.push({ g: f, r: 0.5 + (i % 3) * 0.3, speed: 0.6 + i * 0.12, y: ty + 0.95 + (i % 3) * 0.35, off: i * 1.1 });
     });
-    // the animals, and the dogs at home
+    // the animals
     let seed = 7;
     const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     for (const p of ZOO_PENS) for (let i = 0; i < p.count; i++) this.addBeast(animal(p.kind), p.pen, rand, p.kind === 'elephant' ? 0.5 : 0.8);
-    for (const p of PETS) this.pets.push(this.addBeast(animal('dog', p.color), p.pen, rand, 1.1));
     this.beasts.forEach((b) => this.place(b));
   }
 
@@ -159,10 +156,10 @@ export class Animals {
     b.g.rotation.y = b.w.yaw;
   }
 
-  /** Move everything on. `still`: a pet you're petting stays put. */
-  update(dt: number, t: number, still = -1) {
+  /** Move everything on. */
+  update(dt: number, t: number) {
     this.beasts.forEach((b) => {
-      const moving = this.pets.indexOf(b) === still && still >= 0 ? false : wander(b.w, b.pen, dt);
+      const moving = wander(b.w, b.pen, dt);
       if (moving) b.phase += dt * b.w.speed * 7;
       walk(b.g, b.phase, moving ? 1 : 0);
       this.place(b);
