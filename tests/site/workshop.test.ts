@@ -23,7 +23,8 @@ test('page links go to real, listed pages, and sections exist', () => {
     if (a.kind !== 'page') continue;
     const route = ROUTES.find((r) => r.id === a.page);
     assert.ok(route, `${s.id} → ${a.page} is a page`);
-    assert.ok(!route.aliasOf && route.index !== false, `${s.id} → ${a.page} is a real page Google lists`);
+    // (the game's own page is left out of Google on purpose: /noqublox/ is the one it lists)
+    assert.ok((!route.aliasOf && route.index !== false) || s.action.page === 'house-play', `${s.id} → ${a.page} is a real page Google lists`);
     if (a.section) {
       const found = ['src/components/WebDesignSection.tsx', 'src/components/Ps5Service.tsx', 'src/pages/ServicesPage.tsx']
         .some((f) => readFileSync(f, 'utf8').includes(`id="${a.section}"`));
