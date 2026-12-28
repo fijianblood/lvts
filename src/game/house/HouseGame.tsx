@@ -188,7 +188,7 @@ function localPoint(e: { clientX: number; clientY: number }, el: Element, rotate
     : { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width };
 }
 
-function TouchControls({ engine, onPause, onMap, onView, rotated, canJump }: { engine: HouseEngine; onPause: () => void; onMap: () => void; onView: () => void; rotated: boolean; canJump: boolean }) {
+function TouchControls({ engine, onPause, onMap, onView, rotated, canJump, work }: { /** At a machine: its button, in place of sit and run. */ work?: string; engine: HouseEngine; onPause: () => void; onMap: () => void; onView: () => void; rotated: boolean; canJump: boolean }) {
   const stick = useRef<{ id: number; x: number; y: number } | null>(null);
   const lookPtr = useRef<{ id: number; x: number; y: number } | null>(null);
   const [knob, setKnob] = useState<{ x: number; y: number; ox: number; oy: number } | null>(null);
@@ -234,11 +234,12 @@ function TouchControls({ engine, onPause, onMap, onView, rotated, canJump }: { e
         )}
         {!knob && <span className="hh-touch-hint">Left side: walk and turn · right side: look around</span>}
       </div>
-      <div className={`hh-touch-buttons${canJump ? ' with-jump' : ''}`}>
+      <div className={`hh-touch-buttons${canJump ? ' with-jump' : ''}${work ? ' with-work' : ''}`}>
         <button type="button" className="hh-tbtn hh-tbtn-use" onPointerDown={(e) => { e.stopPropagation(); engine.interact(); }} aria-label="Use: open or close what you are looking at">✋</button>
         {canJump && <button type="button" className="hh-tbtn hh-tbtn-jump" onPointerDown={(e) => { e.stopPropagation(); engine.jump(); }} aria-label="Jump">⬆️</button>}
-        {canJump && <button type="button" className="hh-tbtn" onPointerDown={(e) => { e.stopPropagation(); engine.toggleSit(); }} aria-label="Sit down, or get up">🪑</button>}
-        <button type="button" className={`hh-tbtn${run ? ' on' : ''}`} onPointerDown={(e) => { e.stopPropagation(); const v = !run; setRun(v); engine.setRun(v); }} aria-label="Run">🏃</button>
+        {work && <button type="button" className="hh-machine-work" onPointerDown={(e) => { e.stopPropagation(); engine.work(); }}>{work}</button>}
+        {canJump && !work && <button type="button" className="hh-tbtn" onPointerDown={(e) => { e.stopPropagation(); engine.toggleSit(); }} aria-label="Sit down, or get up">🪑</button>}
+        {!work && <button type="button" className={`hh-tbtn${run ? ' on' : ''}`} onPointerDown={(e) => { e.stopPropagation(); const v = !run; setRun(v); engine.setRun(v); }} aria-label="Run">🏃</button>}
         <button type="button" className="hh-tbtn" onPointerDown={(e) => { e.stopPropagation(); onMap(); }} aria-label="Map">🗺️</button>
         <button type="button" className="hh-tbtn" onPointerDown={(e) => { e.stopPropagation(); onView(); }} aria-label="Switch between first and third person">🎥</button>
         <button type="button" className="hh-tbtn" onPointerDown={(e) => { e.stopPropagation(); onPause(); }} aria-label="Pause">⏸</button>
@@ -264,23 +265,35 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
 
   const touch = useMemo(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches, []);
   const [phase, setPhase] = useState<Phase>('intro');
-  // on a phone or an iPad not in full screen the game can be too short for the icon column and the touch buttons
-  // one above the other: then the icons move left of the touch buttons and wrap into more columns (the kids, Dec 2026)
-  const [shortHud, setShortHud] = useState(false);
+  // phones and tablets: the buttons have two layouts, upright and lying down, and come smaller when there's little height
+  // (HH_CSS, "the buttons on a touch screen"). Measured on the game itself, which may be turned on its side.
+  const [shape, setShape] = useState('');
+  const measure = useRef<() => void>(() => {});
   useEffect(() => {
-    const el = wrapRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    const el = wrapRef.current, box = el?.querySelector<HTMLElement>('.hh-rotor'), pills = el?.querySelector<HTMLElement>('.hh-pills'), corner = el?.querySelector<HTMLElement>('.hh-corner');
+    if (!touch || !el || !box || !pills || !corner || typeof ResizeObserver === 'undefined') return;
     const check = () => {
-      const corner = el.querySelector('.hh-corner'), pad = el.querySelector('.hh-touch-buttons');
-      const icons = corner ? corner.children.length : 8;
-      const padH = pad ? pad.getBoundingClientRect().height + 16 : 260;
-      setShortHud(el.clientHeight < 188 + icons * 42 + padH + 12);
+      const w = box.clientWidth, h = box.clientHeight;
+      setShape(`${w > h ? ' hh-lying' : ' hh-upright'}${h < 385 ? ' hh-low' : ''}${Math.min(w, h) < 600 ? ' hh-phone' : ''}`);
+      // everything else starts to the right of the small buttons, which take a second column when they don't fit in one
+      const icons = [...corner.children] as HTMLElement[];
+      el.style.setProperty('--side', `${corner.offsetLeft + Math.max(34, ...icons.map((b) => b.offsetLeft + b.offsetWidth)) + 10}px`);
+      // messages go under the pills, however many rows those take
+      el.style.setProperty('--pills', `${pills.offsetTop + pills.offsetHeight}px`);
     };
     const ro = new ResizeObserver(check);
-    ro.observe(el);
+    ro.observe(box);
+    ro.observe(pills);
+    const mo = new MutationObserver(check);   // a button comes or goes (chat, when you're online)
+    mo.observe(corner, { childList: true });
+    measure.current = check;
     check();
-    return () => ro.disconnect();
-  }, [touch, phase]);
+    return () => { ro.disconnect(); mo.disconnect(); };
+  }, [touch]);
+  useEffect(() => { measure.current(); }, [shape]);   // the new layout's buttons can be another size: measure them again
+  // the ☰ button: put all the buttons away for a clear view, or bring them back (kept on this device)
+  const [bare, setBare] = useState(() => { try { return localStorage.getItem('noqublox-buttons') === 'hidden'; } catch { return false; } });
+  const toggleBare = useCallback(() => setBare((b) => { try { localStorage.setItem('noqublox-buttons', b ? 'shown' : 'hidden'); } catch { /* storage unavailable */ } return !b; }), []);
   const [reason, setReason] = useState<PauseReason>('manual');
   const [count, setCount] = useState(0);
   const [golden, setGolden] = useState(false);
@@ -915,6 +928,7 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
   useEffect(() => {
     if (phase !== 'playing') return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'KeyH' && !e.repeat && !typing(e)) { toggleBare(); return; }
       if (e.code !== 'KeyX' || e.repeat || typing(e)) return;
       e.preventDefault();
       engineRef.current?.pause('manual');
@@ -922,7 +936,7 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase]);
+  }, [phase, toggleBare]);
   /** End the run: back to the start card, out of full screen. */
   const quit = () => {
     if (document.pointerLockElement) document.exitPointerLock();
@@ -938,7 +952,7 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
   const steps = claimSteps();
 
   return (
-    <div ref={wrapRef} className={`hh-wrap${full || solo ? ' hh-full' : ''}${solo ? ' hh-solo' : ''}${touch ? ' hh-is-touch' : ''}${rotated ? ' hh-rotated' : ''}${touch && shortHud ? ' hh-short' : ''}`}>
+    <div ref={wrapRef} className={`hh-wrap${full || solo ? ' hh-full' : ''}${solo ? ' hh-solo' : ''}${touch ? ' hh-is-touch' : ''}${rotated ? ' hh-rotated' : ''}${shape}${bare && phase === 'playing' ? ' hh-bare' : ''}`}>
       <div className="hh-rotor">
       <div ref={stageRef} className="hh-stage" style={suva ? { display: 'none' } : undefined} />
 
@@ -972,14 +986,14 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
         {inWorld && !chatOpen && <ChatFeed lines={world.lines} />}
         <div ref={promptRef} className="hh-prompt" style={{ opacity: 0 }} />
         {toast && toast.kind === 'talk' && !talk && <div className="hh-toast hh-toast-talk">{toast.lines.map((l, i) => <Line key={i} say={l} />)}</div>}
-        {toast && toast.kind !== 'talk' && <div className={`hh-toast hh-toast-${toast.kind}`}>{toast.text}</div>}
+        {toast && toast.kind !== 'talk' && <div className={`hh-toast hh-toast-${toast.kind}`}>{touch ? toast.text.replace(/press Q\b/g, 'tap the yellow button') : toast.text}</div>}
         {phase === 'playing' && work && (
           <div className="hh-work" role="status">
             <span>{work.emoji} {work.label}…</span>
             <div className="hh-work-bar"><i style={{ width: `${Math.round(work.progress * 100)}%` }} /></div>
           </div>
         )}
-        {phase === 'playing' && machine && <button type="button" className="hh-machine-work" onPointerDown={(e) => { e.stopPropagation(); engineRef.current?.work(); }} aria-label={`${WORK_LABEL[machine]} (Q on a keyboard)`}>{WORK_LABEL[machine]}{!touch && <kbd>Q</kbd>}</button>}
+        {phase === 'playing' && machine && !touch && <button type="button" className="hh-machine-work" onPointerDown={(e) => { e.stopPropagation(); engineRef.current?.work(); }} aria-label={`${WORK_LABEL[machine]} (Q on a keyboard)`}>{WORK_LABEL[machine]}{!touch && <kbd>Q</kbd>}</button>}
         {phase === 'playing' && radioOpen && (
           <div className="hh-radio" role="dialog" aria-label="Radio" onPointerDown={(e) => e.stopPropagation()}>
             <div className="hh-radio-top"><b>📻 Radio</b><button type="button" onClick={() => setRadioOpen(false)} aria-label="Close the radio list">✕</button></div>
@@ -996,13 +1010,15 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
           </div>
         )}
         <div className="hh-corner">
+          {phase === 'playing' && <button type="button" className={`hh-icon hh-menu${bare ? '' : ' on'}`} onClick={toggleBare} aria-expanded={!bare} aria-label={bare ? 'Show the buttons' : 'Hide the buttons'} title={bare ? 'Show the buttons (H)' : 'Hide the buttons (H)'}>☰</button>}
           {phase === 'playing' && <button type="button" className="hh-icon hh-quit" onClick={askQuit} aria-label="Quit the game" title="Quit the game">✕</button>}
           {phase === 'playing' && inWorld && world.status === 'online' && <button type="button" className={`hh-icon${chatOpen ? ' on' : ''}`} onClick={() => (chatOpen ? closeChat() : openChat())} aria-label={chatOpen ? 'Close the chat' : 'Chat with other players'} title="Chat (T)">💬</button>}
           {phase === 'playing' && <button type="button" className={`hh-icon${radioName ? ' on' : ''}`} onClick={() => setRadioOpen((v) => !v)} aria-expanded={radioOpen} aria-label={`Radio: ${radioName ?? 'off'}. Choose a station (R on a keyboard for the next one)`} title={`Radio: ${radioName ?? 'off'} (R)`}>📻</button>}
           {phase === 'playing' && <button type="button" className={`hh-icon${pet ? ' on' : ''}`} onClick={() => engineRef.current?.callPets()} aria-label="Talk to your pets (P on a keyboard)" title="Your pets (P)">🐶</button>}
           {phase === 'playing' && mode === 'explore' && <button type="button" className="hh-icon" onClick={() => engineRef.current?.unstick()} aria-label="Get me out: stuck in a building? Go to the nearest clear spot (with your car)" title="Stuck? Get me out">🆘</button>}
           <button type="button" className={`hh-icon${showChores ? ' on' : ''}`} onClick={() => setShowChores((v) => !v)} aria-label="Chores and rewards" title="Chores and rewards (C)">📋</button>
-          <button type="button" className="hh-icon" onClick={toggleView} aria-label={third ? 'First-person view' : 'Third-person view'} title="Switch view (V)">{third ? '👁' : '🎥'}</button>
+          {/* (on a touch screen it's one of the big buttons) */}
+          {!touch && <button type="button" className="hh-icon" onClick={toggleView} aria-label={third ? 'First-person view' : 'Third-person view'} title="Switch view (V)">{third ? '👁' : '🎥'}</button>}
           {!touch && <button type="button" className={`hh-icon${mouse.lock ? ' on' : ''}`} onClick={() => setMouse({ lock: !mouse.lock })} aria-label={mouse.lock ? 'Mouse look is on: the mouse is locked to the game (Esc frees it). Turn it off to drag to look instead' : 'Mouse look is off: the mouse is free, drag in the game to look. Turn it on to lock the mouse and look by moving it'} title={mouse.lock ? 'Mouse look: on (Esc frees the mouse)' : 'Mouse look: off (drag to look)'}>🖱</button>}
           <button type="button" className="hh-icon" onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Sound on' : 'Mute'}>{muted ? '🔇' : '🔊'}</button>
           {touch && <button type="button" className={`hh-icon hh-rotate${rotated ? ' on' : ''}`} onClick={() => void rotate()} aria-label={rotated ? 'Turn the game back' : 'Rotate the screen (landscape / portrait)'} title="Rotate">🔄</button>}
@@ -1297,7 +1313,7 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
       })()}
 
       {phase === 'playing' && touch && engineRef.current && (
-        <TouchControls engine={engineRef.current} onPause={() => engineRef.current?.pause('manual')} onMap={toggleMap} onView={toggleView} rotated={rotated} canJump={!me.crawl} />
+        <TouchControls engine={engineRef.current} onPause={() => engineRef.current?.pause('manual')} onMap={toggleMap} onView={toggleView} rotated={rotated} canJump={!me.crawl} work={machine ? WORK_LABEL[machine] : undefined} />
       )}
 
       {/* Start card */}
@@ -1533,12 +1549,6 @@ body.hh-playing .dock, body.hh-playing .lvts-chat-bubble { opacity: 0 !important
 /* turned on its side: the game is as wide as the screen is tall, rotated a quarter turn clockwise */
 .hh-wrap.hh-rotated .hh-rotor { inset: auto; top: 0; left: 0; width: 100vh; width: 100dvh; height: 100vw; transform-origin: top left; transform: translateX(100vw) rotate(90deg); }
 .hh-rotate.on { background: #2563eb; }
-/* turned to landscape on a phone held upright: lay the corner buttons out along the top, left of the map, clear of the touch buttons */
-.hh-wrap.hh-rotated .hh-corner { top: 12px; bottom: auto; right: 144px; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; width: 204px; }
-.hh-wrap.hh-rotated .hh-pills { max-width: calc(100% - 372px); }
-/* lying down there's little height: the prompt goes above the thumb's hint, clear of the pills */
-.hh-wrap.hh-rotated .hh-prompt, .hh-wrap.hh-is-touch.hh-short .hh-prompt { top: auto; bottom: 62px; max-width: calc(100% - 300px); }
-.hh-wrap.hh-rotated .hh-explore-pill { display: none; }
 /* on its own page the game runs to the edges of the screen; its buttons keep clear of the camera and the home bar */
 .hh-solo { --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px); }
 .hh-solo.hh-rotated { --st: env(safe-area-inset-right, 0px); --sr: env(safe-area-inset-bottom, 0px); --sb: env(safe-area-inset-left, 0px); --sl: env(safe-area-inset-top, 0px); }
@@ -1574,8 +1584,6 @@ body.hh-playing .dock, body.hh-playing .lvts-chat-bubble { opacity: 0 !important
 .hh-map-tag { position: absolute; bottom: 6px; right: 8px; font-size: 0.65rem; font-weight: 700; color: rgba(248,250,252,0.85); background: rgba(15,23,42,0.6); padding: 2px 6px; border-radius: 6px; }
 .hh-cross { position: absolute; top: 50%; left: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255,255,255,0.9); box-shadow: 0 0 0 2px rgba(15,23,42,0.35); }
 .hh-prompt { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); background: rgba(15,23,42,0.82); color: #fff; padding: 8px 16px; border-radius: 12px; font-weight: 600; font-size: 0.9rem; transition: opacity .15s; white-space: nowrap; max-width: 92%; overflow: hidden; text-overflow: ellipsis; }
-.hh-is-touch .hh-prompt { bottom: auto; top: 92px; left: 12px; transform: none; max-width: calc(100% - 150px); white-space: normal; font-size: 0.8rem; line-height: 1.35; }
-.hh-is-touch .hh-toast { top: 136px; }
 .hh-btn-top { margin: 0 0 1rem; width: 100%; max-width: 340px; position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -12px 14px #fff, 0 8px 20px rgba(37,99,235,0.3); }  /* stays in view however tall the picker gets */
 .hh-toast { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); background: linear-gradient(135deg,#2563eb,#7c3aed); color: #fff; padding: 9px 16px; border-radius: 12px; font-weight: 700; font-size: 0.9rem; box-shadow: 0 10px 30px rgba(37,99,235,0.35); animation: hh-pop .35s cubic-bezier(.34,1.56,.64,1); white-space: nowrap; max-width: 92%; overflow: hidden; text-overflow: ellipsis; }
 .hh-toast-gold { background: linear-gradient(135deg,#f59e0b,#fbbf24); color: #422006; white-space: pre-line; text-align: center; max-width: min(460px, 92%); }
@@ -1583,7 +1591,6 @@ body.hh-playing .dock, body.hh-playing .lvts-chat-bubble { opacity: 0 !important
 .hh-toast-info { background: rgba(15,23,42,0.92); white-space: normal; text-align: center; max-width: min(440px, 92%); font-weight: 600; }
 .hh-stars { background: linear-gradient(135deg,#15803d,#22c55e); }
 .hh-work { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); background: rgba(15,23,42,0.88); color: #fff; padding: 8px 14px 9px; border-radius: 12px; font-weight: 700; font-size: 0.85rem; min-width: 230px; text-align: center; pointer-events: none; }
-.hh-is-touch .hh-work { bottom: auto; top: 136px; }
 .hh-work-bar { height: 8px; background: rgba(255,255,255,0.2); border-radius: 99px; margin-top: 6px; overflow: hidden; }
 .hh-work-bar i { display: block; height: 100%; background: linear-gradient(90deg,#22c55e,#a3e635); border-radius: 99px; }
 .hh-icon.on { background: #15803d; }
@@ -1736,9 +1743,6 @@ a.hh-riddle-a { justify-content: center; text-decoration: none; }
 .hh-pick-perk { font-size: 0.78rem; color: #475569; line-height: 1.45; margin-bottom: 0.9rem; min-height: 2.3em; }
 @keyframes hh-pop { from { transform: translate(-50%, -8px) scale(.9); opacity: 0; } to { transform: translate(-50%, 0) scale(1); opacity: 1; } }
 .hh-corner { position: absolute; bottom: 12px; right: 12px; display: flex; gap: 6px; pointer-events: auto; z-index: 3; }  /* above the phone's look/walk layer */
-.hh-is-touch .hh-corner { bottom: auto; top: 188px; right: 12px; flex-direction: column; }
-/* too short for the icons above the touch buttons: beside them instead, in as many columns as it takes */
-.hh-wrap.hh-is-touch.hh-short .hh-corner { right: 138px; max-height: calc(100% - 200px); flex-wrap: wrap-reverse; align-content: flex-start; }
 .hh-icon { width: 36px; height: 36px; border-radius: 10px; border: none; background: rgba(15,23,42,0.7); color: #fff; font-size: 1rem; cursor: pointer; }
 .hh-quit { order: 9; background: rgba(220,38,38,0.88); font-weight: 700; }
 .hh-is-touch .hh-quit { order: -1; }
@@ -1799,7 +1803,6 @@ a.hh-riddle-a { justify-content: center; text-decoration: none; }
   .hh-map { width: 120px; height: 120px; }
   .hh-pills { max-width: calc(100% - 150px); }
   .hh-pill { font-size: 0.74rem; padding: 5px 9px; }
-  .hh-is-touch .hh-corner { top: 140px; }
   .hh-card { padding: 1.1rem 1rem; }
   .hh-is-touch .hh-lead { font-size: 0.84rem; margin-bottom: 0.7rem; }
   .hh-is-touch .hh-title { font-size: 1.6rem; }
@@ -1820,7 +1823,6 @@ a.hh-riddle-a { justify-content: center; text-decoration: none; }
 /* the way back sits above the card on an upright phone, and beside a shorter card on one lying down */
 @media (max-width: 760px) { .hh-solo .hh-overlay:has(> .hh-info) { padding-top: calc(58px + var(--st)); } }
 @media (max-height: 520px) {
-  .hh-is-touch:not(.hh-rotated) .hh-map:not(.hh-map-big) { width: 104px; height: 104px; }
   .hh-info-long { display: none; }
   .hh-info-short { display: inline; }
   .hh-solo .hh-overlay:has(> .hh-info) { padding: 8px calc(100px + var(--sr)) 8px calc(100px + var(--sl)); }
@@ -1829,5 +1831,38 @@ a.hh-riddle-a { justify-content: center; text-decoration: none; }
   .hh-solo .hh-card:has(> .hh-pick) > .hh-title { font-size: 1.3rem; margin-bottom: 0.35rem; }
   .hh-solo .hh-card > .hh-pick-perk { min-height: 0; margin-bottom: 0.5rem; }
 }
+/* the buttons keep to the sides, never out in the middle. With a mouse: one column down the right edge, under the map (a second
+   one beside it in a short window). On a touch screen: the small ones down the left edge, the map and the big ones down the right,
+   and messages at the top between them. ☰ (hh-menu) puts them all away. Nothing shares a spot at any size. */
+.hh-corner { --ic: 36px; top: 192px; bottom: 12px; display: grid; grid-auto-flow: column; grid-template-rows: repeat(auto-fill, var(--ic)); grid-auto-columns: var(--ic); gap: 6px; direction: rtl; pointer-events: none; }
+.hh-icon { width: var(--ic); height: var(--ic); padding: 0; pointer-events: auto; }
+.hh-menu { order: -2; font-weight: 700; }
+.hh-menu.on { background: rgba(37,99,235,0.88); }
+.hh-is-touch { --map: 162px; --tb: 52px; --tg: 8px; --side: 58px; }
+.hh-is-touch.hh-phone { --map: 120px; }
+.hh-is-touch.hh-phone.hh-lying { --map: 104px; }
+.hh-is-touch.hh-low { --map: 88px; --tb: 44px; --tg: 5px; }
+.hh-is-touch .hh-map:not(.hh-map-big) { width: var(--map); height: var(--map); }
+.hh-is-touch .hh-corner { top: 12px; right: auto; left: 12px; direction: ltr; }
+.hh-is-touch.hh-phone .hh-corner { --ic: 34px; gap: 4px; }
+.hh-is-touch.hh-low .hh-corner { --ic: 32px; gap: 3px; bottom: 6px; top: 6px; }
+.hh-is-touch .hh-pills { left: var(--side); max-width: calc(100% - var(--side) - var(--map) - 20px); }
+.hh-is-touch.hh-phone .hh-explore-pill, .hh-is-touch.hh-phone .hh-who-name, .hh-is-touch.hh-phone .hh-ny-long { display: none; }
+.hh-is-touch.hh-phone .hh-ny-short { display: inline; }
+.hh-is-touch.hh-phone .hh-pills { gap: 4px; }
+.hh-is-touch.hh-phone .hh-pill { font-size: 0.72rem; padding: 4px 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.hh-is-touch .hh-touch-buttons { bottom: 12px; grid-template-columns: repeat(2, var(--tb)); gap: var(--tg); }
+.hh-is-touch .hh-tbtn, .hh-is-touch .hh-touch-buttons.with-jump .hh-tbtn-use { width: var(--tb); height: var(--tb); }
+.hh-is-touch .hh-touch-buttons .hh-tbtn:last-child:nth-child(odd), .hh-is-touch .hh-touch-buttons.with-work .hh-tbtn:last-child, .hh-is-touch .hh-touch-buttons:not(.with-jump) .hh-tbtn-use { grid-column: span 2; width: 100%; }
+.hh-is-touch .hh-machine-work { position: static; grid-column: span 2; justify-content: center; width: 100%; height: var(--tb); padding: 0; font-size: 1rem; }
+.hh-is-touch :is(.hh-prompt, .hh-toast, .hh-work) { left: var(--side); right: auto; bottom: auto; transform: none; animation: none; box-sizing: border-box; max-width: min(420px, calc(100% - var(--side) - 136px)); }
+.hh-is-touch .hh-prompt { top: calc(max(var(--pills, 90px), 40px) + 8px); white-space: normal; font-size: 0.8rem; line-height: 1.35; }
+.hh-is-touch :is(.hh-toast, .hh-work) { top: calc(max(var(--pills, 90px), 40px) + 70px); font-size: 0.82rem; }
+.hh-is-touch .hh-work { min-width: 0; width: 230px; }
+.hh-is-touch .hh-feed { left: var(--side); max-width: 380px; width: calc(100% - var(--side) - 136px); }
+.hh-is-touch .hh-touch-hint { left: var(--side); max-width: calc(100% - var(--side) - 136px); }
+/* ☰ pressed: only itself, the hand, the jump and a machine's own button are left */
+.hh-bare .hh-icon:not(.hh-menu), .hh-bare .hh-pills, .hh-bare .hh-map:not(.hh-map-big), .hh-bare .hh-touch-hint, .hh-bare .hh-tbtn:not(.hh-tbtn-use, .hh-tbtn-jump) { display: none; }
+.hh-bare:not(.hh-is-touch) .hh-corner { top: 12px; }
 @media (prefers-reduced-motion: reduce) { .hh-toast { animation: none; } .hh-map { transition: none; } .hh-perk-sense-3 { animation: none; } }
 `;
