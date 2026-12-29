@@ -37,6 +37,26 @@ export const STARS = {
   batch: 50,
 } as const;
 
+/** The star prize (owner, 29 Dec 2026): this many stars, within 6 months of signing up, for a phone. */
+export const PRIZE = {
+  goal: 10_000,
+  what: 'a phone',
+  /** The most stars a day that count towards it, so it's a little play on many days and not long days of it. (The rest still count as stars.) */
+  perDay: 100,
+  /** How long you have from the day you sign up: 6 months. */
+  days: 183,
+} as const;
+export interface PrizeView { stars: number; today: number; daysLeft: number }
+/** How far someone is towards the prize: only stars the server counted, at most PRIZE.perDay a day, in their 6 months. */
+export function prizeOf(createdAt: string, days: StarDay[], now: Date): PrizeView {
+  const first = fijiDay(new Date(createdAt)), end = addDays(first, PRIZE.days), today = fijiDay(now);
+  const n = (d: StarDay) => Math.min(PRIZE.perDay, d.n), mine = days.filter((d) => d.day >= first && d.day < end);
+  return {
+    stars: Math.min(PRIZE.goal, mine.reduce((t, d) => t + n(d), 0)), today: mine.filter((d) => d.day === today).reduce((t, d) => t + n(d), 0),
+    daysLeft: Math.max(0, Math.round((Date.parse(end) - Date.parse(today)) / 86_400_000)),
+  };
+}
+
 export const ACCOUNTS = {
   /** New accounts a day from one internet connection (a school shares one). */
   signUpsPerDay: 40,
@@ -136,10 +156,10 @@ const sum = (d: StarDay[]) => d.reduce((t, x) => t + x.n, 0);
 const sameName = (a: string, b: string) => a.toLocaleLowerCase('en') === b.toLocaleLowerCase('en');
 
 /** What a signed-in player's own device gets. */
-export interface AccountView { id: string; name: string; createdAt: string; stars: number; today: number; save: Save; v: number }
+export interface AccountView { id: string; name: string; createdAt: string; stars: number; today: number; prize: PrizeView; save: Save; v: number }
 function view(c: AccountCtx, a: AccountRow): AccountView {
   const days = c.store.days(a.id), today = fijiDay(c.now);
-  return { id: a.id, name: a.name, createdAt: a.createdAt, stars: a.carried + sum(days), today: days.find((d) => d.day === today)?.n ?? 0, save: readSave(a.save), v: a.ver };
+  return { id: a.id, name: a.name, createdAt: a.createdAt, stars: a.carried + sum(days), today: days.find((d) => d.day === today)?.n ?? 0, prize: prizeOf(a.createdAt, days, c.now), save: readSave(a.save), v: a.ver };
 }
 
 async function newSession(c: AccountCtx, account: string): Promise<string> {
@@ -159,7 +179,7 @@ export const isAccountPath = (path: string) => /^\/(admin\/)?accounts?(\/|$)/.te
 // POST   /account            { name, grownUp: true, stars?, save? } -> { code, token, account }
 // POST   /account/signin     { name, code } -> { token, account }
 // GET    /account            (Authorization: Bearer token, like everything below) -> { account }
-// POST   /account/stars      { did: [{ id, what, day }] } -> { stars, today }
+// POST   /account/stars      { did: [{ id, what, day }] } -> { stars, today, prize }
 // PUT    /account/save       { v, save } -> { v }, or 409 { v, save } when another device saved first
 // POST   /account/code       a new code; every other device is signed out -> { code, token }
 // POST   /account/signout    DELETE /account
@@ -173,7 +193,7 @@ export async function handleAccount(method: string, path: string, body: unknown,
     const [, , id, what] = path.split('/').filter(Boolean);
     if (!id) {
       if (method !== 'GET') return err(404, 'Not found.');
-      return ok({ total: c.store.count(), accounts: c.store.list(500).map((a) => ({ id: a.id, name: a.name, createdAt: a.createdAt, seenAt: a.seenAt, earned: a.earned, carried: a.carried })) });
+      return ok({ total: c.store.count(), accounts: c.store.list(500).map((a) => ({ id: a.id, name: a.name, createdAt: a.createdAt, seenAt: a.seenAt, earned: a.earned, carried: a.carried, prize: prizeOf(a.createdAt, c.store.days(a.id), c.now) })) });
     }
     const a = c.store.get(id);
     if (!a) return err(404, 'Not found.');
@@ -243,7 +263,7 @@ export async function handleAccount(method: string, path: string, body: unknown,
     // a day longer than stars can be late, so a repeat can't be counted twice
     c.store.forget(a.id, addDays(today, -STARS.lateDays - 1));
     const v = view(c, a);
-    return ok({ stars: v.stars, today: v.today });
+    return ok({ stars: v.stars, today: v.today, prize: v.prize });
   }
 
   if (method === 'PUT' && path === '/account/save') {

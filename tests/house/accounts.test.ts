@@ -2,7 +2,7 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
-import { ACCOUNTS, STARS, STAR_VALUES, cleanCode, cleanSave, handleAccount, isAccountPath, makeCode, memoryAccounts, type AccountCtx, type AccountView } from '../../workers/neighbourhood/src/accounts.ts';
+import { ACCOUNTS, PRIZE, STARS, prizeOf, STAR_VALUES, cleanCode, cleanSave, handleAccount, isAccountPath, makeCode, memoryAccounts, type AccountCtx, type AccountView } from '../../workers/neighbourhood/src/accounts.ts';
 import { WORDS } from '../../workers/neighbourhood/src/codeWords.ts';
 import { cleanName } from '../../workers/neighbourhood/src/rules.ts';
 import { ALL_DONE_BONUS, CHORES } from '../../src/game/house/chores.ts';
@@ -65,14 +65,14 @@ test('sign-up needs a clean name and a grown-up, and two players can share a nam
 test('stars: the server sets the value, counts each once, and adds them up by day', async () => {
   const a = await join(), first = did('chore:laundry');
   let r = await call('POST', '/account/stars', { did: [first, first, did('bonus'), did('million'), did('__proto__'), did('constructor')] }, a.token);
-  assert.deepEqual(r.body, { stars: 6, today: 6 });
+  assert.deepEqual(r.body, { stars: 6, today: 6, prize: { stars: 6, today: 6, daysLeft: 183 } });
   r = await call('POST', '/account/stars', { did: [first] }, a.token);   // sent again after a lost answer
   assert.equal(r.body.stars, 6);
   r = await call('POST', '/account/stars', { did: [did('riddle:2'), did('riddle:2'), did('pet:kitty'), did('pet:kitty')] }, a.token);
   assert.equal(r.body.stars, 9);
   now = new Date('2026-12-31T00:00:00Z');
   r = await call('POST', '/account/stars', { did: [did('riddle:2', '2026-12-31'), did('pet:kitty', '2026-12-31')] }, a.token);
-  assert.deepEqual(r.body, { stars: 10, today: 1 });
+  assert.deepEqual(r.body, { stars: 10, today: 1, prize: { stars: 10, today: 1, daysLeft: 182 } });
   assert.deepEqual(store.days(a.account.id), [{ day: '2026-12-30', n: 9 }, { day: '2026-12-31', n: 1 }]);
 });
 
@@ -85,6 +85,20 @@ test('stars: late ones keep their day, made-up days become today, and a day has 
   const most = store.days(a.account.id).find((d) => d.day === '2027-01-02')!.n;
   assert.ok(most <= STARS.perDay && most > STARS.perDay - 3, String(most));
   assert.equal((await call('POST', '/account/stars', { did: Array.from({ length: STARS.batch + 1 }, () => did('fix')) }, a.token)).status, 400);
+});
+
+test('the star prize: at most 100 a day, only within 6 months of signing up, and never the stars you brought', async () => {
+  const signed = '2026-12-30T00:00:00Z', at = (d: string) => new Date(`${d}T00:00:00Z`);
+  const day = (i: number) => new Date(Date.parse('2026-12-30') + i * 86_400_000).toISOString().slice(0, 10);
+  const run = (from: number, to: number, k: number) => Array.from({ length: to - from }, (_, i) => ({ day: day(from + i), n: k }));
+  assert.deepEqual(prizeOf(signed, run(0, 99, 900), at(day(98))), { stars: 9900, today: 100, daysLeft: 85 });
+  assert.equal(prizeOf(signed, run(0, 100, 100), at(day(99))).stars, PRIZE.goal);
+  assert.equal(prizeOf(signed, run(0, 150, 100), at(day(149))).stars, PRIZE.goal);
+  assert.deepEqual(prizeOf(signed, run(180, 190, 100), at(day(189))), { stars: 300, today: 0, daysLeft: 0 });   // the last 3 days in time, the rest too late
+  assert.equal(prizeOf(signed, [], at(day(182))).daysLeft, 1);
+  assert.ok(PRIZE.perDay * PRIZE.days > PRIZE.goal, 'the prize has to be reachable');
+  const a = await join('Zane', { stars: 2000 });
+  assert.deepEqual([a.account.stars, a.account.prize.stars], [2000, 0]);
 });
 
 test('saved progress: the second device to save is told what the first one saved', async () => {

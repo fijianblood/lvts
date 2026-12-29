@@ -1,7 +1,8 @@
 // The account button on the start card, and its card: sign up, sign in, your secret code, sign out (account.ts).
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { API } from './neighbourhood.ts';
-import { deleteAccount, deviceStars, me, newCode, refresh, signIn, signOut, signUp, sync, waiting } from './account.ts';
+import { PRIZE } from '../../../workers/neighbourhood/src/accounts.ts';
+import { deleteAccount, deviceStars, me, newCode, prizeNow, refresh, signIn, signOut, signUp, sync, waiting } from './account.ts';
 
 type Page = 'menu' | 'up' | 'in' | 'code' | 'delete' | 'newcode';
 /** The game reads its saved progress when it starts, so a different player means starting it again. */
@@ -16,6 +17,24 @@ export function AccountButton({ onOpen }: { onOpen: () => void }) {
         : m.expired ? <>⚠️ <b>{m.name}</b>, please sign in again to save your stars</>
         : <>👤 <b>{m.name}</b> · ⭐ {deviceStars()} · <u>My account</u></>}
     </button>
+  );
+}
+
+/** Signed in: your progress towards the star prize. Keeps itself up to date while it's on screen. */
+export function PrizeBar() {
+  const [p, setP] = useState(prizeNow);
+  useEffect(() => { const t = window.setInterval(() => setP(prizeNow()), 2000); return () => window.clearInterval(t); }, []);
+  if (!p) return null;
+  const goal = PRIZE.goal.toLocaleString('en'), won = p.stars >= PRIZE.goal;
+  return (
+    <div className="hh-prize">
+      <div className="hh-prize-top"><b>📱 Star prize: {PRIZE.what}</b><span>{p.stars.toLocaleString('en')} / {goal} ⭐</span></div>
+      <div className="hh-prize-bar" role="progressbar" aria-label="Star prize progress" aria-valuemin={0} aria-valuemax={PRIZE.goal} aria-valuenow={p.stars}><i style={{ width: `${(p.stars / PRIZE.goal) * 100}%` }} /></div>
+      <small>{won ? '🎉 You reached the goal! Ask your parent to message LvTS. LvTS checks your stars first.'
+        : p.daysLeft === 0 ? 'Your 6 months are over. Your stars are still yours to spend!'
+        : p.today >= PRIZE.perDay ? `All ${PRIZE.perDay} prize stars for today are in. Come back tomorrow! · ${p.daysLeft} days left`
+        : `${p.today} of ${PRIZE.perDay} prize stars today · ${p.daysLeft} days left`}</small>
+    </div>
   );
 }
 
@@ -58,6 +77,8 @@ export function AccountCard({ onClose }: { onClose: () => void }) {
     menu: m ? { title: `Bula, ${m.name}!`, body: (
       <>
         <p className="hh-lead">⭐ <b>{deviceStars()}</b> stars{waiting() ? <> ({waiting()} waiting to be saved)</> : ', all saved'}. Sign in with your name and secret code on any phone or computer to carry on.</p>
+        <PrizeBar />
+        <p className="hh-acct-small"><b>The rules:</b> earn {PRIZE.goal.toLocaleString('en')} ⭐ within 6 months of signing up. Up to {PRIZE.perDay} a day count. Stars from before you signed up don't. LvTS checks every winner's stars and talks to their parent.</p>
         {m.code && (show ? codeBox(m.code) : <div className="hh-row"><button type="button" className="hh-btn hh-btn-ghost" onClick={() => setShow(true)}>🔑 Show my secret code</button></div>)}
         <div className="hh-row hh-acct-gap"><button type="button" className="hh-btn" disabled={busy} onClick={out}>{stuck ? 'Sign out anyway' : 'Sign out'}</button></div>
         <p className="hh-acct-small"><button type="button" onClick={() => go('newcode')}>Change my secret code</button> · <button type="button" onClick={() => go('delete')}>Delete my account</button></p>
