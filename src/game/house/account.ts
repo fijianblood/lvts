@@ -8,7 +8,7 @@
 // - Signing in puts what was on the device to one side, and signing out brings it back, so brothers and sisters can
 //   share a phone without mixing up their stars.
 
-import { SAVE_KEYS, STARS, STAR_VALUES, cleanSave, type AccountView, type Save, type SaveKey } from '../../../workers/neighbourhood/src/accounts.ts';
+import { PRIZE, SAVE_KEYS, STARS, STAR_VALUES, cleanSave, type AccountView, type PrizeView, type Save, type SaveKey } from '../../../workers/neighbourhood/src/accounts.ts';
 import { fijiDay } from '../../../workers/neighbourhood/src/riddles.ts';
 import { API } from './neighbourhood.ts';
 import { STAR_ITEMS } from './starShop.ts';
@@ -17,7 +17,7 @@ export const STARS_KEY = 'house-hunt-stars-v1';
 const ME = 'noqublox-account', QUEUE = 'noqublox-account-queue', GUEST = 'noqublox-account-guest';
 
 /** Who's signed in on this device. `base`: the progress the server had when we last spoke. `expired`: the server signed us out. */
-export interface Me { id: string; name: string; token: string; code?: string; stars: number; v: number; base: Save; expired?: boolean }
+export interface Me { id: string; name: string; token: string; code?: string; stars: number; v: number; base: Save; prize?: PrizeView; expired?: boolean }
 interface Did { id: string; what: string; day: string }
 
 const read = <T>(k: string): T | null => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') as T | null; } catch { return null; } };
@@ -28,6 +28,14 @@ const queue = (): Did[] => { const q = read<Did[]>(QUEUE); return Array.isArray(
 const worth = (q: Did[]) => q.reduce((t, d) => t + STAR_VALUES[d.what], 0);
 /** Stars earned here that the server hasn't counted yet. */
 export const waiting = () => worth(queue());
+
+/** How far you are towards the prize, with the stars still waiting to be counted. Null if you're not signed in (or it isn't known yet). */
+export function prizeNow(): PrizeView | null {
+  const m = me(), p = m?.prize;
+  if (!m || m.expired || !p) return null;
+  const more = p.daysLeft > 0 ? Math.min(waiting(), Math.max(0, PRIZE.perDay - p.today)) : 0;
+  return { ...p, stars: Math.min(PRIZE.goal, p.stars + more), today: p.today + more };
+}
 
 export const deviceStars = (): number => { const n = Number(read<{ stars?: number }>(STARS_KEY)?.stars); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
 const setDeviceStars = (n: number) => write(STARS_KEY, n > 0 ? { stars: n } : null);
@@ -129,7 +137,7 @@ async function doSync(last: boolean): Promise<Synced> {
   for (let q = queue(); q.length; q = queue()) {
     const batch = q.slice(0, STARS.batch), r = await ask('POST', '/account/stars', { did: batch }, token, last);
     if (r.status !== 200) return failed(r);
-    if (!keep({ stars: Number(r.data.stars) || 0 })) return 'none';
+    if (!keep({ stars: Number(r.data.stars) || 0, prize: r.data.prize as PrizeView | undefined })) return 'none';
     const sent = new Set(batch.map((d) => d.id));
     write(QUEUE, queue().filter((d) => !sent.has(d.id)));
   }
@@ -165,7 +173,7 @@ export async function refresh(): Promise<Synced> {
 /** The account's stars and progress, onto this device. */
 function settle(a: AccountView, token: string, code?: string) {
   const save = cleanSave(a.save) ?? {};
-  write(ME, { id: a.id, name: a.name, token, code, stars: a.stars, v: a.v, base: save } satisfies Me);
+  write(ME, { id: a.id, name: a.name, token, code, stars: a.stars, prize: a.prize, v: a.v, base: save } satisfies Me);
   putOnDevice(save);
   setDeviceStars(a.stars + waiting());
 }

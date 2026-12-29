@@ -9,9 +9,10 @@ import { Portrait } from '../game/house/portrait.tsx';
 import { BuildPreview } from '../game/house/BuildPreview.tsx';
 import type { Build } from '../game/house/buildZone.ts';
 import { characterById } from '../game/house/characters.ts';
+import { PRIZE } from '../../workers/neighbourhood/src/accounts.ts';
 import type { BanRow, ReportRow, RiddleDayRow } from '../../workers/neighbourhood/src/registry.ts';
 
-interface AccountInfo { id: string; name: string; createdAt: string; seenAt: string; earned: number; carried: number }
+interface AccountInfo { id: string; name: string; createdAt: string; seenAt: string; earned: number; carried: number; prize?: { stars: number; daysLeft: number } }
 interface OnlineRow { label: string; family?: string; visitor: string; since: string }
 const WHY: Record<string, string> = { rude: 'Rude or mean', personal: 'Personal details', spam: 'Spamming', other: 'Something else' };
 const fijiTime = (iso: string) => new Date(iso).toLocaleString('en-FJ', { timeZone: 'Pacific/Fiji' });
@@ -159,6 +160,7 @@ export default function NeighbourhoodAdminPage() {
               <li key={a.id} style={{ ...row, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <div style={{ flex: 1, minWidth: 200 }}>
                   <div style={{ fontWeight: 700 }}>{a.name} · ⭐ {a.earned} counted{a.carried ? ` + ${a.carried} brought` : ''}</div>
+                  {a.prize && <div style={{ fontSize: '0.85rem', color: a.prize.stars >= PRIZE.goal ? '#15803d' : '#92400e', fontWeight: 600 }}>{a.prize.stars >= PRIZE.goal ? '🎉 Reached the star prize: check their stars by day' : `📱 Star prize: ${a.prize.stars} of ${PRIZE.goal} · ${a.prize.daysLeft} days left`}</div>}
                   <div style={{ color: '#64748b', fontSize: '0.8rem' }}>Signed up {fijiTime(a.createdAt)} · last played {fijiTime(a.seenAt)}</div>
                   {starDays[a.id] && <div style={{ fontSize: '0.8rem', marginTop: 4 }}>{starDays[a.id].map((d) => `${d.day}: ${d.n}`).join(' · ') || 'No stars counted yet.'}</div>}
                 </div>

@@ -33,7 +33,8 @@ The game's side is `src/game/house/account.ts` and `AccountCard.tsx`.
   days on the admin page before paying a prize.
 - A lost code can't be looked up: LvTS makes a new one on the admin page. A player can change it or delete the account.
 - Offline, stars wait on the device (up to 7 days keep their own day). Two devices' progress is merged.
-- No prize rule is built in yet. It can be worked out from the stars by day and the sign-up date.
+- The star prize (`PRIZE`, `prizeOf`): 10,000 counted stars within 6 months of signing up, at most 100 a day, for a
+  phone. Worked out from the stars by day, never stored. Reaching it only shows a message: LvTS checks and pays.
 - Limits: 40 new accounts and 100 wrong codes a day per internet connection, 10 devices per account, 1,000 stars a day.
 
 ### The shared world

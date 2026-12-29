@@ -93,6 +93,7 @@ test('offline: stars wait, signing out warns first, and they arrive later', asyn
   assert.ok(up.ok);
   online = false;
   earn('chore:dishes', 2);
+  assert.deepEqual([g.prizeNow()!.stars, g.prizeNow()!.today], [2, 2]);   // the bar moves before the server has counted them
   assert.equal(await g.sync(), 'offline');
   assert.equal(await g.refresh(), 'offline');
   assert.equal(loadProgress().stars, 2);
@@ -101,6 +102,7 @@ test('offline: stars wait, signing out warns first, and they arrive later', asyn
   online = true;
   assert.equal(await g.refresh(), 'ok');
   assert.equal(g.me()!.stars, 2);
+  assert.equal(g.prizeNow()!.stars, 2);
   assert.equal(loadProgress().stars, 2);
 });
 
@@ -125,6 +127,7 @@ test('without an account nothing is queued or sent', async () => {
   device()();
   g.earned('fix');
   assert.equal(g.waiting(), 0);
+  assert.equal(g.prizeNow(), null);
   assert.equal(await g.sync(), 'none');
   assert.equal(disk.size, 0);
 });

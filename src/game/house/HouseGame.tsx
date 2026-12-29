@@ -4,7 +4,7 @@ import { opening, questions, quiz, farewell, address, type Say, type Question, t
 import { PLACES, TOOLS, ITEMS, availableChores } from './chores.ts';
 import type { ChoreSnapshot, Work } from './choreSystem.ts';
 import { earned, me as account } from './account.ts';
-import { AccountButton, AccountCard } from './AccountCard.tsx';
+import { AccountButton, AccountCard, PrizeBar } from './AccountCard.tsx';
 import { LIVE, savedStation } from './radio.ts';
 import { shopItems, wallet, buy, toggleWear, loadWardrobe, saveWardrobe, type Wardrobe } from './starShop.ts';
 import type { Character } from './characters.ts';
@@ -1247,6 +1247,7 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
             <span className="hh-chores-stars">⭐ {chores.stars} saved{chores.runStars ? ` · +${chores.runStars} this game` : ''}</span>
             <button type="button" className="hh-talk-x" onPointerDown={(e) => { e.stopPropagation(); setShowChores(false); }} aria-label="Close chores">✕</button>
           </div>
+          <PrizeBar />
           {chores.baby ? (
             <p className="hh-chores-note">Aisha is too little for chores: she's the one being babysat! Pick someone else to help out.</p>
           ) : (
@@ -1327,6 +1328,7 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
             <p className="hh-where">Raiwai · by USP · around the blocks</p>
             <p className="hh-lead">Explore the house and the yard, grab the {total} tech parts, hunt down the <strong>Golden Chip</strong> (it hides somewhere new every game), then get out through the front gate. Help with the chores to earn ⭐ stars and unlock new places.</p>
             <AccountButton onOpen={() => setAcct(true)} />
+            <PrizeBar />
             <div className="hh-pick-label">Who do you want to play as?</div>
             <div className="hh-tabs" role="tablist" aria-label="Family groups">
               {GROUPS.map((g) => (
@@ -1663,6 +1665,11 @@ body.hh-playing .dock, body.hh-playing .lvts-chat-bubble { opacity: 0 !important
 .hh-suva-note { margin: 0 0 1rem; font-size: 0.78rem; color: #64748b; }
 .hh-explore-pill { background: linear-gradient(135deg,#0ea5e9,#22c55e); }
 .hh-acct-btn { display: block; width: 100%; margin: 0 0 0.8rem; padding: 9px 12px; border: 1px solid #bfdbfe; border-radius: 12px; background: #eff6ff; color: #1e3a8a; font: 500 0.86rem 'Space Grotesk', sans-serif; cursor: pointer; }
+.hh-prize { margin: 0 0 0.8rem; padding: 9px 12px; border: 1px solid #fde68a; border-radius: 12px; background: #fffbeb; text-align: left; color: #78350f; }
+.hh-prize-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; font-size: 0.84rem; }
+.hh-prize-bar { height: 12px; margin: 6px 0 5px; border-radius: 99px; background: #fde68a; overflow: hidden; }
+.hh-prize-bar i { display: block; height: 100%; min-width: 4px; border-radius: 99px; background: linear-gradient(90deg,#ea580c,#f59e0b); transition: width .6s; }
+.hh-prize small { display: block; font-size: 0.75rem; line-height: 1.4; }
 .hh-acct { position: relative; }
 .hh-acct .hh-title-sm:focus { outline: none; }
 .hh-acct-x { position: absolute; top: 8px; right: 10px; width: 36px; height: 36px; border: 0; background: none; color: #64748b; font-size: 1rem; cursor: pointer; }
