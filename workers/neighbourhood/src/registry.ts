@@ -160,7 +160,9 @@ function sameText(a: string, b: string) {
   return d === 0;
 }
 
-const isAdmin = (c: Ctx) => !!c.adminToken && c.adminToken.length >= 16 && !!c.authorization && sameText(c.authorization, `Bearer ${c.adminToken}`);
+/** Is this request's Authorization header LvTS's admin key? */
+export const isAdminKey = (key: string | undefined, authorization: string | null) => !!key && key.length >= 16 && !!authorization && sameText(authorization, `Bearer ${key}`);
+const isAdmin = (c: Ctx) => isAdminKey(c.adminToken, c.authorization);
 
 /** When each player last delivered or lifted (`deliver:visitor`), to space them out. In memory: a fresh start after the server sleeps is fine. */
 const towerLast = new Map<string, number>();

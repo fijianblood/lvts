@@ -19,17 +19,21 @@
 // GET    /admin/riddles   DELETE /admin/riddles/:day/:n   POST /admin/riddles/:day/make
 // GET    /tower   POST /tower/deliver | /tower/lift   POST /admin/tower { floors, loads, pallets }   Noqu Tower (tower.ts)
 // GET    /vote   POST /vote { voter, picks }   GET /admin/vote   the Noqublox Vote (vote.ts)
+// /account…  /admin/accounts…      players' accounts, their stars and saved progress: see accounts.ts (their own Durable Object)
 // GET    /world   (WebSocket)  the shared world: see world.ts for the messages
 
 import { DurableObject } from 'cloudflare:workers';
-import { approvedName, handle, isBanned, LIMITS, makeRiddleDay, type BanRow, type BuildRow, type ReportRow, type RiddleDayRow, type Row, type Status, type Store } from './registry.ts';
+import { approvedName, handle, isAdminKey, isBanned, LIMITS, makeRiddleDay, type BanRow, type BuildRow, type ReportRow, type RiddleDayRow, type Row, type Status, type Store } from './registry.ts';
 import { MAX_PHOTO_BYTES, type AddTo, type BrickReply, type BuildPhoto } from './builds.ts';
 import { RIDDLE_DAY, addDays, fijiDay, nextMakeTime, type RiddleReply } from './riddles.ts';
 import { noVotes } from './vote.ts';
+import { handleAccount, isAccountPath, ACCOUNTS, type AccountRow, type AccountStore } from './accounts.ts';
 import { World, type Conn, type Saved } from './world.ts';
 
 export interface Env {
   REGISTRY: DurableObjectNamespace<Registry>;
+  /** Players' accounts (accounts.ts), kept apart from the shared world so neither slows the other down. */
+  ACCOUNTS: DurableObjectNamespace<Accounts>;
   ADMIN_TOKEN?: string;
   /** Comma-separated sites allowed to call the API from a browser. */
   ALLOWED_ORIGINS?: string;
@@ -70,8 +74,9 @@ export default {
     if (req.method !== 'GET') {
       const text = await req.text();
       // a build can bring a photo (builds.ts cleanPhoto); everything else is small
-      const max = req.method === 'POST' && url.pathname === '/builds' ? Math.ceil(MAX_PHOTO_BYTES / 3) * 4 + 2000 : 4000;
-      if (text.length > max) return new Response(JSON.stringify({ error: max > 4000 ? 'That photo is too big. Try a smaller one.' : 'Too big.' }), { status: 413, headers });
+      const max = req.method === 'POST' && url.pathname === '/builds' ? Math.ceil(MAX_PHOTO_BYTES / 3) * 4 + 2000
+        : isAccountPath(url.pathname) ? ACCOUNTS.saveChars * 2 + 2000 : 4000;   // saved progress is JSON inside JSON, so its quotes take two characters
+      if (text.length > max) return new Response(JSON.stringify({ error: url.pathname === '/builds' ? 'That photo is too big. Try a smaller one.' : 'Too big.' }), { status: 413, headers });
       try { body = text ? JSON.parse(text) : null; } catch { return new Response(JSON.stringify({ error: 'Bad JSON.' }), { status: 400, headers }); }
     }
     const ip = req.headers.get('CF-Connecting-IP') ?? 'unknown';
@@ -85,6 +90,11 @@ export default {
       const fwd = new Headers(req.headers);
       fwd.set('X-Visitor', visitor);
       return stub.fetch(new Request(req.url, { headers: fwd }));
+    }
+    if (isAccountPath(url.pathname)) {
+      headers['Cache-Control'] = 'no-store';
+      const r = await env.ACCOUNTS.get(env.ACCOUNTS.idFromName('accounts')).call(req.method, url.pathname, body, visitor, req.headers.get('Authorization'));
+      return new Response(r.json, { status: r.status, headers });
     }
     const res = await stub.call(req.method, url.pathname, body, visitor, req.headers.get('Authorization'));
     if (req.method === 'GET' && (url.pathname === '/characters' || url.pathname === '/builds') && res.status === 200) headers['Cache-Control'] = 'public, max-age=30';
@@ -302,6 +312,75 @@ export class Registry extends DurableObject<Env> {
       announce: (msg) => this.world.announce(msg),
       wantRiddles: (day) => { void this.riddlesFor(day, 'game'); },
       remakeRiddles: this.env.RIDDLES ? (day) => this.riddlesFor(day, 'admin') : undefined,
+    });
+    return { status: res.status, json: JSON.stringify(res.body) };
+  }
+}
+
+/** Players' accounts, their stars by day and their saved progress (accounts.ts), in a database of their own. */
+export class Accounts extends DurableObject<Env> {
+  private store: AccountStore;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    const sql = ctx.storage.sql;
+    sql.exec(`CREATE TABLE IF NOT EXISTS accounts (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, code_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, seen_at TEXT NOT NULL,
+      carried INTEGER NOT NULL, save TEXT NOT NULL, ver INTEGER NOT NULL)`);
+    sql.exec('CREATE INDEX IF NOT EXISTS accounts_new ON accounts (created_at)');
+    sql.exec('CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, account TEXT NOT NULL, at TEXT NOT NULL)');
+    sql.exec('CREATE INDEX IF NOT EXISTS sessions_of ON sessions (account, at)');
+    sql.exec('CREATE TABLE IF NOT EXISTS star_days (account TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (account, day))');
+    // what has been counted already, so nothing counts twice
+    sql.exec('CREATE TABLE IF NOT EXISTS star_log (account TEXT NOT NULL, what TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY (account, what))');
+    sql.exec('CREATE TABLE IF NOT EXISTS tries (what TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (what, day))');
+    const toRow = (r: Record<string, SqlStorageValue>): AccountRow => ({
+      id: String(r.id), name: String(r.name), codeHash: String(r.code_hash), createdAt: String(r.created_at), seenAt: String(r.seen_at),
+      carried: Number(r.carried), save: String(r.save), ver: Number(r.ver),
+    });
+    const one = (q: string, ...v: SqlStorageValue[]) => { const rows = sql.exec(q, ...v).toArray(); return rows.length ? rows[0] : undefined; };
+    this.store = {
+      add: (a) => { sql.exec('INSERT INTO accounts (id, name, code_hash, created_at, seen_at, carried, save, ver) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', a.id, a.name, a.codeHash, a.createdAt, a.seenAt, a.carried, a.save, a.ver); },
+      get: (id) => { const r = one('SELECT * FROM accounts WHERE id = ?', id); return r && toRow(r); },
+      byCode: (h) => { const r = one('SELECT * FROM accounts WHERE code_hash = ?', h); return r && toRow(r); },
+      list: (n) => sql.exec(`SELECT id, name, '' AS code_hash, created_at, seen_at, carried, '' AS save, ver,
+        (SELECT COALESCE(SUM(n), 0) FROM star_days WHERE account = accounts.id) AS earned FROM accounts ORDER BY created_at DESC LIMIT ?`, n).toArray().map((r) => ({ ...toRow(r), earned: Number(r.earned) })),
+      count: () => Number(sql.exec('SELECT COUNT(*) AS n FROM accounts').one().n),
+      remove: (id) => {
+        for (const t of ['sessions', 'star_days', 'star_log']) sql.exec(`DELETE FROM ${t} WHERE account = ?`, id);
+        return sql.exec('DELETE FROM accounts WHERE id = ?', id).rowsWritten > 0;
+      },
+      setCode: (id, h) => { sql.exec('UPDATE accounts SET code_hash = ? WHERE id = ?', h, id); },
+      setSave: (id, save, ver) => { sql.exec('UPDATE accounts SET save = ?, ver = ? WHERE id = ?', save, ver, id); },
+      seen: (id, at) => { sql.exec('UPDATE accounts SET seen_at = ? WHERE id = ?', at, id); },
+      addSession: (t, account, at, keep) => {
+        sql.exec('INSERT INTO sessions (token_hash, account, at) VALUES (?, ?, ?)', t, account, at);
+        sql.exec('DELETE FROM sessions WHERE account = ? AND token_hash NOT IN (SELECT token_hash FROM sessions WHERE account = ? ORDER BY at DESC, rowid DESC LIMIT ?)', account, account, keep);
+      },
+      session: (t) => { const r = one('SELECT account FROM sessions WHERE token_hash = ?', t); return r && String(r.account); },
+      dropSession: (t) => { sql.exec('DELETE FROM sessions WHERE token_hash = ?', t); },
+      dropSessions: (id) => { sql.exec('DELETE FROM sessions WHERE account = ?', id); },
+      days: (id) => sql.exec('SELECT day, n FROM star_days WHERE account = ? ORDER BY day', id).toArray().map((r) => ({ day: String(r.day), n: Number(r.n) })),
+      once: (id, what, day) => {
+        if (one('SELECT 1 FROM star_log WHERE account = ? AND what = ?', id, what)) return false;
+        sql.exec('INSERT INTO star_log (account, what, day) VALUES (?, ?, ?)', id, what, day);
+        return true;
+      },
+      addStars: (id, day, n) => { sql.exec('INSERT INTO star_days (account, day, n) VALUES (?, ?, ?) ON CONFLICT (account, day) DO UPDATE SET n = n + excluded.n', id, day, n); },
+      forget: (id, day) => { sql.exec("DELETE FROM star_log WHERE account = ? AND day < ? AND what NOT LIKE 'pet:%'", id, day); },
+      tries: (k, day) => Number(one('SELECT n FROM tries WHERE what = ? AND day = ?', k, day)?.n ?? 0),
+      bump: (k, day) => {
+        sql.exec('DELETE FROM tries WHERE day < ?', day);
+        sql.exec('INSERT INTO tries (what, day, n) VALUES (?, ?, 1) ON CONFLICT (what, day) DO UPDATE SET n = n + 1', k, day);
+        return Number(sql.exec('SELECT n FROM tries WHERE what = ? AND day = ?', k, day).one().n);
+      },
+    };
+  }
+
+  async call(method: string, path: string, body: unknown, visitor: string, authorization: string | null): Promise<{ status: number; json: string }> {
+    const res = await handleAccount(method, path, body, {
+      store: this.store, now: new Date(), random, bytes: (n) => crypto.getRandomValues(new Uint8Array(n)), hash: sha256,
+      visitor, authorization, isAdmin: isAdminKey(this.env.ADMIN_TOKEN, authorization),
     });
     return { status: res.status, json: JSON.stringify(res.body) };
   }

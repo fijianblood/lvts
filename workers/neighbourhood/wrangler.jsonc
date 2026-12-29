@@ -11,9 +11,16 @@
   // One Durable Object keeps every visitor's character in its own SQLite
   // database, and runs the shared world (the players' WebSockets).
   "durable_objects": {
-    "bindings": [{ "name": "REGISTRY", "class_name": "Registry" }]
+    "bindings": [
+      { "name": "REGISTRY", "class_name": "Registry" },
+      // players' accounts, stars and saved progress (accounts.ts), in a database of their own
+      { "name": "ACCOUNTS", "class_name": "Accounts" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Registry"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Registry"] },
+    { "tag": "v2", "new_sqlite_classes": ["Accounts"] }
+  ],
 
   // Builds (builds.ts): Claude turns what a player types into bricks, through
   // Loma's Worker (it already has the Claude key), so this server needs no key of its own.

@@ -3,6 +3,8 @@ import { HouseEngine, type RunResult, type PerkPill, type TalkStart, type PetCar
 import { opening, questions, quiz, farewell, address, type Say, type Question, type Quiz } from './talk.ts';
 import { PLACES, TOOLS, ITEMS, availableChores } from './chores.ts';
 import type { ChoreSnapshot, Work } from './choreSystem.ts';
+import { earned, me as account } from './account.ts';
+import { AccountButton, AccountCard } from './AccountCard.tsx';
 import { LIVE, savedStation } from './radio.ts';
 import { shopItems, wallet, buy, toggleWear, loadWardrobe, saveWardrobe, type Wardrobe } from './starShop.ts';
 import type { Character } from './characters.ts';
@@ -294,6 +296,7 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
   // the ☰ button: put all the buttons away for a clear view, or bring them back (kept on this device)
   const [bare, setBare] = useState(() => { try { return localStorage.getItem('noqublox-buttons') === 'hidden'; } catch { return false; } });
   const toggleBare = useCallback(() => setBare((b) => { try { localStorage.setItem('noqublox-buttons', b ? 'shown' : 'hidden'); } catch { /* storage unavailable */ } return !b; }), []);
+  const [acct, setAcct] = useState(false);   // the account card is open (over the start card)
   const [reason, setReason] = useState<PauseReason>('manual');
   const [count, setCount] = useState(0);
   const [golden, setGolden] = useState(false);
@@ -634,6 +637,7 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
           onRiddle: (r) => { setShop(null); setPromo(null); setRiddle(r); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); },
           onRiddles: (n, t) => setRiddles([n, t]),
           onHop: (h) => setHop(h),
+          onEarn: earned,
           onBuildHere: (plot, parent, at) => { setShop(null); setPromo(null); setKiosk(false); setBuildMsg(''); setBuildOn({ parent, at }); setBuildPlot(plot); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); },
           onMachine: (k) => setMachine(k),
           onTower: (t) => setTower(t),
@@ -971,7 +975,7 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
           {elDays !== null && <span className="hh-pill hh-ny hh-el" title="Days to Fiji's General Election and National Referendum, Wednesday 3 February 2027 (Fiji time)">🗳️ <span className="hh-ny-long">{electionText(elDays)}</span><span className="hh-ny-short">{elDays === 0 ? 'Today!' : `${elDays} day${elDays === 1 ? '' : 's'}`}</span></span>}
           {perk && <span className={`hh-pill hh-perk hh-perk-${perk.tone}`} title={perk.title} aria-live="polite">{perk.text}</span>}
           {chores && !chores.baby && (
-            <span className="hh-pill hh-stars" title="Stars from chores (kept on this device)">
+            <span className="hh-pill hh-stars" title={account() ? 'Your stars (kept in your account)' : 'Your stars (kept on this device; sign up on the start card to keep them everywhere)'}>
               ⭐ {chores.stars}{chores.held && <> · {ITEMS[chores.held].emoji}<span className="hh-held-name"> {ITEMS[chores.held].name}</span></>}
             </span>
           )}
@@ -1314,13 +1318,15 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
       )}
 
       {/* Start card */}
-      {phase === 'intro' && !creating && !suva && (
+      {phase === 'intro' && !creating && !suva && acct && <AccountCard onClose={() => setAcct(false)} />}
+      {phase === 'intro' && !creating && !suva && !acct && (
         <div className="hh-overlay">
           <div className="hh-card">
             <div className="hh-eyebrow">LvTS · First-person 3D</div>
             <h2 className="hh-title">Noqu<span className="grad-text">blox</span></h2>
             <p className="hh-where">Raiwai · by USP · around the blocks</p>
             <p className="hh-lead">Explore the house and the yard, grab the {total} tech parts, hunt down the <strong>Golden Chip</strong> (it hides somewhere new every game), then get out through the front gate. Help with the chores to earn ⭐ stars and unlock new places.</p>
+            <AccountButton onOpen={() => setAcct(true)} />
             <div className="hh-pick-label">Who do you want to play as?</div>
             <div className="hh-tabs" role="tablist" aria-label="Family groups">
               {GROUPS.map((g) => (
@@ -1656,6 +1662,21 @@ body.hh-playing .dock, body.hh-playing .lvts-chat-bubble { opacity: 0 !important
 .hh-btn.hh-btn-bus { background: linear-gradient(135deg,#1f8f3f,#2ba84a); box-shadow: 0 8px 20px rgba(43,168,74,0.3); }
 .hh-suva-note { margin: 0 0 1rem; font-size: 0.78rem; color: #64748b; }
 .hh-explore-pill { background: linear-gradient(135deg,#0ea5e9,#22c55e); }
+.hh-acct-btn { display: block; width: 100%; margin: 0 0 0.8rem; padding: 9px 12px; border: 1px solid #bfdbfe; border-radius: 12px; background: #eff6ff; color: #1e3a8a; font: 500 0.86rem 'Space Grotesk', sans-serif; cursor: pointer; }
+.hh-acct { position: relative; }
+.hh-acct .hh-title-sm:focus { outline: none; }
+.hh-acct-x { position: absolute; top: 8px; right: 10px; width: 36px; height: 36px; border: 0; background: none; color: #64748b; font-size: 1rem; cursor: pointer; }
+.hh-acct-field { display: block; text-align: left; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 0.6rem; }
+.hh-acct-field input { display: block; width: 100%; margin-top: 4px; border: 2px solid #e2e8f0; border-radius: 10px; padding: 9px 10px; font: 600 1rem 'Space Grotesk', sans-serif; color: #0f172a; }
+.hh-acct-field input:focus { outline: none; border-color: #2563eb; }
+.hh-acct-tick { display: flex; gap: 8px; align-items: flex-start; text-align: left; font-size: 0.84rem; line-height: 1.4; color: #334155; margin-bottom: 0.6rem; }
+.hh-acct-tick input { flex: none; width: 20px; height: 20px; margin: 0; }
+.hh-acct-small { text-align: left; font-size: 0.76rem; line-height: 1.5; color: #64748b; margin-bottom: 0.7rem; }
+.hh-acct-small button { border: 0; background: none; padding: 6px 0; font: inherit; color: #1d4ed8; text-decoration: underline; cursor: pointer; }
+.hh-acct-code { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; margin-bottom: 0.8rem; padding: 10px; border: 2px dashed #f59e0b; border-radius: 12px; background: #fffbeb; }
+.hh-acct-code b { font: 700 1.05rem 'JetBrains Mono', monospace; color: #78350f; user-select: all; overflow-wrap: anywhere; }
+.hh-acct-gap { margin: 0.6rem 0; }
+.hh-acct-msg { margin-top: 0.8rem; padding: 8px 10px; border-radius: 10px; background: #fef2f2; color: #b91c1c; font-size: 0.84rem; }
 .hh-pick-new { border-style: dashed; }
 .hh-pick-plus { width: 50px; height: 50px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.6rem; border-radius: 12px; background: #eef2ff; color: #4f46e5; }
 .hh-is-touch .hh-pick-plus { width: 34px; height: 34px; font-size: 1.2rem; }

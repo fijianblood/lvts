@@ -29,6 +29,8 @@ export interface ChoreCallbacks {
   onChoreDone?: (d: { chore: Chore; stars: number; bonus: number; total: number }) => void;
   onUnlock?: (p: Place) => void;
   onHint?: (text: string) => void;
+  /** Stars were earned: what for, as the accounts server knows it (STAR_VALUES in accounts.ts). */
+  onEarn?: (what: string) => void;
 }
 export type ChoreFocus = 'chore' | 'tool' | 'lock';
 
@@ -386,12 +388,14 @@ export class ChoreSystem {
       let bonus = 0;
       this.stars += chore.stars;
       this.runStars += chore.stars;
+      this.cb.onEarn?.(`chore:${chore.id}`);
       const all = availableChores(this.baby, this.unlocked);
       if (!this.bonusGiven && all.every((c) => c.steps.every((s) => this.done.has(s.id)))) {
         bonus = ALL_DONE_BONUS;
         this.bonusGiven = true;
         this.stars += bonus;
         this.runStars += bonus;
+        this.cb.onEarn?.('bonus');
       }
       saveProgress({ stars: this.stars });
       this.cb.onChoreDone?.({ chore, stars: chore.stars, bonus, total: this.stars });
@@ -406,11 +410,12 @@ export class ChoreSystem {
   }
 
   /** Stars earned away from chores (a riddle solved…): kept like chore stars, and they open places the same way. */
-  award(n: number) {
+  award(n: number, what: string) {
     if (n <= 0) return;
     const before = this.unlocked;
     this.stars += n;
     this.runStars += n;
+    this.cb.onEarn?.(what);
     saveProgress({ stars: this.stars });
     for (const p of PLACES) {
       if (before.includes(p.id) || !this.unlocked.includes(p.id)) continue;
