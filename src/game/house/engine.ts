@@ -130,6 +130,8 @@ export interface EngineCallbacks extends ChoreCallbacks {
   onRiddle?: (r: { index: number; q: string; options: string[] }) => void;
   /** How many riddle posts you've solved. */
   onRiddles?: (solved: number, total: number) => void;
+  /** Stars were earned, and what for (account.ts sends it to your account). */
+  onEarn?: (what: string) => void;
   /** Hop & Climb's clock (null when you're not on the course) and your best time on this device. */
   onHop?: (h: { time: number | null; best: number | null }) => void;
   /** You pressed E in the polling place (pollingPlace.ts). */
@@ -944,6 +946,7 @@ export class HouseEngine {
       onChoreDone: (d) => { this.sfx.pickup(); this.cb.onChoreDone?.(d); },
       onUnlock: (p) => { this.sfx.golden(); this.cb.onUnlock?.(p); this.cb.onRooms?.(this.visited.size, this.areaTotal); },
       onHint: (t) => this.cb.onHint?.(t),
+      onEarn: (what) => this.cb.onEarn?.(what),
     });
     this.minimap = new Minimap(hud.minimap);   // before the family: picking a character sets up the map
     this.home = new HomeLife();
@@ -2762,7 +2765,7 @@ export class HouseEngine {
     }
     this.riddleDone[i] = true;
     this.saveRiddleDay();
-    this.chores.award(1);
+    this.chores.award(1, `riddle:${i}`);
     this.riddleSigns[i].material = this.solvedMat;
     this.sfx.golden();
     const n = this.riddleDone.filter(Boolean).length;
@@ -2816,7 +2819,7 @@ export class HouseEngine {
     if (on?.kind === 'gold') {
       if (!this.hardDone) {
         this.hardDone = true;
-        this.chores.award(HARD_STARS);
+        this.chores.award(HARD_STARS, 'hard');
         this.sfx.golden();
         this.cb.onHint?.(`🏆 You beat the HARD course! +${HARD_STARS} ⭐`);
       } else if (!this.hardSaid) { this.hardSaid = true; this.cb.onHint?.('🏆 The top of the HARD course again! (its stars are once a visit)'); }
@@ -3921,7 +3924,7 @@ export class HouseEngine {
     }
     const done = this.fixit.work(dt, Math.hypot(this.pos[0] - this.fixAt[0], this.pos[1] - this.fixAt[1]) < 0.5);
     if (done) {
-      this.chores.award(FIX_STARS);
+      this.chores.award(FIX_STARS, 'fix');
       this.sfx.win();
       this.notice(done.job === 'car' ? `✅ Fixed! The engine runs again. +${FIX_STARS} ⭐` : `✅ The generator's running and the lights are back on! +${FIX_STARS} ⭐`);
       if (done.job === 'power') this.updateDayNight();
@@ -3960,7 +3963,7 @@ export class HouseEngine {
     if (o.sound === 'door') this.sfx.door(true);
     else if (o.sound) this.sfx[o.sound]();
     if (o.say) this.notice(o.say);
-    if (o.stars) this.chores.award(o.stars);
+    if (o.stars) this.chores.award(o.stars, 'cook');
     if (o.menu) { this.menuOpen = o.menu; this.cb.onMenu?.(MENUS[o.menu]); }
     if (o.clothes) {
       if (this.char.id === 'me') this.notice('👕 To change your own character\'s clothes, use "Change your character" on the start card.');
@@ -4048,7 +4051,7 @@ export class HouseEngine {
     if (!g.became) return;
     this.pals?.love(i, 7);
     this.sfx.golden();
-    if (g.became === 'best') this.chores.award(BEST_STARS);
+    if (g.became === 'best') this.chores.award(BEST_STARS, `pet:${p.id}`);
     this.notice(g.became === 'best' ? `💖 ${p.name} is your best friend! +${BEST_STARS} ⭐` : `❤️ ${p.name} is your friend now!`);
   }
   private petsMadeFriends(a: PetInfo['id'], b: PetInfo['id']) {

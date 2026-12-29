@@ -18,6 +18,24 @@ It runs on Cloudflare's free Workers plan.
   new ones while 300 are waiting.
 - Only the Noqublox site (and local development) can call it from a browser.
 
+### Player accounts
+
+`src/accounts.ts` (the rules) and the `Accounts` Durable Object in `src/index.ts` (its own SQLite database).
+The game's side is `src/game/house/account.ts` and `AccountCard.tsx`.
+
+- Sign up with a player name (first name or nickname) and a tick that a grown-up said yes. No email, age, phone
+  or full name. The server makes a secret code (four words and a number); name + code sign in on any device.
+- Kept: the name, a hash of the code, when they signed up and last played, stars by Fiji day, and the game's saved
+  things (`SAVE_KEYS`: clothes, pets, best times, today's riddles, own character, painted bus). Not builds.
+- Stars: the game sends what was done, the server decides what it's worth (`STAR_VALUES`; a test keeps it the same
+  as the game's numbers), counts it once, and adds it to that day. Stars from before signing up are kept apart
+  (`carried`). **It can't prove the chore was really done**, because the game runs on the player's device. Check the
+  days on the admin page before paying a prize.
+- A lost code can't be looked up: LvTS makes a new one on the admin page. A player can change it or delete the account.
+- Offline, stars wait on the device (up to 7 days keep their own day). Two devices' progress is merged.
+- No prize rule is built in yet. It can be worked out from the stars by day and the sign-up date.
+- Limits: 40 new accounts and 100 wrong codes a day per internet connection, 10 devices per account, 1,000 stars a day.
+
 ### The shared world
 
 - Explore mode only: the hunt (and its prize) stays a game you play on your own.

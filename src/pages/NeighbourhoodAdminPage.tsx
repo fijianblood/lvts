@@ -11,6 +11,7 @@ import type { Build } from '../game/house/buildZone.ts';
 import { characterById } from '../game/house/characters.ts';
 import type { BanRow, ReportRow, RiddleDayRow } from '../../workers/neighbourhood/src/registry.ts';
 
+interface AccountInfo { id: string; name: string; createdAt: string; seenAt: string; earned: number; carried: number }
 interface OnlineRow { label: string; family?: string; visitor: string; since: string }
 const WHY: Record<string, string> = { rude: 'Rude or mean', personal: 'Personal details', spam: 'Spamming', other: 'Something else' };
 const fijiTime = (iso: string) => new Date(iso).toLocaleString('en-FJ', { timeZone: 'Pacific/Fiji' });
@@ -34,6 +35,9 @@ export default function NeighbourhoodAdminPage() {
   const [vote, setVote] = useState<{ voters: number; counts: Counts } | null>(null);
   const [riddleDays, setRiddleDays] = useState<{ today: string; days: RiddleDayRow[] } | null>(null);
   const [writing, setWriting] = useState('');
+  const [accounts, setAccounts] = useState<{ total: number; accounts: AccountInfo[] } | null>(null);
+  const [starDays, setStarDays] = useState<Record<string, { day: string; n: number }[]>>({});
+  const [lostCode, setLostCode] = useState<{ name: string; code: string } | null>(null);
 
   const call = useCallback(async (method: string, path: string, body?: unknown) => {
     const res = await fetch(API + path, {
@@ -52,12 +56,13 @@ export default function NeighbourhoodAdminPage() {
     try {
       const [p, a, o, r, b, bu] = await Promise.all([call('GET', '/admin/pending'), call('GET', '/admin/approved'), call('GET', '/admin/online'), call('GET', '/admin/reports'), call('GET', '/admin/bans'), call('GET', '/admin/builds').catch(() => null)]);
       setBuilds(bu ? { pending: bu.pending, approved: bu.approved } : null);
+      setAccounts(await call('GET', '/admin/accounts').catch(() => null));
       setRiddleDays(await call('GET', '/admin/riddles').catch(() => null));
       setVote((await call('GET', '/admin/vote').catch(() => null)) ?? null);
       setTower((await call('GET', '/tower').catch(() => null))?.tower ?? null);
       setPending(p.characters); setApproved(a.characters); setOnline(o.players); setReports(r.reports); setBans(b.bans); if (!keepMessage) setMsg('');
       try { sessionStorage.setItem(KEY, key); } catch { /* fine */ }
-    } catch (e) { setMsg((e as Error).message === 'Failed to fetch' ? "The neighbourhood server can't be reached. Is it deployed?" : (e as Error).message); setPending(null); setApproved(null); setBuilds(null); setRiddleDays(null); setOnline(null); setReports(null); setBans(null); }
+    } catch (e) { setMsg((e as Error).message === 'Failed to fetch' ? "The neighbourhood server can't be reached. Is it deployed?" : (e as Error).message); setPending(null); setApproved(null); setBuilds(null); setAccounts(null); setRiddleDays(null); setOnline(null); setReports(null); setBans(null); }
   }, [call, key]);
 
   // with a key kept from earlier in this tab, load straight away (after the first paint)
@@ -139,6 +144,31 @@ export default function NeighbourhoodAdminPage() {
                 </li>
               );
             })}
+          </ul>
+        </>
+      )}
+      {accounts && (
+        <>
+          <h2 style={h2}>Player accounts ({accounts.total})</h2>
+          <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: 8 }}>"Counted" stars were earned after signing up, and the server added them up. "Brought" stars were on their device before, and can't be checked. The game runs on the player's own device, so look at the stars for each day before paying a prize: about 230 an hour is a steady player, so 1,000 in one day (the most the server counts) needs a closer look. Two players can have the same name.</p>
+          {lostCode && <p role="status" style={{ ...row, background: '#fffbeb', marginBottom: 8 }}>New secret code for <b>{lostCode.name}</b>: <b style={{ fontFamily: 'monospace' }}>{lostCode.code}</b><br />Send it to their parent now. It isn't shown again.</p>}
+          {accounts.accounts.length === 0 && <p style={{ color: '#64748b' }}>Nobody has signed up yet.</p>}
+          {accounts.total > accounts.accounts.length && <p style={{ color: '#64748b' }}>Showing the newest {accounts.accounts.length}.</p>}
+          <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 8 }}>
+            {accounts.accounts.map((a) => (
+              <li key={a.id} style={{ ...row, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <div style={{ flex: 1, minWidth: 200 }}>
+                  <div style={{ fontWeight: 700 }}>{a.name} · ⭐ {a.earned} counted{a.carried ? ` + ${a.carried} brought` : ''}</div>
+                  <div style={{ color: '#64748b', fontSize: '0.8rem' }}>Signed up {fijiTime(a.createdAt)} · last played {fijiTime(a.seenAt)}</div>
+                  {starDays[a.id] && <div style={{ fontSize: '0.8rem', marginTop: 4 }}>{starDays[a.id].map((d) => `${d.day}: ${d.n}`).join(' · ') || 'No stars counted yet.'}</div>}
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {btn('Stars by day', () => { void call('GET', `/admin/accounts/${a.id}/days`).then((r) => setStarDays((s) => ({ ...s, [a.id]: r.days }))).catch((e) => setMsg((e as Error).message)); }, '#2563eb')}
+                  {btn('New code', () => { if (window.confirm(`Make a new secret code for ${a.name}? Their old one stops working and every device is signed out. Check you're talking to the right family first.`)) void call('POST', `/admin/accounts/${a.id}/code`).then((r) => setLostCode({ name: a.name, code: r.code })).catch((e) => setMsg((e as Error).message)); }, '#b45309')}
+                  {btn('Delete', () => { if (window.confirm(`Delete ${a.name}'s account and all their stars? This can't be undone.`)) void act(`/admin/accounts/${a.id}`, 'DELETE', `Deleted ${a.name}'s account.`); }, '#dc2626')}
+                </div>
+              </li>
+            ))}
           </ul>
         </>
       )}
