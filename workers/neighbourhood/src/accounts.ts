@@ -37,7 +37,7 @@ export const STARS = {
   batch: 50,
 } as const;
 
-/** The star prize (owner, 29 Dec 2026): this many stars, within 6 months of signing up, for a phone. */
+/** The star prize (owner, 29 Dec 2026): one phone, for the first player to reach this many stars within 6 months of signing up. */
 export const PRIZE = {
   goal: 10_000,
   what: 'a phone',
@@ -46,7 +46,22 @@ export const PRIZE = {
   /** How long you have from the day you sign up: 6 months. */
   days: 183,
 } as const;
-export interface PrizeView { stars: number; today: number; daysLeft: number }
+/**
+ * Everyone who has reached the goal is written down with the moment the server counted their last star, so there's no
+ * doubt who was first. LvTS then checks the first one: 'won' (the prize is theirs, and it's over) or 'out' (the stars
+ * weren't real, so the next one is first).
+ */
+export type RacerState = 'waiting' | 'won' | 'out';
+export interface Racer { account: string; at: string; state: RacerState }
+/** What a player sees of the race: nobody's there yet; you're first (being checked); you won; someone else is first; it's been won. */
+export type Race = 'open' | 'first' | 'won' | 'checking' | 'over';
+/** Who's first, of the ones still in it. `racers` in the order they got there. */
+export const leader = (racers: Racer[]) => racers.find((r) => r.state === 'won') ?? racers.find((r) => r.state === 'waiting');
+export function raceFor(account: string, racers: Racer[]): Race {
+  const l = leader(racers);
+  return !l ? 'open' : l.account === account ? (l.state === 'won' ? 'won' : 'first') : l.state === 'won' ? 'over' : 'checking';
+}
+export interface PrizeView { stars: number; today: number; daysLeft: number; race?: Race }
 /** How far someone is towards the prize: only stars the server counted, at most PRIZE.perDay a day, in their 6 months. */
 export function prizeOf(createdAt: string, days: StarDay[], now: Date): PrizeView {
   const first = fijiDay(new Date(createdAt)), end = addDays(first, PRIZE.days), today = fijiDay(now);
@@ -100,6 +115,11 @@ export interface AccountStore {
   /** Has this been counted? If not, remember it (under `day`) and answer true. */
   once(account: string, key: string, day: string): boolean;
   addStars(account: string, day: string, n: number): void;
+  /** They've reached the goal (only the first time is kept). */
+  reached(account: string, at: string): void;
+  /** Everyone who has, first to last. */
+  racers(): Racer[];
+  setRacer(account: string, state: RacerState): void;
   /** Forget what was counted before `day`, except things that count once ever (keys starting "pet:"). */
   forget(account: string, day: string): void;
   tries(key: string, day: string): number;
@@ -159,7 +179,7 @@ const sameName = (a: string, b: string) => a.toLocaleLowerCase('en') === b.toLoc
 export interface AccountView { id: string; name: string; createdAt: string; stars: number; today: number; prize: PrizeView; save: Save; v: number }
 function view(c: AccountCtx, a: AccountRow): AccountView {
   const days = c.store.days(a.id), today = fijiDay(c.now);
-  return { id: a.id, name: a.name, createdAt: a.createdAt, stars: a.carried + sum(days), today: days.find((d) => d.day === today)?.n ?? 0, prize: prizeOf(a.createdAt, days, c.now), save: readSave(a.save), v: a.ver };
+  return { id: a.id, name: a.name, createdAt: a.createdAt, stars: a.carried + sum(days), today: days.find((d) => d.day === today)?.n ?? 0, prize: { ...prizeOf(a.createdAt, days, c.now), race: raceFor(a.id, c.store.racers()) }, save: readSave(a.save), v: a.ver };
 }
 
 async function newSession(c: AccountCtx, account: string): Promise<string> {
@@ -183,7 +203,7 @@ export const isAccountPath = (path: string) => /^\/(admin\/)?accounts?(\/|$)/.te
 // PUT    /account/save       { v, save } -> { v }, or 409 { v, save } when another device saved first
 // POST   /account/code       a new code; every other device is signed out -> { code, token }
 // POST   /account/signout    DELETE /account
-// GET    /admin/accounts     GET /admin/accounts/:id/days   POST /admin/accounts/:id/code   DELETE /admin/accounts/:id
+// GET    /admin/accounts     GET /admin/accounts/:id/days   POST /admin/accounts/:id/code   POST /admin/accounts/:id/prize { state }   DELETE /admin/accounts/:id
 export async function handleAccount(method: string, path: string, body: unknown, c: AccountCtx): Promise<AccountResult> {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const today = fijiDay(c.now);
@@ -193,7 +213,8 @@ export async function handleAccount(method: string, path: string, body: unknown,
     const [, , id, what] = path.split('/').filter(Boolean);
     if (!id) {
       if (method !== 'GET') return err(404, 'Not found.');
-      return ok({ total: c.store.count(), accounts: c.store.list(500).map((a) => ({ id: a.id, name: a.name, createdAt: a.createdAt, seenAt: a.seenAt, earned: a.earned, carried: a.carried, prize: prizeOf(a.createdAt, c.store.days(a.id), c.now) })) });
+      const racers = c.store.racers(), first = leader(racers)?.account;
+      return ok({ total: c.store.count(), accounts: c.store.list(500).map((a) => ({ id: a.id, name: a.name, createdAt: a.createdAt, seenAt: a.seenAt, earned: a.earned, carried: a.carried, prize: prizeOf(a.createdAt, c.store.days(a.id), c.now), racer: racers.find((r) => r.account === a.id), first: a.id === first })) });
     }
     const a = c.store.get(id);
     if (!a) return err(404, 'Not found.');
@@ -203,6 +224,14 @@ export async function handleAccount(method: string, path: string, body: unknown,
       c.store.setCode(id, f.hash);
       c.store.dropSessions(id);
       return ok({ code: f.code });
+    }
+    // the star prize: the first one is checked, and the phone is theirs, or they're out of it
+    if (method === 'POST' && what === 'prize') {
+      const racers = c.store.racers(), r = racers.find((x) => x.account === id);
+      if (!r || (b.state !== 'won' && b.state !== 'out' && b.state !== 'waiting')) return err(400, "They haven't reached the star prize.");
+      if (b.state === 'won' && leader(racers)?.account !== id) return err(409, 'Someone else got there first. Check them before this player.');
+      c.store.setRacer(id, b.state);
+      return ok({ state: b.state });
     }
     if (method === 'DELETE' && !what) { c.store.remove(id); return ok({ removed: id }); }
     return err(404, 'Not found.');
@@ -262,6 +291,7 @@ export async function handleAccount(method: string, path: string, body: unknown,
     }
     // a day longer than stars can be late, so a repeat can't be counted twice
     c.store.forget(a.id, addDays(today, -STARS.lateDays - 1));
+    if (prizeOf(a.createdAt, c.store.days(a.id), c.now).stars >= PRIZE.goal) c.store.reached(a.id, c.now.toISOString());
     const v = view(c, a);
     return ok({ stars: v.stars, today: v.today, prize: v.prize });
   }
@@ -290,6 +320,7 @@ export function memoryAccounts(): AccountStore {
   const rows = new Map<string, AccountRow>(), sessions = new Map<string, { account: string; at: string }>();
   const days = new Map<string, Map<string, number>>(), log = new Map<string, Map<string, string>>(), hits = new Map<string, number>();
   const of = <V>(m: Map<string, Map<string, V>>, k: string) => { let v = m.get(k); if (!v) m.set(k, v = new Map()); return v; };
+  const race = new Map<string, Racer>();
   const list = (id: string) => [...of(days, id)].map(([day, n]) => ({ day, n })).sort((a, b) => a.day.localeCompare(b.day));
   return {
     add: (a) => { rows.set(a.id, { ...a }); },
@@ -297,7 +328,7 @@ export function memoryAccounts(): AccountStore {
     byCode: (h) => [...rows.values()].find((r) => r.codeHash === h),
     list: (n) => [...rows.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, n).map((r) => ({ ...r, earned: sum(list(r.id)) })),
     count: () => rows.size,
-    remove: (id) => { days.delete(id); log.delete(id); for (const [t, s] of sessions) if (s.account === id) sessions.delete(t); return rows.delete(id); },
+    remove: (id) => { if (race.get(id)?.state !== 'won') race.delete(id); days.delete(id); log.delete(id); for (const [t, s] of sessions) if (s.account === id) sessions.delete(t); return rows.delete(id); },
     setCode: (id, h) => { rows.get(id)!.codeHash = h; },
     setSave: (id, save, ver) => { Object.assign(rows.get(id)!, { save, ver }); },
     seen: (id, at) => { rows.get(id)!.seenAt = at; },
@@ -313,6 +344,9 @@ export function memoryAccounts(): AccountStore {
     once: (id, key, day) => { const l = of(log, id); if (l.has(key)) return false; l.set(key, day); return true; },
     addStars: (id, day, n) => { const d = of(days, id); d.set(day, (d.get(day) ?? 0) + n); },
     forget: (id, day) => { const l = of(log, id); for (const [k, d] of l) if (d < day && !k.startsWith('pet:')) l.delete(k); },
+    reached: (account, at) => { if (!race.has(account)) race.set(account, { account, at, state: 'waiting' }); },
+    racers: () => [...race.values()].map((r) => ({ ...r })),
+    setRacer: (id, state) => { race.get(id)!.state = state; },
     tries: (k, day) => hits.get(`${k}|${day}`) ?? 0,
     bump: (k, day) => { const n = (hits.get(`${k}|${day}`) ?? 0) + 1; hits.set(`${k}|${day}`, n); return n; },
   };

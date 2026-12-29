@@ -65,14 +65,14 @@ test('sign-up needs a clean name and a grown-up, and two players can share a nam
 test('stars: the server sets the value, counts each once, and adds them up by day', async () => {
   const a = await join(), first = did('chore:laundry');
   let r = await call('POST', '/account/stars', { did: [first, first, did('bonus'), did('million'), did('__proto__'), did('constructor')] }, a.token);
-  assert.deepEqual(r.body, { stars: 6, today: 6, prize: { stars: 6, today: 6, daysLeft: 183 } });
+  assert.deepEqual(r.body, { stars: 6, today: 6, prize: { stars: 6, today: 6, daysLeft: 183, race: 'open' } });
   r = await call('POST', '/account/stars', { did: [first] }, a.token);   // sent again after a lost answer
   assert.equal(r.body.stars, 6);
   r = await call('POST', '/account/stars', { did: [did('riddle:2'), did('riddle:2'), did('pet:kitty'), did('pet:kitty')] }, a.token);
   assert.equal(r.body.stars, 9);
   now = new Date('2026-12-31T00:00:00Z');
   r = await call('POST', '/account/stars', { did: [did('riddle:2', '2026-12-31'), did('pet:kitty', '2026-12-31')] }, a.token);
-  assert.deepEqual(r.body, { stars: 10, today: 1, prize: { stars: 10, today: 1, daysLeft: 182 } });
+  assert.deepEqual(r.body, { stars: 10, today: 1, prize: { stars: 10, today: 1, daysLeft: 182, race: 'open' } });
   assert.deepEqual(store.days(a.account.id), [{ day: '2026-12-30', n: 9 }, { day: '2026-12-31', n: 1 }]);
 });
 
@@ -99,6 +99,35 @@ test('the star prize: at most 100 a day, only within 6 months of signing up, and
   assert.ok(PRIZE.perDay * PRIZE.days > PRIZE.goal, 'the prize has to be reachable');
   const a = await join('Zane', { stars: 2000 });
   assert.deepEqual([a.account.stars, a.account.prize.stars], [2000, 0]);
+});
+
+test('one phone: the first to get there, checked by LvTS, then it is over for everyone', async () => {
+  const s = memoryAccounts(), here = (m: string, p: string, b?: unknown, t?: string, isAdmin = false) => call(m, p, b, t, { store: s, isAdmin, visitor: `r${Math.random()}` });
+  const make = async (name: string) => (await here('POST', '/account', { name, grownUp: true })).body as { token: string; account: AccountView };
+  const a = await make('Zane'), b = await make('Mahala'), other = await make('Yash');
+  const start = now.getTime();
+  const at = (i: number) => { now = new Date(start + i * 86_400_000); };
+  // 98 full days for both, put straight in; then they race for the last ones
+  for (let i = 0; i < 99; i++) for (const x of [a, b]) s.addStars(x.account.id, new Date(start + i * 86_400_000).toISOString().slice(0, 10), 100);
+  at(99);
+  const day = now.toISOString().slice(0, 10), go = (t: string) => here('POST', '/account/stars', { did: Array.from({ length: 34 }, () => did('chore:laundry', day)) }, t);
+  const race = async (t: string) => (await here('GET', '/account', undefined, t)).body.account.prize.race;
+  assert.equal((await go(b.token)).body.prize.race, 'first');
+  assert.equal((await go(a.token)).body.prize.race, 'checking');
+  await go(b.token);   // more stars later don't lose a place
+  assert.deepEqual(await Promise.all([a, b, other].map((x) => race(x.token))), ['checking', 'first', 'checking']);
+  const pick = (id: string, state: string, admin = true) => here('POST', `/admin/accounts/${id}/prize`, { state }, undefined, admin);
+  assert.equal((await pick(b.account.id, 'won', false)).status, 401);
+  assert.equal((await pick(a.account.id, 'won')).status, 409);
+  assert.equal((await pick(other.account.id, 'won')).status, 400);
+  assert.equal((await pick(b.account.id, 'out')).status, 200);   // not real: the next one is first
+  assert.deepEqual(await Promise.all([a, b, other].map((x) => race(x.token))), ['first', 'checking', 'checking']);
+  assert.equal((await pick(a.account.id, 'won')).status, 200);
+  assert.deepEqual(await Promise.all([a, b, other].map((x) => race(x.token))), ['won', 'over', 'over']);
+  const l = (await here('GET', '/admin/accounts', undefined, undefined, true)).body.accounts;
+  assert.deepEqual(l.filter((x: { first: boolean }) => x.first).map((x: { name: string }) => x.name), ['Zane']);
+  await here('DELETE', '/account', undefined, a.token);   // a deleted account doesn't put the phone back
+  assert.equal(await race(other.token), 'over');
 });
 
 test('saved progress: the second device to save is told what the first one saved', async () => {
