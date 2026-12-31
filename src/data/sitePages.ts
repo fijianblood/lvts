@@ -23,7 +23,7 @@ export const SITE_PAGES: SitePage[] = [
   { id: 'ask', label: 'Loma', icon: IconMessageCircle, color: '#6366f1',
     blurb: 'Loma, the free LvTS AI assistant: ask about repairs, Windows 11 problems, prices and services, or attach a photo, screenshot, PDF, Word, Excel or text file and ask about it.' },
   { id: 'neuron-lab', label: 'Neuron Lab', icon: IconBrain, color: '#0d9488',
-    blurb: 'Neuron Lab: watch one artificial neuron learn, right in your browser. Toggle its inputs, move its weights and bias, then press teach and see it learn AND, OR or NOT by itself (and fail at XOR, which needs many neurons). Plain-language notes explain how AI learns, from 1943 to chatbots. No sign-in; nothing is sent anywhere.' },
+    blurb: 'Neuron Lab: watch one artificial neuron learn, right in your browser. Toggle its inputs, move its weights and bias, then press teach and see it learn AND, OR or NOT by itself. It fails at XOR, so switch to 2, 3 or 4 layers and watch a small network learn it. Plain-language notes explain how AI learns, from 1943 to chatbots. No sign-in; nothing is sent anywhere.' },
   { id: 'chess', label: 'Chess', icon: IconChess, color: '#1e4fd8',
     blurb: 'LvTS Chess, made by LomaVata Tech Services: free online chess. Post a challenge in the lobby for anyone on the page to accept, or send a friend a link by WhatsApp. Every move is checked by the LvTS chess server, and a reloaded page goes straight back to the game. No sign-up: names are picked from fixed words and there is no chat, so it is safe for kids. Also two players on one screen.' },
   { id: 'hand-tracker', label: 'Hand Tracker', icon: IconHandStop, color: '#ea580c',

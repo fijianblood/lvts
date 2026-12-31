@@ -1,19 +1,23 @@
-import { useEffect, useReducer, type ReactNode } from 'react';
+import { useEffect, useReducer, useState, type ReactNode } from 'react';
 import { useReducedMotion } from 'framer-motion';
-import { Brain, Footprints, Play, Pause, Shuffle, RotateCcw, Fish, Check, X, ShieldCheck, Smartphone, Sparkles } from 'lucide-react';
+import { Brain, Footprints, Play, Pause, Shuffle, RotateCcw, Globe, Layers, Check, X, ShieldCheck, Smartphone, Sparkles } from 'lucide-react';
 import { GlossarySheet, Term } from '../components/learn/Glossary';
 import { NextStep, PathBar, QuickCheck } from '../components/learn/LearnBits';
 import NeuronDiagram from '../components/neuron/NeuronDiagram';
+import LayersLab from '../components/neuron/LayersLab';
 import {
   EXAMPLES, MAX_ROUNDS, START, allRight, fmt, guess, lessonById, randomNeuron, signed, step, total,
   type Bit, type LessonId, type Neuron, type StepResult, type TeachState,
 } from '../lib/perceptron';
+import { LAYER_COUNTS, SHAPES, type LayerCount } from '../lib/network';
 import { pageLink } from '../links';
 
 // Neuron Lab: one artificial neuron (a perceptron) that visitors can play with
-// by hand, then watch learn AND, OR or NOT by itself. Everything runs in the
-// browser: no sign-in, no tracking, nothing is sent anywhere.
-// The maths lives in src/lib/perceptron.ts (tested in tests/site/perceptron.test.ts).
+// by hand, then watch learn AND, OR or NOT by itself. The layer switch turns it
+// into a small network of 2, 3 or 4 layers that can also learn XOR. Everything
+// runs in the browser: no sign-in, no tracking, nothing is sent anywhere.
+// The maths lives in src/lib/perceptron.ts and src/lib/network.ts (tested in
+// tests/site/perceptron.test.ts and tests/site/network.test.ts).
 
 const ACCENT = '#0d9488';
 const INK = '#0f172a';
@@ -37,7 +41,7 @@ type Action =
   | { type: 'lesson'; id: LessonId }
   | { type: 'randomise' }
   | { type: 'reset' }
-  | { type: 'fishing' }
+  | { type: 'website' }
   | { type: 'step' }
   | { type: 'run' }
   | { type: 'pause' }
@@ -78,7 +82,8 @@ function reducer(s: LabState, a: Action): LabState {
     case 'lesson': return restart(s, { lesson: a.id });
     case 'randomise': return restart(s, { neuron: freshNeuron(s.lesson) });
     case 'reset': return restart(s, { neuron: { w1: 0, w2: 0, bias: 0 } });
-    case 'fishing': return restart(s, { neuron: { w1: 0.3, w2: 0.8, bias: -0.5 } });
+    // The LvTS website story: special offer 0.3, business needs customers 0.8, bias −0.5.
+    case 'website': return restart(s, { neuron: { w1: 0.3, w2: 0.8, bias: -0.5 } });
     case 'step': return applyStep(s, step(s.neuron, lessonById(s.lesson), s.teach));
     case 'run':
       if (s.teach.status === 'learned' || s.teach.status === 'stuck') return s;
@@ -116,7 +121,7 @@ function delayFor(round: number): number {
 
 const EX_LABEL = (i: number) => EXAMPLES[i].join(', ');
 
-function Message({ s }: { s: LabState }) {
+function Message({ s, onTryLayers }: { s: LabState; onTryLayers: () => void }) {
   const lesson = lessonById(s.lesson);
   const { teach: t, last } = s;
   if (t.status === 'learned' && t.round === 0) {
@@ -140,6 +145,9 @@ function Message({ s }: { s: LabState }) {
         <div className="nl-msg nl-msg-bad" role="status">
           <div style={{ fontWeight: 800, fontSize: '1.05rem' }}>One neuron can’t learn this. That’s why AI uses many neurons in layers.</div>
           <div style={{ fontSize: '0.88rem', marginTop: '0.25rem' }}>It tried for {MAX_ROUNDS} rounds. One neuron can only draw one straight line between yes and no, and XOR needs two.</div>
+          <button type="button" className="nl-btn nl-btn-primary" style={{ marginTop: '0.6rem' }} onClick={onTryLayers}>
+            <Layers size={18} /> Try it with 2 layers
+          </button>
         </div>
       );
   }
@@ -192,6 +200,8 @@ const EXPLAIN: { title: string; text: string }[] = [
 
 export default function NeuronLabPage({ onNav }: { onNav: (p: string) => void }) {
   const [s, dispatch] = useReducer(reducer, undefined, initState);
+  /** 1 = the single neuron; 2, 3 or 4 = a network with that many layers. */
+  const [layers, setLayers] = useState<1 | LayerCount>(1);
   const reduceMotion = useReducedMotion();
   const lesson = lessonById(s.lesson);
   const done = s.teach.status === 'learned' || s.teach.status === 'stuck';
@@ -217,6 +227,22 @@ export default function NeuronLabPage({ onNav }: { onNav: (p: string) => void })
     else dispatch({ type: s.running ? 'pause' : 'run' });
   }
 
+  function showLab() {
+    document.querySelector('.nl-layers')?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+  }
+
+  function pickLayers(n: 1 | LayerCount) {
+    if (s.running) dispatch({ type: 'pause' });
+    setLayers(n);
+  }
+
+  /** From the XOR story or the "one neuron can't" message: XOR on a 2-layer network. */
+  function tryXorWithLayers() {
+    if (s.lesson !== 'xor') dispatch({ type: 'lesson', id: 'xor' });
+    pickLayers(2);
+    showLab();
+  }
+
   return (
     <div className="nl-page">
       <style>{CSS}</style>
@@ -232,6 +258,7 @@ export default function NeuronLabPage({ onNav }: { onNav: (p: string) => void })
           </h1>
           <p style={{ color: '#cbd5e1', fontSize: '1.05rem', lineHeight: 1.7, maxWidth: 700, marginBottom: '1.25rem' }}>
             Every AI, even a chatbot, is built from tiny switches called <Term k="neuron">neurons</Term>. Here is one of them. Move its numbers by hand, then press teach and watch it learn a rule by itself, fixing its own mistakes.
+            {' '}Then add layers and watch a small network learn what one neuron can’t.
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem 1.4rem', color: '#94a3b8', fontSize: '0.85rem' }}>
             <span className="nl-fact"><ShieldCheck size={16} color="#5eead4" /> No sign-in, nothing sent anywhere</span>
@@ -244,7 +271,27 @@ export default function NeuronLabPage({ onNav }: { onNav: (p: string) => void })
 
       {/* The lab */}
       <section style={{ padding: '32px 1rem 56px', background: '#f8fafc' }}>
-        <div className="nl-grid">
+        <div className="nl-layers">
+          <div className="nl-label" id="nl-layers-label">How many layers?</div>
+          <div className="nl-layer-pick" role="group" aria-labelledby="nl-layers-label">
+            {([1, ...LAYER_COUNTS] as const).map((n) => (
+              <button key={n} type="button" className={`nl-layer-btn ${layers === n ? 'on' : ''}`} aria-pressed={layers === n} onClick={() => pickLayers(n)}>
+                <b>{n}</b> {n === 1 ? 'layer' : 'layers'}
+                <span>{n === 1 ? 'one neuron' : `${SHAPES[n].sizes.slice(1).reduce((a, b) => a + b, 0)} neurons`}</span>
+              </button>
+            ))}
+          </div>
+          <p className="nl-layer-note">
+            {layers === 1
+              ? 'One neuron, like a light switch: it says 1 or 0. It can learn AND, OR and NOT, but never XOR.'
+              : `${layers} layers of neurons that work like dimmers, giving any number from 0 to 1. Each round, the mistakes are sent backwards through the layers to fix every weight (backpropagation). Now it can learn XOR too.`}
+          </p>
+        </div>
+        {layers !== 1 && (
+          <LayersLab key={layers} layers={layers} lesson={s.lesson} reduceMotion={!!reduceMotion}
+            onLesson={(id) => dispatch({ type: 'lesson', id })} />
+        )}
+        {layers === 1 && <div className="nl-grid">
           <Card title="The neuron" icon={<Brain size={18} color={ACCENT} />} className="nl-area-diagram">
             <NeuronDiagram neuron={s.neuron} inputs={s.inputs} onToggle={(i) => dispatch({ type: 'toggle', i })} change={lastChange} flash={s.flash} />
             <p className="nl-sum" aria-live="polite">
@@ -284,7 +331,7 @@ export default function NeuronLabPage({ onNav }: { onNav: (p: string) => void })
               <span><b>Round {shownRound}</b> <span style={{ color: MUTED }}>(stops at {MAX_ROUNDS})</span></span>
               <span><b>{score} of 4</b> right</span>
             </div>
-            <div aria-live="polite"><Message s={s} /></div>
+            <div aria-live="polite"><Message s={s} onTryLayers={tryXorWithLayers} /></div>
 
             <table className="nl-table">
               <caption className="nl-sr">The four examples for {lesson.label}, with the right answer and the neuron’s guess</caption>
@@ -331,7 +378,7 @@ export default function NeuronLabPage({ onNav }: { onNav: (p: string) => void })
               Can you set the sliders so the table shows four ticks for AND, before the neuron does it itself?
             </p>
           </Card>
-        </div>
+        </div>}
       </section>
 
       {/* Plain-language explanations */}
@@ -350,21 +397,28 @@ export default function NeuronLabPage({ onNav }: { onNav: (p: string) => void })
 
           <div style={{ marginTop: '1.5rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(320px,100%),1fr))', gap: '1rem' }}>
             <div style={{ background: '#ecfeff', border: '1px solid #a5f3fc', borderRadius: 16, padding: '1.4rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 800, color: '#155e75', marginBottom: '0.5rem' }}><Fish size={20} /> Everyday example: should I go fishing?</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 800, color: '#155e75', marginBottom: '0.5rem' }}><Globe size={20} /> Everyday example: will Joe get a website?</div>
               <p style={{ fontSize: '0.92rem', color: '#334155', lineHeight: 1.65, marginBottom: '0.9rem' }}>
-                Input 1: is it sunny? Input 2: is it the weekend? Give sunshine a small weight (0.3), the weekend a big one (0.8), and a bias of −0.5.
-                The neuron then goes fishing on any weekend, sunny or not, and never on a weekday.
+                Joe runs a small business and is thinking about getting a website done at LomaVata Tech Services.
+                Input 1: is there a special offer on? Input 2: does his business need more customers?
+                Give the offer a small weight (0.3), needing customers a big one (0.8), and a bias of −0.5.
+                The neuron then says yes, get the website, whenever his business needs more customers, offer or not, and never when it doesn’t.
               </p>
-              <button type="button" className="nl-btn" onClick={() => { dispatch({ type: 'fishing' }); document.querySelector('.nl-area-diagram')?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' }); }}>
-                <Fish size={18} /> Try these numbers
+              <button type="button" className="nl-btn" onClick={() => { dispatch({ type: 'website' }); pickLayers(1); showLab(); }}>
+                <Globe size={18} /> Try these numbers
               </button>
             </div>
             <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 16, padding: '1.4rem' }}>
-              <div style={{ fontWeight: 800, color: '#9a3412', marginBottom: '0.5rem' }}>Try XOR: the one it can’t learn</div>
-              <p style={{ fontSize: '0.92rem', color: '#334155', lineHeight: 1.65, margin: 0 }}>
-                XOR means “yes if exactly one input is 1, but not both”. One neuron can only draw one straight line between yes and no, and XOR needs two.
-                Pick XOR and press teach: it keeps trying for {MAX_ROUNDS} rounds and never gets all four. That’s why real AI joins many neurons in layers.
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 800, color: '#9a3412', marginBottom: '0.5rem' }}><Layers size={20} /> XOR: Joe’s budget for one job</div>
+              <p style={{ fontSize: '0.92rem', color: '#334155', lineHeight: 1.65, marginBottom: '0.9rem' }}>
+                This month Joe’s budget covers one job at LvTS. Input 1: does he want a website? Input 2: does he want a Facebook shop page?
+                LvTS can start this week if he picks exactly one. Neither means nothing to build; both is over his budget for now.
+                That’s XOR. One neuron can only draw one straight line between yes and no, and XOR needs two, so it tries for {MAX_ROUNDS} rounds and never gets all four.
+                With 2 layers, it learns it by itself.
               </p>
+              <button type="button" className="nl-btn" onClick={tryXorWithLayers}>
+                <Layers size={18} /> Try it with 2 layers
+              </button>
             </div>
           </div>
         </div>
@@ -391,6 +445,24 @@ const CSS = `
 .nl-grid { max-width: 1160px; margin: 0 auto; display: grid; gap: 1rem;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   grid-template-areas: "diagram teach" "hand teach"; align-items: start; }
+.nl-layers { max-width: 1160px; margin: 0 auto 1rem; scroll-margin-top: 90px; }
+.nl-layer-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+.nl-layer-btn { min-height: 56px; border-radius: 12px; border: 2px solid #cbd5e1; background: #fff; color: ${INK}; font: inherit; font-size: 0.95rem; cursor: pointer; line-height: 1.2; padding: 0.45rem 0.3rem; }
+.nl-layer-btn b { font-size: 1.2rem; }
+.nl-layer-btn span { display: block; font-size: 0.72rem; color: ${MUTED}; font-weight: 600; margin-top: 0.15rem; }
+.nl-layer-btn:hover { border-color: ${ACCENT}; }
+.nl-layer-btn.on { background: ${ACCENT}; border-color: ${ACCENT}; color: #fff; }
+.nl-layer-btn.on span { color: #ccfbf1; }
+.nl-layer-btn:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
+.nl-layer-note { font-size: 0.88rem; color: #334155; line-height: 1.55; margin: 0.6rem 0 0; }
+.nl-table.nl-counts { margin-top: 0; }
+.nl-table.nl-counts th { text-align: left; font-size: 0.88rem; color: ${INK}; border-bottom: 1px solid #f1f5f9; padding: 0.4rem 0.25rem; }
+.nl-table.nl-counts td { text-align: right; cursor: default; padding: 0.4rem 0.25rem; }
+.nl-table.nl-counts tr.nl-row-show th { background: #f0fdfa; }
+.nl-details { margin-top: 0.8rem; font-size: 0.85rem; color: #334155; }
+.nl-details summary { cursor: pointer; font-weight: 700; color: ${ACCENT}; min-height: 32px; }
+.nl-numrow { font-size: 0.76rem; line-height: 1.5; font-variant-numeric: tabular-nums; color: #334155; }
+.nl-numrow span { font-weight: 700; color: #475569; }
 .nl-area-diagram { grid-area: diagram; }
 .nl-area-teach { grid-area: teach; }
 .nl-area-hand { grid-area: hand; }

@@ -20,7 +20,7 @@ test('the lessons give the right answers', () => {
   assert.deepEqual(LESSONS.map((l) => l.id), ['and', 'or', 'not', 'xor']);
 });
 
-test('the fishing example from the Learn page', () => {
+test('the LvTS website example from the Learn page', () => {
   const n: Neuron = { w1: 0.3, w2: 0.8, bias: -0.5 };
   assert.deepEqual(EXAMPLES.map(([a, b]) => total(n, a, b)), [-0.5, 0.3, -0.2, 0.6]);
   assert.deepEqual(EXAMPLES.map(([a, b]) => guess(n, a, b)), [0, 1, 0, 1]);
