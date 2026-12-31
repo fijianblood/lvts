@@ -111,7 +111,7 @@ export const ROUTES: PageRoute[] = [
   {
     id: 'neuron-lab', label: 'Neuron Lab', slug: 'neuron-lab',
     title: 'Neuron Lab: See How AI Learns, One Neuron at a Time | LvTS',
-    description: 'Watch one artificial neuron learn AND and OR in your browser. Move its weights, press teach and see how AI learns, in plain words. Free, from LvTS in Suva.',
+    description: 'Watch one artificial neuron learn AND and OR, then add layers and watch a network learn XOR. See how AI learns, in plain words. Free, from LvTS in Suva.',
     heading: 'Neuron Lab: watch one artificial neuron learn',
   },
   {

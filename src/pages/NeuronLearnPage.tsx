@@ -164,17 +164,17 @@ export default function NeuronLearnPage({ onNav }: { onNav: (p: string) => void 
         </div>
         <P>Here x₁ and x₂ are the inputs, w₁ and w₂ are the weights, and b is the bias.</P>
 
-        <H3>A worked example: should I go fishing?</H3>
-        <P>Say the neuron has these settings: weight for “sunny” = 0.3, weight for “weekend” = 0.8, bias = −0.5.</P>
-        <Table head={['Sunny?', 'Weekend?', 'Sum: sunny × 0.3 + weekend × 0.8 − 0.5', 'Total', 'Answer']} rows={[
-          ['0', '0', '0 + 0 − 0.5', '−0.5', '0, stay home'],
-          ['1', '0', '0.3 + 0 − 0.5', '−0.2', '0, stay home'],
-          ['0', '1', '0 + 0.8 − 0.5', '0.3', <b key="a">1, go fishing</b>],
-          ['1', '1', '0.3 + 0.8 − 0.5', '0.6', <b key="a">1, go fishing</b>],
+        <H3>A worked example: will Joe get a website?</H3>
+        <P>Joe runs a small business and is thinking about getting a website done at LomaVata Tech Services. Say the neuron has these settings: weight for “special offer on” = 0.3, weight for “business needs more customers” = 0.8, bias = −0.5.</P>
+        <Table head={['Offer on?', 'Needs customers?', 'Sum: offer × 0.3 + customers × 0.8 − 0.5', 'Total', 'Answer']} rows={[
+          ['0', '0', '0 + 0 − 0.5', '−0.5', '0, not yet'],
+          ['1', '0', '0.3 + 0 − 0.5', '−0.2', '0, not yet'],
+          ['0', '1', '0 + 0.8 − 0.5', '0.3', <b key="a">1, get the website</b>],
+          ['1', '1', '0.3 + 0.8 − 0.5', '0.6', <b key="a">1, get the website</b>],
         ]} />
-        <P>With these weights, the neuron goes fishing on any weekend, sunny or not, and never on a weekday. Change the numbers and it makes different choices. The weights and bias are the neuron’s whole “personality.”</P>
+        <P>With these weights, Joe gets the website whenever his business needs more customers, special offer or not, and never when it doesn’t. Change the numbers and it makes different choices. The weights and bias are the neuron’s whole “personality.”</P>
         <P><b>Why the bias matters.</b> Look at the first row: both inputs are 0, so without a bias the total would always be 0, whatever the weights are. The neuron could never change its mind in that case. The bias moves the line where “no” turns into “yes.” A positive bias makes the neuron say yes easily; a negative bias makes it need strong reasons.</P>
-        <P><b>What positive and negative weights mean.</b> A positive weight means “this clue pushes me toward yes.” A negative weight means “this clue pushes me toward no,” for example “Is it raining?” for fishing. A weight near zero means “I ignore this clue.”</P>
+        <P><b>What positive and negative weights mean.</b> A positive weight means “this clue pushes me toward yes.” A negative weight means “this clue pushes me toward no,” for example “Is the price over his budget?” for the website. A weight near zero means “I ignore this clue.”</P>
         <P><b>One neuron draws one line.</b> If you plot the four input combinations as four dots on a square, a single neuron splits them with one straight line: yes on one side, no on the other. That is why it can learn AND and OR, but not XOR, which needs two lines (see part 4).</P>
         <div className="ln-dots">
           <DotsSquare lesson="and" lines={[1.5]} />
@@ -247,6 +247,7 @@ export default function NeuronLearnPage({ onNav }: { onNav: (p: string) => void 
             rows={xor.map((r) => [String(r.a), String(r.b), String(r.A), String(r.B), <b key="out">{r.out}</b>, `${r.right} ${r.out === r.right ? '✓' : '✗'}`])} />
         </details>
         <P>Each hidden neuron draws one line, and the output neuron combines the two lines into a shape no single neuron could make. That is the whole secret of deep learning: simple pieces, stacked, can draw very complicated shapes.</P>
+        <P>In the Neuron Lab you can watch a network find a solution like this by itself: pick 2 layers and the XOR lesson, and press teach. Nobody sets its numbers.</P>
         <H3>Layers, named</H3>
         <ul className="ln-list">
           <li><b>Input layer:</b> the raw data going in. For an MNIST digit, that is 784 numbers, one for each pixel of a 28 × 28 picture.</li>

@@ -892,7 +892,7 @@ export const LVTS_KNOWLEDGE: KnowledgeEntry[] = [
       "**Neuron Lab** is a free page on the LvTS site where you can watch one artificial neuron learn, right in your browser.\n\n" +
       "- Switch its two inputs between 0 and 1 and move its weights and bias with sliders\n" +
       "- Pick a lesson (AND, OR or NOT) and press teach: it fixes its own mistakes until all four answers are right\n" +
-      "- Try XOR to see why real AI needs many neurons in layers\n\n" +
+      "- Try XOR: one neuron can never learn it, so switch to 2, 3 or 4 layers and watch a small network learn it by itself (backpropagation)\n\n" +
       "No sign-in, and nothing is sent anywhere. [Open the Neuron Lab](https://lomavata.com.fj/neuron-lab/), or read the plain-language guide [How AI learns](https://lomavata.com.fj/neuron-lab/learn/), from 1943 to chatbots and how to start learning AI at home.",
   },
   {
