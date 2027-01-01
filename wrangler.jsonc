@@ -11,8 +11,9 @@
   // Static site only: no Worker code, Cloudflare serves the built files.
   "assets": {
     "directory": "./dist",
-    // The site's pages are #hash links on one page, so any unknown path gets the app.
-    "not_found_handling": "single-page-application"
+    // Every page is its own file (since the #hash links went), so a wrong address gets the "Page not found" page with a real
+    // 404, as on GitHub Pages: otherwise Google sees endless copies of the home page.
+    "not_found_handling": "404-page"
   },
   // Required by `wrangler preview`; previews use the same settings as above.
   "previews": {}
