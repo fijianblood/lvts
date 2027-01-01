@@ -47,6 +47,19 @@ export function wetAt(hour: number): number {
 
 // ── one noise picture for clouds, ripples and puddles ───────────────────────
 const SIZE = 256;
+/** How far round each spot is looked at to even the big shapes out (pixels each way). */
+const AROUND = 18;
+/** The average of the pixels round each one, along the rows (step 1) or the columns (step SIZE), wrapping at the edges. */
+function around(v: Float32Array, reach: number, step: number): Float32Array {
+  const out = new Float32Array(v.length), other = step === 1 ? SIZE : 1;
+  for (let line = 0; line < SIZE; line++) {
+    const at = (k: number) => v[line * other + (((k % SIZE) + SIZE) % SIZE) * step];
+    let sum = 0;
+    for (let k = -reach; k <= reach; k++) sum += at(k);
+    for (let k = 0; k < SIZE; k++) { out[line * other + k * step] = sum / (2 * reach + 1); sum += at(k + reach + 1) - at(k - reach); }
+  }
+  return out;
+}
 /** Soft noise that repeats without a seam. Two kinds: big shapes in red, finer ones in green. */
 function noisePicture(): THREE.DataTexture {
   const layer = (cells: number, seed: number) => {
@@ -61,12 +74,21 @@ function noisePicture(): THREE.DataTexture {
     };
   };
   const pick = (first: number, seed: number) => [0, 1, 2, 3, 4].map((o) => ({ at: layer(first << o, seed + o * 977), w: 0.5 ** (o + 1) })).filter((_, o) => (first << o) <= 128);
-  const big = pick(4, 11), fine = pick(12, 47);
+  const big = pick(9, 11), fine = pick(12, 47);
   const data = new Uint8Array(SIZE * SIZE * 4);
+  // the shapes are measured against what's round them, so no part of the picture is all cloud or all clear: without this the
+  // clouds drifted into a bunch on one side of the sky (Josese, 1 Jan 2027)
+  const even = (layers: typeof big) => {
+    const raw = new Float32Array(SIZE * SIZE);
+    for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) raw[y * SIZE + x] = layers.reduce((n, l) => n + l.at(x, y) * l.w, 0);
+    const round = around(around(raw, AROUND, 1), AROUND, SIZE);
+    return raw.map((v, i) => Math.min(1, Math.max(0, 0.484 + (v - round[i]) * 1.15)));
+  };
+  const shapes = even(big), finer = even(fine);
   for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
     const i = (y * SIZE + x) * 4;
-    data[i] = big.reduce((n, l) => n + l.at(x, y) * l.w, 0) * 255;
-    data[i + 1] = fine.reduce((n, l) => n + l.at(x, y) * l.w, 0) * 255;
+    data[i] = shapes[i / 4] * 255;
+    data[i + 1] = finer[i / 4] * 255;
     data[i + 3] = 255;
   }
   const t = new THREE.DataTexture(data, SIZE, SIZE, THREE.RGBAFormat);
@@ -92,6 +114,15 @@ function skylinePicture(): THREE.DataTexture {
 /** The mountains stand this many times taller than they really look from Raiwai, so you notice them over the roofs. */
 export const TALLER = 2.2;
 
+/** The clouds: how big (smaller is bigger), how fast they drift, and the noise where they start and are thickest. */
+const CLOUD = { size: 0.3, drift: [0.0011, 0.0004], from: 0.47, full: 0.57 } as const;
+/** How much cloud is in a direction, 0 to 1, the same sum as the dome's shader (for the tests). */
+export function cloudAt(noise: Uint8Array, x: number, up: number, z: number, time: number): number {
+  const look = (u: number, v: number, c: number) => noise[(Math.floor((((v % 1) + 1) % 1) * SIZE) * SIZE + Math.floor((((u % 1) + 1) % 1) * SIZE)) * 4 + c] / 255;
+  const u = (x / (up + 0.24)) * CLOUD.size + time * CLOUD.drift[0], v = (z / (up + 0.24)) * CLOUD.size + time * CLOUD.drift[1];
+  return ease((look(u, v, 0) * 0.66 + look(u * 2.7 + 0.37, v * 2.7 + 0.37, 1) * 0.34 - CLOUD.from) / (CLOUD.full - CLOUD.from));
+}
+
 // ── the dome ────────────────────────────────────────────────────────────────
 const VERT = /* glsl */ `
 varying vec3 vDir;
@@ -116,17 +147,27 @@ void main() {
   float s = max(dot(d, uSun), 0.0);
   float low = 1.0 - smoothstep(0.0, 0.45, abs(up - uSun.y * 0.5));
   col += uSunCol * (pow(s, 6.0) * 0.34 * uGold * low + pow(s, 48.0) * mix(0.22, 0.5, uGold) * (1.0 - uNight * 0.75) + pow(s, 400.0) * 0.5 * (1.0 - uNight * 0.6));
+  // stars all over, down to the hills: one in some of the little boxes the dome passes through, each with its own brightness and twinkle
+  if (uNight > 0.01 && up > 0.0) {
+    vec3 g = d * 34.0, cell = floor(g);
+    vec3 h = fract(sin(vec3(dot(cell, vec3(127.1, 311.7, 74.7)), dot(cell, vec3(269.5, 183.3, 246.1)), dot(cell, vec3(113.5, 271.9, 124.6)))) * 43758.5453);
+    vec3 star = normalize(cell + 0.3 + 0.4 * h);
+    float px = max(length(fwidth(d)), 0.0004), size = max(px * 0.6, 0.0009) * (0.8 + 0.7 * h.z);
+    float on = step(fract(h.x * 17.31 + h.y * 5.7), 0.1);
+    float twinkle = 0.8 + 0.2 * sin(uTime * (1.5 + 3.0 * h.y) + h.x * 40.0);
+    col += vec3(1.0, 0.97, 0.9) * on * (1.0 - smoothstep(size * 0.5, size * 1.4, distance(d, star))) * (0.35 + 0.65 * h.z * h.z + 0.2) * twinkle * uNight * uDisc * smoothstep(0.0, 0.12, up);
+  }
   // clouds on a flat layer, drifting, lit from the sun's side
   if (up > 0.02) {
-    vec2 p = d.xz / (up + 0.24) * 0.3 + vec2(uTime * 0.0011, uTime * 0.0004);
+    vec2 p = d.xz / (up + 0.24) * ${CLOUD.size} + vec2(uTime * ${CLOUD.drift[0]}, uTime * ${CLOUD.drift[1]});
     float n = texture2D(uNoise, p).r * 0.66 + texture2D(uNoise, p * 2.7 + 0.37).g * 0.34;
     #ifdef LITE
     float toSun = n;   // phones: no second look towards the sun for the clouds' bright side
     #else
     float toSun = texture2D(uNoise, p + uSun.xz * 0.02).r * 0.66 + texture2D(uNoise, (p + uSun.xz * 0.02) * 2.7 + 0.37).g * 0.34;
     #endif
-    float c = smoothstep(0.49, 0.59, n) * smoothstep(0.02, 0.14, up);
-    float lit = clamp(0.66 + (n - toSun) * 4.0 - smoothstep(0.58, 0.75, n) * 0.3, 0.0, 1.0);
+    float c = smoothstep(${CLOUD.from}, ${CLOUD.full}, n) * smoothstep(0.02, 0.14, up);
+    float lit = clamp(0.66 + (n - toSun) * 4.0 - smoothstep(0.56, 0.72, n) * 0.3, 0.0, 1.0);
     vec3 shade = mix(mix(uMid, vec3(0.72, 0.78, 0.86), 0.7 * (1.0 - uGold)), uZenith, 0.28);
     vec3 bright = mix(vec3(1.0), uSunCol, 0.75 * uGold);
     vec3 cloud = mix(mix(shade, bright, lit), uHorizon * 1.6, uNight * 0.85) + uSunCol * pow(s, 10.0) * 0.35 * (1.0 - c) * (1.0 - uNight);
@@ -189,7 +230,7 @@ const WATER = /* glsl */ `
   vec3 eye = toEye / away;
   vec2 p = vSkyPos.xz;
   vec2 drift = vec2(uTime * 0.012, uTime * 0.008);
-  vec2 a = texture2D(uNoise, p * 0.021 + drift).rg, b = texture2D(uNoise, p.yx * 0.047 - drift * 1.7).rg;
+  vec2 a = texture2D(uNoise, p * 0.012 + drift).rg, b = texture2D(uNoise, p.yx * 0.047 - drift * 1.7).rg;
   #ifdef LITE
   vec2 fine = b;
   #else
@@ -209,7 +250,7 @@ if (uWet > 0.01) {
   float away = length(toEye);
   vec3 eye = toEye / away;
   vec2 p = vSkyPos.xz;
-  float low = texture2D(uNoise, p * 0.017).r * 0.65 + texture2D(uNoise, p * 0.06).g * 0.35;
+  float low = texture2D(uNoise, p * 0.009).r * 0.65 + texture2D(uNoise, p * 0.06).g * 0.35;
   // puddles where the road is low, and a damp sheen everywhere when it has rained
   float puddle = smoothstep(0.66 - uWet * 0.2, 0.71 - uWet * 0.2, low);
   float damp = uWet * 0.45 * (1.0 - puddle);

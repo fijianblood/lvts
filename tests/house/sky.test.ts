@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lightAt, lightDir, wetAt, TALLER } from '../../src/game/house/sky.ts';
+import { CinematicSky, cloudAt, lightAt, lightDir, wetAt, TALLER } from '../../src/game/house/sky.ts';
 import { SKYLINE } from '../../src/game/house/skyline.ts';
 import { ANGLE_DEG } from '../../src/game/suva/raiwaiTurn.ts';
 
@@ -37,4 +37,22 @@ test('the skyline: three bands all the way round, hills to the north and west, o
   assert.ok(at(340) > 200);
   for (let b = 150; b <= 210; b += 10) assert.ok(at(b) < 30, `sea at ${b}: ${at(b)}`);
   assert.ok((Math.max(...SKYLINE.flat()) / 100) * TALLER < 10);
+});
+
+test('the clouds never bunch up on one side of the sky, however long they drift', () => {
+  const noise = (new CinematicSky().uniforms.uNoise.value.image as { data: Uint8Array }).data;
+  for (let time = 0; time < 7200; time += 60) {
+    const sum = Array(8).fill(0), n = Array(8).fill(0);
+    for (let i = 0; i < 4000; i++) {
+      const a = i * 2.39996, up = 0.1 + 0.7 * ((i * 0.6180339) % 1), flat = Math.sqrt(1 - up * up);
+      const k = Math.floor((((a / (2 * Math.PI)) % 1)) * 8);
+      sum[k] += cloudAt(noise, Math.cos(a) * flat, up, Math.sin(a) * flat, time); n[k]++;
+    }
+    const part = sum.map((v, k) => v / n[k]), all = part.reduce((x, y) => x + y) / 8;
+    assert.ok(all > 0.12 && all < 0.5, `cover ${all.toFixed(2)} at ${time}s`);
+    for (let k = 0; k < 4; k++) {
+      const one = part.reduce((t, v, j) => t + ((j - k + 8) % 8 < 4 ? v : 0), 0) / 4, other = all * 2 - one;
+      assert.ok(Math.min(one, other) > 0.08 && Math.max(one / other, other / one) < 3.2, `one side ${one.toFixed(2)}, the other ${other.toFixed(2)} at ${time}s`);
+    }
+  }
 });

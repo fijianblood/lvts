@@ -855,7 +855,6 @@ export class HouseEngine {
   /** The hour the light follows; which way it was last aimed from, and when. */
   private lightHour = 12;
   private aimed = { dir: new THREE.Vector3(), at: -Infinity };
-  private stars?: THREE.Points;
   private skyHourApplied = NaN;
   private timeOverride?: number;   // preview only: ?time=night|day|dawn|dusk|HH[:MM]
   readonly diwali: boolean;        // are the Diwali lights lit? (today's date, or ?diwali=1)
@@ -906,7 +905,6 @@ export class HouseEngine {
     const sun = new THREE.DirectionalLight('#fff0d4', 6.5);
     this.sun = sun;
     this.scene.add(sun, sun.target);
-    this.buildStars();
     this.updateDayNight(true);
     this.aimSun(10, 11);
     // sun shadows: the roof and walls keep the sun out, so it only reaches indoors
@@ -4606,26 +4604,6 @@ export class HouseEngine {
   /** Redraw the sun's shadows on the next frame (after a door moves or someone appears). */
   private refreshShadows() { this.renderer.shadowMap.needsUpdate = true; }
 
-  /** A dome of stars, high in the sky, that fade in after dark (they ignore the fog so they stay crisp). */
-  private buildStars() {
-    const N = 460, pos = new Float32Array(N * 3), R = 130;
-    for (let i = 0; i < N; i++) {
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(Math.random() * 0.96);   // 0..~16° off straight up, so they sit high above the horizon
-      pos[i * 3] = R * Math.sin(phi) * Math.cos(theta);
-      pos[i * 3 + 1] = R * Math.cos(phi) * 0.7 + 26;  // lift the whole dome up
-      pos[i * 3 + 2] = R * Math.sin(phi) * Math.sin(theta);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const mat = new THREE.PointsMaterial({ color: '#fdf6e3', size: 1.7, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false });
-    const stars = new THREE.Points(geo, mat);
-    stars.frustumCulled = false;
-    stars.renderOrder = -1;
-    this.stars = stars;
-    this.scene.add(stars);
-  }
-
   /** Point the sky, sun, fill light and fog at the current local time (or the ?time= preview). */
   private updateDayNight(force = false) {
     // Sunset Drive keeps its stretch of road at golden hour (sunsetDrive.ts)
@@ -4660,9 +4638,8 @@ export class HouseEngine {
     this.scene.environmentIntensity = env;
     this.renderer.toneMappingExposure = sky.exposure;
     (this.scene.fog as THREE.Fog).color.copy(sky.fog);
-    if (this.stars) { const m = this.stars.material as THREE.PointsMaterial; m.opacity = sky.stars; this.stars.visible = sky.stars > 0.01; }
     this.lightHour = hour;
-    const hills = this.mode === 'explore' && !this.backdrop.visible;
+    const hills = !this.backdrop.visible;
     if (force || hills !== this.skyEnvAt.hills || !(Math.abs(hour - this.skyHourApplied) < 0.01)) { this.sky.set(hour, sky, hills); this.skyHourApplied = hour; }
     // everything shiny outdoors mirrors the real sky; indoors the soft room light stays. Worked out again only when the sky has changed enough to see
     if (!this.skyEnv || hills !== this.skyEnvAt.hills || Math.abs(hour - this.skyEnvAt.hour) > (this.opts.touch ? 0.6 : 0.3)) {
@@ -5433,7 +5410,6 @@ export class HouseEngine {
     this.tiny.step(this.scene, this.camera);
     const back = this.unseen ? this.hideUnseen() : null;
     this.sky.uniforms.uTime.value = this.time;
-    this.stars?.position.set(this.camera.position.x, 0, this.camera.position.z);   // the stars go where you go
     if (this.composer && this.shade) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
     back?.();
     const t3 = performance.now();
