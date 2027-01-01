@@ -236,6 +236,9 @@ export interface Beacon { x: number; z: number; group: THREE.Group; /** the tall
 
 interface TileObj { group: THREE.Group; key: string; signs: Sign[]; beacons: Beacon[]; geos: THREE.BufferGeometry[] }
 
+/** Makes water ripple and mirror the sky, and roads shine after rain (house/sky.ts). */
+export interface Shine { water: (m: THREE.Material) => void; road: (m: THREE.Material) => void }
+
 export class SuvaWorld {
   readonly root = new THREE.Group();
   readonly collider = new Collider();
@@ -265,10 +268,12 @@ export class SuvaWorld {
   private dropR: number;
   /** Raiwai's lawn: the ground is this instead of a plain colour, everything flat takes the light of the time of day, and the buildings are brick. */
   private lawn?: THREE.Texture;
+  private shine?: Shine;
 
-  constructor(data: SuvaData, opts: { loadR?: number; dropR?: number; lawn?: THREE.Texture } = {}) {
+  constructor(data: SuvaData, opts: { loadR?: number; dropR?: number; lawn?: THREE.Texture; shine?: Shine } = {}) {
     this.data = data;
     this.lawn = opts.lawn;
+    this.shine = opts.shine;
     this.loadR = opts.loadR ?? LOAD_R;
     this.dropR = opts.dropR ?? DROP_R;
     this.buildStatic();
@@ -286,6 +291,7 @@ export class SuvaWorld {
     // The sea is drawn first and never tested against depth: a huge plane at a low camera angle loses depth precision
     // and would show through the land. It follows the car, so it's always under the view.
     const seaMat = new THREE.MeshBasicMaterial({ color: SEA });
+    this.shine?.water(seaMat);
     seaMat.depthTest = false; seaMat.depthWrite = false;
     this.sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), seaMat);
     this.sea.rotation.x = -Math.PI / 2;
@@ -298,7 +304,7 @@ export class SuvaWorld {
     for (const ring of base.land) if (ring.length >= 6) flatPolygon(ring, 0, c, pos, col);
     // like the sea and the roads: drawn first and never tested against depth, so whatever stands in front (the car, the
     // buildings, and Raiwai's own ground when this world is the surroundings of the hand-built Raiwai) simply covers it
-    const landMat = this.lawn ? new THREE.MeshStandardMaterial({ map: this.lawn, roughness: 0.5 }) : new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const landMat = this.lawn ? new THREE.MeshStandardMaterial({ map: this.lawn, roughness: 0.78 }) : new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
     landMat.depthTest = false; landMat.depthWrite = false;
     const land = new THREE.Mesh(this.lawn ? litFlat(pos, {}) : geometry(pos, { col }), landMat);
     land.renderOrder = -9;
@@ -327,6 +333,7 @@ export class SuvaWorld {
       m = this.flatMat({ map: roadTexture(style) });
       m.depthTest = false; m.depthWrite = false;
       if (!this.lawn) m.side = THREE.DoubleSide;
+      if (style === 'main' || style === 'minor') this.shine?.road(m);
       this.roadMats.set(style, m);
     }
     return m;

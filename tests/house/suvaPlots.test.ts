@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { SUVA_PLOTS } from '../../src/game/house/suvaPlots.ts';
 import { placeSuvaPlots } from '../../src/game/house/suvaBuild.ts';
 import { PLOTS, PLOT_SIZE, CELL, GRID, toPlot, fromPlot, onPlot, plotMiddle, buildObstacles, localBrickBox, type Brick } from '../../src/game/house/buildZone.ts';
-import { PLOT_COUNT, ZONE_PLOT_COUNT, SUVA_PLOT_COUNT, MAX_PHOTO_BYTES, cleanPhoto, type BrickReply, type BuildPhoto } from '../../workers/neighbourhood/src/builds.ts';
+import { BIG_PLOT_FROM, PLOT_COUNT, ZONE_PLOT_COUNT, SUVA_PLOT_COUNT, MAX_PHOTO_BYTES, cleanPhoto, type BrickReply, type BuildPhoto } from '../../workers/neighbourhood/src/builds.ts';
 import { handle, memoryStore, type Ctx } from '../../workers/neighbourhood/src/registry.ts';
 import { frame, toRaiwai, insideEdge, groupPlacement } from '../../src/game/suva/raiwaiPlace.ts';
 import { decodeTile } from '../../src/game/suva/data.ts';
@@ -44,7 +44,7 @@ function roadGap(x: number, z: number, only?: (r: Road) => boolean): { d: number
 
 test('plot numbers: the Build Zone\'s six, then the ones in Suva', () => {
   assert.equal(SUVA_PLOTS.length, SUVA_PLOT_COUNT);
-  assert.equal(PLOT_COUNT, ZONE_PLOT_COUNT + SUVA_PLOTS.length);
+  assert.equal(BIG_PLOT_FROM, ZONE_PLOT_COUNT + SUVA_PLOTS.length);
   assert.equal(PLOTS.length, ZONE_PLOT_COUNT);
 });
 

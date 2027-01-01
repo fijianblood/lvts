@@ -308,7 +308,7 @@ export class Registry extends DurableObject<Env> {
     const res = await handle(method, path, body, {
       store: this.store, now: new Date(), random, hash: sha256, visitor, adminToken: this.env.ADMIN_TOKEN, authorization,
       online: () => this.world.online(), onBan: (v) => this.world.kick(v),
-      makeBricks: this.env.BRICKS ? (prompt, add, photo) => this.env.BRICKS!.build(prompt, add, photo) : undefined,
+      makeBricks: this.env.BRICKS ? (prompt, add, photo, big) => this.env.BRICKS!.build(prompt, add, photo, big) : undefined,
       announce: (msg) => this.world.announce(msg),
       wantRiddles: (day) => { void this.riddlesFor(day, 'game'); },
       remakeRiddles: this.env.RIDDLES ? (day) => this.riddlesFor(day, 'admin') : undefined,

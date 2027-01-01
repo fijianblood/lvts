@@ -308,7 +308,21 @@ on them. Baby Aisha babbles, coos and reaches for cuddles instead of talking.
   satin wood, cloth, skin, glossy and metal surfaces. Wood gets a grain,
   sofas and chairs a fabric weave and walls a faint plaster texture, laid on
   by world position so the grain is the same size on every piece.
-- **Light**: an afternoon sun from the west, sky light and soft reflected room
+- **The avenue** (Jan 2027, `avenue.ts`): McFarlane Road runs on to the east edge, lined with trees, in place of Sunset
+  Drive's rings. USP stands to its south side, with a gate on the road. North of it are six **giant plots** (30 m; plots
+  30 to 35, `BIG_*` in `workers/neighbourhood/src/builds.ts`): every stud is 2.5 times bigger and builds go up to
+  45 layers (54 m). The ground there is levelled (`levelled`).
+- **The drone airfield** (Jan 2027, `droneField.ts`, `droneModel.ts`), behind the giant plots: the Noqu Drones factory, a
+  runway and a landing pad. Six parts are star shop items (`starShop.ts`, shop `drones`, 38 stars in all) that you buy
+  with earned stars and fit yourself at the workbench. At the controls by the pad you fly it (`flyStep`): up to 130 m high,
+  1.1 km out, 3 minutes a battery, Q for the bird's-eye view. A hard bump takes the propellers off: fit them again. Other
+  players see you standing at the controls; they can't see your drone yet.
+- **Cinematic sky** (Jan 2027, `sky.ts`): a dome drawn in a shader, with a sun that rises in the real east and sets in
+  the real west, a moon, drifting clouds and the real mountains (`skyline.ts`, made by `tools/terrain/skyline.py`).
+  Shadows follow the sun in small steps (`followSun`). Shiny things outdoors mirror the sky; water ripples (`sky.water`)
+  and roads have puddles and a damp shine from evening to morning (`sky.road`). Computers on High also get a glow
+  on lamps and the film look. Phones get a lighter version (`LITE`).
+- **Light**: sunlight that changes through the day, sky light and soft reflected room
   light, with film-like tone mapping. **Sun shadows** are drawn once (and
   again only when a door moves or who's standing where changes), so they cost
   almost nothing per frame. The roof and walls keep the sun out, so it only

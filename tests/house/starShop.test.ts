@@ -8,7 +8,7 @@ const empty: Wardrobe = { spent: 0, owned: [], worn: [] };
 test('star shops: Jack\'s sells things to wear, R.C. Manubhai sells car parts, both real shops on the street', () => {
   assert.ok(shopItems('jacks').length >= 4 && shopItems('jacks').every((i) => i.for === 'me'));
   assert.ok(shopItems('manubhai').length >= 4 && shopItems('manubhai').every((i) => i.for === 'car'));
-  for (const i of STAR_ITEMS) assert.ok(SHOPS.some((s) => s.id === i.shop), i.shop);
+  for (const i of STAR_ITEMS) assert.ok(i.shop === 'drones' || SHOPS.some((s) => s.id === i.shop), i.shop);
   assert.equal(new Set(STAR_ITEMS.map((i) => i.id)).size, STAR_ITEMS.length);
 });
 

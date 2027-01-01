@@ -12,6 +12,9 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { CinematicSky, FILM, lightDir } from './sky.ts';
 import {
   C, ROOMS, WALLS, DOORS, WINDOWS, PROPS, COLLECTIBLES, GOLDEN_SPOTS, SPAWN, EXPLORE_SPAWN, EXIT_ZONE, POSTER, PROMO_SPOTS, SEATS, SWINGS, TREEHUT, EHOUSE,
   BARRIERS, TREES, NEIGHBOURS, RAMPS, NPC_SPOTS, BACK_Y, ROAD_Y, GROUND_BREAKS, PARKED, MCFARLANE,
@@ -58,7 +61,7 @@ import { tagBricks, setPlasticCoat } from './bricks.ts';
 import { glance, VEHICLES, DIMS, MACHINE_KINDS, vehicleModel, nextSpeed, steerFor, drive, bumpers, outline, poseForVehicle, vehicleForPose, rigPose, applyRig, type VehicleModel, type VehicleSpec, type VehicleKind } from './vehicles.ts';
 import { RIDE_SEATS, inVehicle, pickSeat, alightSpot } from './rides.ts';
 import { vehicleBody, walkerBody } from './crowd.ts';
-import { PLOTS, ZONE_Y, PLATE, PLOT_SIZE, PLOT_COUNT, ZONE_PLOT_COUNT, CELL, GRID, localBrickBox, toPlot, fromPlot, onPlot, plotMiddle, brickColor, buildObstacles, type Build, type Plot } from './buildZone.ts';
+import { PLOTS, ZONE_Y, PLATE, PLOT_SIZE, PLOT_COUNT, ZONE_PLOT_COUNT, BIG_PLOT_FROM, isBigPlot, bigPlots, plotName, plotSize, CELL, GRID, localBrickBox, toPlot, fromPlot, onPlot, plotMiddle, brickColor, buildObstacles, type Build, type Plot } from './buildZone.ts';
 import { placeSuvaPlots } from './suvaBuild.ts';
 import { SERVICE, TUNNEL } from '../suva/format.ts';
 import { TowerScene, hookRest } from './towerScene.ts';
@@ -66,7 +69,9 @@ import { SITE, SITE_Y, CRANE, CRANE_BOX, TIP_BAY, SOIL, GRAVEL, SCOOPS, LOAD_REA
 import { SUVA_PLOTS } from './suvaPlots.ts';
 import { waterAt, sinkAt, inSea, SEA, SEA_CROSSINGS, LAGOONS, BEACH, SWIM_SPEED } from './swim.ts';
 import { isFestive, treeUp, TREE, TREE_H, TREE_R, ARCH as XMAS_ARCH, GATE_LIGHTS, PALMS as XMAS_PALMS } from './christmas.ts';
-import { sunsetWeight, sunsetHour, ARCH_X, RINGS, RING_R, NEON, KIOSK } from './sunsetDrive.ts';
+import { AVENUE, KIOSK } from './avenue.ts';
+import { BENCH, CONTROLS, DOORWAY, FACTORY, FIELD, FLY, PAD, batteryLeft, flyStep, missing, overPad, type Flight } from './droneField.ts';
+import { droneModel, showParts, type DroneModel } from './droneModel.ts';
 import { COLUMNS, columnTop, columnRect, START, SPINNER, spinnerAngle, spinnerHits, ARCH, inPool, POOL, GROUND, RIDDLES, RIDDLE_POSTS, POST_BRICKS, RIDDLE_WAIT, shuffleAnswers, fijiDay, riddlesForDay, postRiddle, cleanRiddles, readProgress, HARD_STARS, type Column, type Riddle } from './hopClimb.ts';
 /** The beds at home (layout.ts bed()): the kids' two, bedroom 3's and the main bedroom's (x, z of the mattress's middle). */
 const BEDS: [number, number, number][] = [[6.95, 0.15, 0], [8.85, 0.15, 0], [9.9, -2.45, 0], [8.0, -6.45, 0], [(TREE_BED.x0 + TREE_BED.x1) / 2, (TREE_BED.z0 + TREE_BED.z1) / 2, TREEHUT.up]];
@@ -138,6 +143,9 @@ export interface EngineCallbacks extends ChoreCallbacks {
   onVote?: () => void;
   /** You pressed E in the Election House (electionHouse.ts): the list of parties. */
   onParties?: () => void;
+  /** You pressed E at the drone workbench; and a hard bump shook your drone's propellers loose. */
+  onDroneBench?: () => void;
+  onDroneBump?: () => void;
   /** You pressed E at the USP Room Finder kiosk. */
   onKiosk?: () => void;
   /** You went to sleep (true) and woke up in the morning (false): the game dims the screen meanwhile. */
@@ -145,7 +153,7 @@ export interface EngineCallbacks extends ChoreCallbacks {
   /** You pressed E at a Build Zone plot's sign. */
   onBuildPlot?: (plot: number) => void;
   /** You got into (or out of) a site machine or the tower crane: the game shows its work button (Q). */
-  onMachine?: (kind: 'excavator' | 'backhoe' | 'dumper' | 'crane' | null) => void;
+  onMachine?: (kind: 'excavator' | 'backhoe' | 'dumper' | 'crane' | 'drone' | null) => void;
   /** Noqu Tower: a truckload tipped, or a pallet put on top. The game tells the server (or keeps count itself offline). */
   onTowerWork?: (what: 'deliver' | 'lift') => Promise<{ ok: boolean; tower?: TowerState; error?: string; made?: string }>;
   /** Noqu Tower's count changed (for the HUD). */
@@ -249,6 +257,9 @@ function boxGeo(x0: number, y0: number, z0: number, x1: number, y1: number, z1: 
 }
 
 /** Preview only: turn a ?time= value (night, dusk, 18:30 ...) into a local hour, or undefined to use the real clock. */
+/** The colour of a clear night with the moon up, outdoors. */
+const MOONLIT = new THREE.Color('#8fa6d8');
+
 function parseTimeParam(v: string | null): number | undefined {
   if (!v) return undefined;
   const named: Record<string, number> = { night: 22, midnight: 0, day: 12, noon: 12, dawn: 6.3, sunrise: 6.3, dusk: 18.5, sunset: 18.5, evening: 19.5 };
@@ -323,7 +334,7 @@ function groundStrip(x0: number, z0: number, x1: number, z1: number, lift: numbe
   for (let i = 0; i < cuts.length - 1; i++) {
     const g = worldPlane(x0, cuts[i], x1, cuts[i + 1], 0, tile);
     const pos = g.attributes.position as THREE.BufferAttribute;
-    for (let k = 0; k < pos.count; k++) pos.setY(k, groundY(pos.getZ(k)) + lift);
+    for (let k = 0; k < pos.count; k++) pos.setY(k, groundAt(pos.getX(k), pos.getZ(k)) + lift);
     pos.needsUpdate = true;
     g.computeVertexNormals();
     out.push(g);
@@ -571,7 +582,7 @@ interface Item {
   golden: boolean; taken: boolean; seen: boolean; phase: number; base: number;
 }
 interface Burst { mesh: THREE.InstancedMesh; vel: THREE.Vector3[]; t: number }
-type FocusKind = 'home' | 'door' | 'window' | 'poster' | 'npc' | 'shop' | 'promo' | 'seat' | 'pew' | 'pray' | 'vehicle' | 'ride' | 'riddle' | 'vote' | 'parties' | 'kiosk' | 'plot' | 'buildhere' | 'bed' | 'fix' | 'generator' | 'pet' | 'crane' | ChoreFocus;
+type FocusKind = 'home' | 'door' | 'window' | 'poster' | 'npc' | 'shop' | 'promo' | 'seat' | 'pew' | 'pray' | 'vehicle' | 'ride' | 'riddle' | 'vote' | 'parties' | 'kiosk' | 'plot' | 'buildhere' | 'bed' | 'fix' | 'generator' | 'pet' | 'crane' | 'bench' | 'controls' | ChoreFocus;
 
 const HOP_BEST = 'noqublox-hop-best';
 
@@ -609,9 +620,8 @@ export class HouseEngine {
   private games = new THREE.Group();
   /** Hop & Climb itself (part of games): only drawn when you're within sight of it. */
   private course = new THREE.Group();
-  /** Sunset Drive (sunsetDrive.ts): the arch, neon lights, rings and the USP kiosk. */
-  private sunset = new THREE.Group();
-  private rings: THREE.Mesh[] = [];
+  /** The USP Room Finder kiosk on the avenue (avenue.ts). */
+  private avenue = new THREE.Group();
   /** Christmas (christmas.ts): the tree, its lights (three colours that twinkle in turn) and the star. */
   private xmas = new THREE.Group();
   private xmasLights: THREE.MeshStandardMaterial[] = [];
@@ -627,6 +637,9 @@ export class HouseEngine {
   private job: { car: number; kind: 'excavator' | 'backhoe' | 'dumper'; t0: number; dur: number; swing: number; done: () => void } | null = null;
   /** Working the tower crane: where the jib points, the trolley's reach, the hook's height, whether it carries a pallet, and the hook going down or up. */
   private craneOn = false;
+  /** Your drone (droneField.ts): in the air, with where you stand at the controls meanwhile; its model; and the view straight down. */
+  private flying: (Flight & { from: [number, number]; yaw0: number; birdsEye: boolean; hop: number; bumpAt: number }) | null = null;
+  private drone?: DroneModel;
   private craneS = { slew: Math.PI * 0.62, reach: 14, hookY: 0, carrying: false, move: null as null | { t0: number; dur: number; from: number; to: number; then: () => void } };
   /** Every build plot: the Build Zone's six, then (once the real Suva has loaded) the ones out in Suva (suvaBuild.ts). */
   private plots: Plot[] = [...PLOTS];
@@ -635,7 +648,6 @@ export class HouseEngine {
   private plotSpots: MapSpot[] = [];
   private approvedBuilds: Build[] = [];
   private myBuilds: Build[] = [];
-  private run = { next: 0, t: 0, best: null as number | null, resetAt: -1 };
   private spinBar = new THREE.Group();
   private hopStar: THREE.Object3D | null = null;
   private riddleSigns: THREE.Mesh[] = [];
@@ -839,8 +851,16 @@ export class HouseEngine {
   private sunAt: [number, number] = [10, 11];
   // day/night (follows the player's own clock) and the Diwali lights
   private hemi!: THREE.HemisphereLight;
-  private skyTex?: THREE.CanvasTexture;
-  private stars?: THREE.Points;
+  /** The dome with its sun, clouds and mountains; the water and the wet roads mirror it (sky.ts). */
+  private sky: CinematicSky;
+  /** Soft light for indoors, and the sky's own light with the hour it was last worked out for. */
+  private roomEnv?: THREE.Texture;
+  private skyEnv?: THREE.Texture;
+  private skyEnvAt = { hour: NaN, hills: false };
+  private bloom?: UnrealBloomPass;
+  /** The hour the light follows; which way it was last aimed from, and when. */
+  private lightHour = 12;
+  private aimed = { dir: new THREE.Vector3(), at: -Infinity };
   private skyHourApplied = NaN;
   private timeOverride?: number;   // preview only: ?time=night|day|dawn|dusk|HH[:MM]
   readonly diwali: boolean;        // are the Diwali lights lit? (today's date, or ?diwali=1)
@@ -850,6 +870,7 @@ export class HouseEngine {
     this.hud = hud;
     this.cb = cb;
     this.opts = opts;
+    this.sky = new CinematicSky(opts.touch);
     setPlasticCoat(!opts.touch);
     // preview overrides (?time=night, ?diwali=1); otherwise the real clock and date decide
     const q = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
@@ -872,27 +893,26 @@ export class HouseEngine {
     this.camera.rotation.order = 'YXZ';
 
     // the sky, sun, fog and fill light all follow the player's clock (see updateDayNight)
-    this.skyTex = T.skyGradient();
-    this.scene.background = this.skyTex;
+    this.scene.add(this.sky.dome);
     this.scene.fog = new THREE.Fog(new THREE.Color('#a9dcff'), 34, 110);
     // soft light bouncing round a room: gives every surface gentle shading and reflections
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const room = new RoomEnvironment();
-    this.scene.environment = pmrem.fromScene(room, 0.04).texture;
+    this.roomEnv = pmrem.fromScene(room, 0.04).texture;
+    this.scene.environment = this.roomEnv;
     this.scene.environmentIntensity = 0.45;
     room.dispose();
     pmrem.dispose();
     const hemi = new THREE.HemisphereLight('#f4f8ff', '#b9ab98', 0.6);
     this.hemi = hemi;
     this.scene.add(hemi);
-    // the sun from the west; its colour and strength change through the day, but its
-    // direction stays put so the baked shadows stay right (they fade out at night anyway)
+    // the sun: its colour and strength change through the day, and it crosses the sky from east to west (sky.ts).
+    // followSun redraws the shadows each time it has moved a little
     const sun = new THREE.DirectionalLight('#fff0d4', 6.5);
     this.sun = sun;
-    this.aimSun(10, 11);
     this.scene.add(sun, sun.target);
-    this.buildStars();
     this.updateDayNight(true);
+    this.aimSun(10, 11);
     // sun shadows: the roof and walls keep the sun out, so it only reaches indoors
     // through the windows and doors. Drawn once, and again only when something moves
     // (a door, who's standing where), so they cost almost nothing per frame.
@@ -912,7 +932,8 @@ export class HouseEngine {
     this.buildRaiwai();
     this.buildCars();
     this.buildGames();
-    this.buildSunset();
+    this.buildKiosk();
+    this.buildDrones();
     if (isFestive(new Date())) this.buildChristmas();
     this.buildNewYearSign();
     // the zoo
@@ -1001,6 +1022,7 @@ export class HouseEngine {
     }
     for (const [kind, list] of floors) {
       const mesh = new THREE.Mesh(mergeGeometries(list), new THREE.MeshStandardMaterial({ map: floorTex[kind].tex }));
+      if (kind === 'road') this.sky.road(mesh.material);
       this.scene.add(mesh);
     }
     const ceilMat = new THREE.MeshStandardMaterial({ map: this.tex(T.ceiling()), color: '#ffffff' });
@@ -1561,7 +1583,7 @@ export class HouseEngine {
     });
     // the shops across the road, and the centre line all along McFarlane Road
     this.buildShops(out);
-    for (let x = -68; x < MCFARLANE.x1 - 1; x += 3) push(out, '#f1f1ec', boxGeo(x, ROAD_Y + 0.006, 25.7, x + 1.5, ROAD_Y + 0.012, 25.8));
+    for (let x = -68; x < AVENUE.x1 - 1; x += 3) push(out, '#f1f1ec', boxGeo(x, ROAD_Y + 0.006, 25.7, x + 1.5, ROAD_Y + 0.012, 25.8));
     const v = van();
     v.position.set(5.5, ROAD_Y, 28.07);
     bake(v, out, this.scene, false);
@@ -1774,6 +1796,7 @@ export class HouseEngine {
     // Raiwai Beach: sand, then the lagoon you can swim in (swim.ts) and across, with dry land where the real roads cross it
     push(beach, '#e9d9aa', boxGeo(WORLD_EDGE.x0, ROAD_Y + 0.004, BEACH.z0, SEA.x1 + 2, ROAD_Y + 0.03, SEA.z0 + 0.2));
     const water = new THREE.MeshStandardMaterial({ color: '#2fa3c4', transparent: true, opacity: 0.78, roughness: 0.15, metalness: 0.05, depthWrite: false });
+    this.sky.water(water);
     for (const l of LAGOONS) {
       push(beach, '#d8c48f', boxGeo(l.x0, ROAD_Y + 0.006, SEA.z0, l.x1, ROAD_Y + 0.012, SEA.z1));
       const lagoon = new THREE.Mesh(new THREE.PlaneGeometry(l.x1 - l.x0, SEA.z1 - SEA.z0), water);
@@ -2423,11 +2446,12 @@ export class HouseEngine {
     this.leaveCar();
     this.parkCars();
     this.games.visible = explore;
-    this.sunset.visible = explore;
+    this.avenue.visible = explore;
     this.xmas.visible = explore;
     this.zone.visible = explore;
     this.site.root.visible = explore;
     if (!explore && this.craneOn) this.leaveCrane();
+    if (!explore && this.flying) this.landDrone();
   }
   get gameMode(): GameMode { return this.mode; }
 
@@ -2459,6 +2483,7 @@ export class HouseEngine {
   /** Where you are, for the shared world: [x, feet height, z, facing]. */
   netPos(): number[] {
     if (this.driving >= 0) { const c = this.cars[this.driving]; return [c.x, c.y, c.z, c.yaw, poseForVehicle(this.driving)]; }
+    if (this.flying) return [this.flying.from[0], this.floorY, this.flying.from[1], this.flying.yaw0, 0];   // friends see you standing at the controls
     if (this.riding) return [...this.riding.at];   // the world keeps a passenger where the vehicle is
     const p = this.poseNow();
     return [this.pos[0], this.floorY, this.pos[1], this.seat ? this.seat.yaw : this.yaw, ...(p ? [p] : [])];
@@ -2470,6 +2495,7 @@ export class HouseEngine {
   /** What you've put on from the star shops (starShop.ts): on your figure, and on every car and pickup. */
   setWorn(worn: string[]) {
     this.worn = [...worn];
+    if (!this.flying) this.parkDrone();
     if (this.player) dressFigure(this.player, this.worn);
     for (const c of this.cars) if (c.spec.kind !== 'bus') {
       dressCar(c.model, this.worn);
@@ -2615,6 +2641,7 @@ export class HouseEngine {
     const b: Buckets = new Map(), posts: Buckets = new Map();
     const pw = POOL.x1 - POOL.x0, pd = POOL.z1 - POOL.z0, cx = (POOL.x0 + POOL.x1) / 2, cz = (POOL.z0 + POOL.z1) / 2;
     const water = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.04, pd), new THREE.MeshStandardMaterial({ color: '#2a86d6', roughness: 0.12, metalness: 0.05 }));
+    this.sky.water(water.material);
     water.position.set(cx, GROUND + 0.03, cz);
     water.receiveShadow = true;
     const sand = new THREE.Mesh(new THREE.BoxGeometry(pw + 1.6, 0.03, pd + 1.6), paint('#e9d9a6', { finish: 'cloth' }));
@@ -2836,50 +2863,13 @@ export class HouseEngine {
     }
   }
 
-  // ── Sunset Drive and the USP Room Finder kiosk (sunsetDrive.ts) ────────
-  private buildSunset() {
-    const g = this.sunset;
-    const neon = (c: string) => paint(c, { emissive: c, finish: 'gloss' });
+  // ── the USP Room Finder kiosk on the avenue (avenue.ts) ────────────────
+  private buildKiosk() {
+    const g = this.avenue;
     const sign = (text: string, w: number, h: number, bg: string, fg: string, font: string) => new THREE.MeshStandardMaterial({
       map: this.tex(T.canvasTexture(w, h, (c, cw, ch) => { c.fillStyle = bg; c.fillRect(0, 0, cw, ch); c.fillStyle = fg; c.font = font; c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = fg; c.shadowBlur = 18; c.fillText(text, cw / 2, ch / 2 + 2); })),
       emissive: '#ffffff', emissiveIntensity: 0.55, roughness: 0.3,
     });
-    const y0 = heightAt(ARCH_X, 26.9);
-    // the arch over the road
-    const navy = paint('#1a1440', { finish: 'gloss' });
-    for (const z of [MCFARLANE.z0 - 1.1, MCFARLANE.z1 + 1.1]) {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.5, 6.6, 0.5), navy);
-      p.position.set(ARCH_X, y0 + 3.3, z);
-      p.castShadow = true;
-      g.add(p);
-    }
-    const face = sign('SUNSET DRIVE', 1024, 160, '#1a1440', '#ff3ea5', '900 104px system-ui, sans-serif');
-    const banner = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.3, MCFARLANE.z1 - MCFARLANE.z0 + 3), [face, face, navy, navy, navy, navy]);
-    banner.position.set(ARCH_X, y0 + 6.4, (MCFARLANE.z0 + MCFARLANE.z1) / 2);
-    g.add(banner);
-    // neon posts along the kerbs
-    const pole = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 3.2, 0.14), navy, NEON.length);
-    const byColor = new Map<string, THREE.Matrix4[]>();
-    NEON.forEach((n, i) => {
-      const y = heightAt(n.x, n.z);
-      pole.setMatrixAt(i, new THREE.Matrix4().makeTranslation(n.x, y + 1.6, n.z));
-      (byColor.get(n.color) ?? byColor.set(n.color, []).get(n.color)!).push(new THREE.Matrix4().makeTranslation(n.x, y + 2.6, n.z));
-    });
-    g.add(pole);
-    for (const [c, list] of byColor) {
-      const bars = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 1.5, 0.22), neon(c), list.length);
-      list.forEach((m, i) => bars.setMatrixAt(i, m));
-      g.add(bars);
-    }
-    // gold rings to drive through, facing the way you drive (east)
-    const ringGeo = new THREE.TorusGeometry(RING_R, 0.13, 10, 40);
-    for (const r of RINGS) {
-      const m = new THREE.Mesh(ringGeo, neon('#ffc61a'));
-      m.position.set(r.x, heightAt(r.x, r.z) + RING_R + 0.15, r.z);
-      m.rotation.y = Math.PI / 2;
-      g.add(m);
-      this.rings.push(m);
-    }
     // the USP Room Finder kiosk (it opens Samuel Ganey Tubuna's 3D map)
     const ky = heightAt(KIOSK.x, KIOSK.z);
     const teal = paint('#0b6e69', { finish: 'gloss' });
@@ -2989,32 +2979,11 @@ export class HouseEngine {
     if (this.xmasStar) this.xmasStar.rotation.y = t * 0.8;
   }
 
-  /** The ring run: drive through every ring in order to the USP entrance. */
-  private stepSunset() {
-    const r = this.run;
-    if (r.resetAt >= 0 && this.time > r.resetAt) { r.next = 0; r.resetAt = -1; for (const m of this.rings) m.visible = true; }
-    if (r.next > 0 && r.resetAt < 0 && this.time - r.t > 40) { r.next = 0; for (const m of this.rings) m.visible = true; }
-    if (this.driving < 0 || r.resetAt >= 0) return;
-    const ring = RINGS[r.next], [x, z] = this.pos;
-    if (Math.abs(x - ring.x) > 1.4 || Math.abs(z - ring.z) > RING_R) return;
-    this.rings[r.next].visible = false;
-    this.sfx.pickup();
-    if (r.next === 0) { r.t = this.time; this.cb.onHint?.('🌅 Sunset run! Drive through every ring to USP.'); }
-    r.next++;
-    if (r.next === RINGS.length) {
-      const t = Math.round((this.time - r.t) * 10) / 10;
-      const best = r.best === null || t < r.best;
-      if (best) r.best = t;
-      this.sfx.golden();
-      this.cb.onHint?.(`🌅 Made it to USP in ${t.toFixed(1)} s${best ? ' · your best yet!' : ` · best ${r.best!.toFixed(1)} s`}`);
-      r.resetAt = this.time + 4;
-    }
-  }
-
   // ── the Build Zone (buildZone.ts) ───────────────────────────────────────
   private buildZone() {
     const g = this.zone;
     PLOTS.forEach((p, i) => this.plotMarker(p, i, g));
+    bigPlots(ROAD_Y).forEach((p, k) => this.plotMarker(p, BIG_PLOT_FROM + k, g));
     g.visible = this.mode === 'explore';
     this.scene.add(g);
   }
@@ -3024,25 +2993,25 @@ export class HouseEngine {
     const g = new THREE.Group();
     g.position.set(p.x0, p.y ?? ZONE_Y, p.z0);
     g.rotation.y = p.rot ?? 0;
-    const b: Buckets = new Map();
+    const b: Buckets = new Map(), side = plotSize(p);
     const post = paint('#13254a', { finish: 'gloss' });
     // a grey baseplate (the brick look puts the studs on it)
-    push(b, '#c9ccd0', boxGeo(0, -0.05, 0, PLOT_SIZE, PLATE, PLOT_SIZE));
+    push(b, '#c9ccd0', boxGeo(0, -0.05, 0, side, PLATE, side));
+    const big = isBigPlot(i), up = big ? 2 : 1;   // a giant plot's sign is twice the size
     const tex = this.tex(T.canvasTexture(256, 160, (c, w, h) => {
       c.fillStyle = '#ffd23f'; c.fillRect(0, 0, w, h);
       c.fillStyle = '#13254a'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.font = 'bold 34px system-ui, sans-serif'; c.fillText(`Build plot ${i + 1}`, w / 2, 44);
+      c.font = 'bold 34px system-ui, sans-serif'; c.fillText(plotName(i), w / 2, 44);
       c.font = '600 22px system-ui, sans-serif'; c.fillText('Type it or send a', w / 2, 92);
-      c.fillText('photo: we build it!', w / 2, 122);
+      c.fillText(big ? 'photo: we go MASSIVE!' : 'photo: we build it!', w / 2, 122);
     }));
     const board = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.8, 0.078), post);
     const back = new THREE.PlaneGeometry(1.3, 0.8), front = new THREE.PlaneGeometry(1.3, 0.8);
     back.rotateY(Math.PI).translate(0, 0, -0.041); front.translate(0, 0, 0.041);
     const face = new THREE.Mesh(mergeGeometries([front, back]), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 }));
-    face.position.set(PLOT_SIZE / 2, 1.35, PLOT_SIZE + 0.55);
-    board.position.set(PLOT_SIZE / 2, 1.35, PLOT_SIZE + 0.55);
+    for (const m of [face, board]) { m.scale.setScalar(up); m.position.set(side / 2, 1.0 + 0.35 * up, side + 0.55); }
     const pole = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.0, 0.1), post);
-    pole.position.set(PLOT_SIZE / 2, 0.5, PLOT_SIZE + 0.55);
+    pole.position.set(side / 2, 0.5, side + 0.55);
     board.castShadow = pole.castShadow = true;
     g.add(board, pole, face);
     joinColours(g);
@@ -3083,6 +3052,7 @@ export class HouseEngine {
       const group = new THREE.Group();
       group.position.set(p.x0, p.y ?? ZONE_Y, p.z0);
       group.rotation.y = p.rot ?? 0;
+      group.scale.setScalar(p.scale ?? 1);
       const b: Buckets = new Map();
       const gap = 0.004;
       for (const brick of want.bricks) {
@@ -3118,6 +3088,7 @@ export class HouseEngine {
   work() {
     if (this.state !== 'playing' || this.mode !== 'explore') return;
     if (this.craneOn) { this.craneHook(); return; }
+    if (this.flying) { this.flying.birdsEye = !this.flying.birdsEye; this.hint(this.flying.birdsEye ? "🦅 Bird's-eye view: straight down. Q to look ahead again." : '🛸 Looking ahead.'); return; }
     if (this.driving < 0 || this.job) return;
     const i = this.driving, c = this.cars[i], kind = c.spec.kind;
     if (kind !== 'excavator' && kind !== 'backhoe' && kind !== 'dumper') return;
@@ -3168,6 +3139,90 @@ export class HouseEngine {
     this.vel = [0, 0];
     this.cb.onMachine?.('crane');
     this.hint('🏗️ Tower crane: A and D (or the stick) turn it, W and S move the hook in and out, Q hooks a pallet or sets it down on the tower. E to step away.');
+  }
+
+  // ── your drone (droneField.ts) ──────────────────────────────────────────
+  private buildDrones() {
+    this.drone = droneModel();
+    this.avenue.add(this.drone.root);
+    const sign = new THREE.MeshStandardMaterial({ map: this.tex(T.canvasTexture(1024, 128, (c, w, h) => { c.fillStyle = '#2f6fed'; c.fillRect(0, 0, w, h); c.fillStyle = '#ffffff'; c.font = '900 92px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('NOQU DRONES', w / 2, h / 2 + 4); })), roughness: 0.4, emissive: '#2f6fed', emissiveIntensity: 0.12 });
+    for (const [z, turn] of [[FACTORY.z1 + 0.06, 0], [FACTORY.z0 - 0.06, Math.PI]] as const) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(DOORWAY.x1 - DOORWAY.x0, (DOORWAY.x1 - DOORWAY.x0) / 8), sign);
+      m.position.set((DOORWAY.x0 + DOORWAY.x1) / 2, ROAD_Y + 6, z);
+      m.rotation.y = turn;
+      this.avenue.add(m);
+    }
+    this.parkDrone();
+  }
+  /** On the workbench while you're building it; out on the pad once every part is on. */
+  private parkDrone() {
+    const d = this.drone;
+    if (!d) return;
+    showParts(d, this.worn);
+    d.root.rotation.set(0, 0, 0);
+    if (missing(this.worn).length) d.root.position.set(BENCH.x - 0.7, ROAD_Y + 1.05, BENCH.z); else d.root.position.set(PAD.x, ROAD_Y + 0.08, PAD.z);
+  }
+  private launchDrone() {
+    const need = missing(this.worn);
+    if (need.length) { this.hint(`🔧 Your drone still needs: ${need.map((p) => p.name.toLowerCase()).join(', ')}. Get them and fit them at the workbench in the Noqu Drones factory.`); return; }
+    if (this.seat) this.standUp();
+    this.flying = { x: PAD.x, y: ROAD_Y + 1.5, z: PAD.z, vx: 0, vy: 4, vz: 0, t: 0, from: [...this.pos], yaw0: this.yaw, birdsEye: false, hop: 0, bumpAt: -9 };
+    this.vel = [0, 0];
+    this.cb.onMachine?.('drone');
+    this.sfx.golden();
+    this.hint(this.opts.touch ? '🛸 You\'re flying! Left thumb flies, right thumb looks. Look up or down and push forward to climb or dive, ⬆️ to rise. ✋ brings it home.' : "🛸 You're flying! W A S D to fly where you look, Space up, Shift down, Q for the bird's-eye view, E to bring it home.");
+  }
+  private landDrone(say?: string) {
+    const f = this.flying;
+    if (!f) return;
+    this.flying = null;
+    this.pos = [...f.from];
+    this.yaw = f.yaw0; this.pitch = 0;
+    this.vel = [0, 0];
+    this.cb.onMachine?.(null);
+    this.parkDrone();
+    if (say) this.hint(say);
+  }
+  /** Is there something solid where the drone is? Players' builds by their bricks; other buildings up to about their height. */
+  private droneHits(x: number, y: number, z: number): boolean {
+    for (const [i, p] of this.plots.entries()) {
+      const b = this.plotBuilds[i];
+      if (!b || !onPlot(p, x, z, 0.5)) continue;
+      const s = p.scale ?? 1, [u, v] = toPlot(p, x, z), pad = 0.4 / s, h = (y - (p.y ?? ZONE_Y)) / s;
+      if (b.build.bricks.some((k) => { const r = localBrickBox(k); return u > r.x0 - pad && u < r.x1 + pad && v > r.z0 - pad && v < r.z1 + pad && h > r.y0 - pad && h < r.y1 + pad; })) return true;
+    }
+    const up = y - heightAt(x, z);
+    if (up < 7.5 && !beyondEdge(x, z) && blocked([x, z], 0.45, this.solid, [], y)) return true;
+    return up < 9 && !!this.suvaPush(x, z, 0.45);
+  }
+  private stepDrone(dt: number, fwd: number, side: number) {
+    const f = this.flying!, k = this.keys;
+    f.hop = Math.max(0, f.hop - dt);
+    const up = (k.has('Space') || f.hop > 0 ? 1 : 0) - (k.has('ShiftLeft') || k.has('ShiftRight') ? 1 : 0);
+    const n = flyStep(f, { fwd: Math.max(-1, Math.min(1, fwd)), side: Math.max(-1, Math.min(1, side)), up, yaw: this.yaw, pitch: f.birdsEye ? 0 : this.pitch }, heightAt(f.x, f.z), PAD, dt);
+    if (this.droneHits(n.x, n.y, n.z)) {
+      const hard = Math.hypot(f.vx, f.vy, f.vz) > FLY.crash;
+      // bounce off it; hard enough and a propeller works loose
+      Object.assign(f, { vx: -f.vx * 0.5, vy: Math.max(2, -f.vy * 0.5), vz: -f.vz * 0.5, t: n.t });
+      if (this.time - f.bumpAt > 1) this.sfx.boing();
+      f.bumpAt = this.time;
+      if (hard) { this.landDrone('💥 Bump! The propellers came loose, and your drone is back on the workbench. Fit them again to fix it (no stars needed).'); this.cb.onDroneBump?.(); return; }
+    } else Object.assign(f, n);
+    this.pos = [f.x, f.z];
+    this.vel = [0, 0];
+    if (batteryLeft(f) <= 0) this.landDrone('🔋 Battery empty: your drone flew itself home. It is charged and ready to go again.');
+  }
+  /** Where the drone is drawn, leaning into its flight, and the camera: behind it, or looking straight down from it. */
+  private placeDroneCam(dt: number) {
+    const f = this.flying!, d = this.drone!.root;
+    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), ahead = (-f.vx * sin - f.vz * cos) / FLY.speed, across = (f.vx * cos - f.vz * sin) / FLY.speed;
+    d.position.set(f.x, f.y, f.z);
+    d.rotation.set(-ahead * 0.35, this.yaw, -across * 0.35, 'YXZ');
+    for (const [i, s] of this.drone!.spin.entries()) s.rotation.y += dt * 45 * (i === 0 || i === 3 ? 1 : -1);
+    if (f.birdsEye) { this.camera.position.set(f.x, f.y - 0.1, f.z); this.camera.rotation.set(-Math.PI / 2 + 0.001, this.yaw, 0); d.visible = false; return; }
+    d.visible = true;
+    const back = 4.6, flat = Math.cos(this.pitch);
+    this.camera.position.set(f.x + sin * back * flat, Math.max(heightAt(f.x, f.z) + 0.3, f.y + 1.5 - Math.sin(this.pitch) * back), f.z + cos * back * flat);
   }
   private leaveCrane() {
     this.craneOn = false;
@@ -3888,6 +3943,7 @@ export class HouseEngine {
 
   /** Jump (Space, or the jump button). Not in the air already, and not the baby (she crawls). Exploring, you jump higher: over fences and walls. */
   jump() {
+    if (this.flying) { this.flying.hop = 0.7; return; }
     if (this.state !== 'playing' || this.driving >= 0 || this.riding) return;
     if (this.seat) { this.standUp(); return; }
     if (this.air || this.char.crawl || this.swimming) return;
@@ -3975,7 +4031,7 @@ export class HouseEngine {
   // ── the pets (pets.ts, petPals.ts) ───────────────────────────────────────
   private stepPets(dt: number) {
     if (!this.pals) return;
-    const away = this.driving >= 0 || !!this.riding || this.craneOn;
+    const away = this.driving >= 0 || !!this.riding || this.craneOn || !!this.flying;
     const speed = dt > 0 ? Math.min(45, Math.hypot(this.pos[0] - this.petFrom[0], this.pos[1] - this.petFrom[1]) / dt) : 0;
     this.petFrom = [this.pos[0], this.pos[1]];
     this.pals.step(dt, { pos: this.pos, floor: this.floorY, yaw: this.yaw, speed, away, swimming: this.swimming, world: this.solid, bodies: () => this.shutDoorBodies() });
@@ -3989,7 +4045,7 @@ export class HouseEngine {
   callPets() {
     if (this.state !== 'playing' || !this.pals || this.talkingTo !== null) return;
     if (this.pals.talking >= 0) { this.closePet(); return; }
-    if (this.driving >= 0 || this.riding || this.craneOn) { this.notice('🐾 Your pets are riding along. Get out to talk to them.'); return; }
+    if (this.driving >= 0 || this.riding || this.craneOn || this.flying) { this.notice('🐾 Your pets are riding along. Get out to talk to them.'); return; }
     const far = (i: number) => Math.hypot(this.pals!.pals[i].at[0] - this.pos[0], this.pals!.pals[i].at[2] - this.pos[1]);
     const near = this.pals.pals.map((_, i) => i).filter((i) => this.pals!.pals[i].mode !== 'home' || far(i) < 6).sort((a, b) => far(a) - far(b))[0];
     if (near === undefined) { this.notice('🐾 No pets with you yet. Loma is on her perch by the driveway, and Bingo, Snowy and Kitty are behind the house. Walk up and say hello!'); return; }
@@ -4253,9 +4309,12 @@ export class HouseEngine {
   /** Use whatever you are looking at: a door, a window or the poster. */
   interact() {
     if (this.state === 'playing' && this.craneOn) { this.leaveCrane(); return; }
+    if (this.state === 'playing' && this.flying) { const on = overPad(this.flying.x, this.flying.z); this.sfx.pickup(); this.landDrone(on ? '🛬 Perfect landing, right on the pad!' : '🏠 Your drone flew itself home to the pad.'); return; }
     if (this.state !== 'playing' || !this.focus) return;
     const f = this.focus;
     if (f.kind === 'crane') { this.enterCrane(); this.sfx.pickup(); return; }
+    if (f.kind === 'bench') { this.cb.onDroneBench?.(); this.sfx.pickup(); return; }
+    if (f.kind === 'controls') { this.launchDrone(); return; }
     if (this.riding) { this.alight(); return; }
     if (f.kind === 'home') { this.homeOutcome(this.home.state.use(f.index, this.time)); return; }
     if (f.kind === 'vehicle' && f.index === this.fixit.broken) { this.notice("It won't start! Fix the engine first: stand by the bonnet. 🔧"); return; }
@@ -4285,8 +4344,8 @@ export class HouseEngine {
     if (f.kind === 'buildhere') {
       const b = this.plotBuilds[f.index], p = this.plots[f.index];
       if (!b || !p) return;
-      const [u, v] = toPlot(p, this.pos[0], this.pos[1]);
-      const at: [number, number] = [Math.min(GRID - 1, Math.max(0, Math.floor(u / CELL))), Math.min(GRID - 1, Math.max(0, Math.floor(v / CELL)))];
+      const [u, v] = toPlot(p, this.pos[0], this.pos[1]), cell = CELL * (p.scale ?? 1);
+      const at: [number, number] = [Math.min(GRID - 1, Math.max(0, Math.floor(u / cell))), Math.min(GRID - 1, Math.max(0, Math.floor(v / cell)))];
       this.cb.onBuildHere?.(f.index, b.build, at);
       this.sfx.pickup();
       return;
@@ -4468,7 +4527,7 @@ export class HouseEngine {
     if (near !== this.indoors.visible) { this.indoors.visible = near; if (near) this.refreshShadows(); }
     this.camera.updateMatrixWorld();
     if (inHouse(x, z) && this.camera.position.y < CEIL_H && !this.renderer.shadowMap.needsUpdate && !this.seesOut(x, z)) {
-      const out = [this.yard, this.raiwaiNear, this.raiwaiFar, this.scenery, this.site.root, this.games, this.sunset, this.xmas, this.zone, ...(this.animals ? [this.animals.group] : []), ...this.cars.map((c) => c.model.group)];
+      const out = [this.yard, this.raiwaiNear, this.raiwaiFar, this.scenery, this.site.root, this.games, this.avenue, this.xmas, this.zone, ...(this.animals ? [this.animals.group] : []), ...this.cars.map((c) => c.model.group)];
       if (this.suva) out.push(this.suva.world.root);
       for (const n of this.npcs) if (!inHouse(n.at[0], n.at[2])) out.push(n.rig.root);
       for (const o of out) if (o.visible) { o.visible = false; hid.push(o); }
@@ -4534,12 +4593,16 @@ export class HouseEngine {
       hideBase();
       this.scene.traverse((o) => {
         const m = o as THREE.Mesh;
-        const seeThrough = (m.isMesh && (m.material as THREE.Material).transparent) || (o as THREE.Sprite).isSprite;
+        const seeThrough = o.userData.sky || (m.isMesh && (m.material as THREE.Material).transparent) || (o as THREE.Sprite).isSprite;
         if (seeThrough && o.visible) { o.visible = false; pass._visibilityCache.push(o); }
       });
     };
     composer.addPass(ao);
+    // lamps, neon and the sun's glints glow; then the film look on the finished picture (sky.ts)
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.55, 1.05);
+    composer.addPass(this.bloom);
     composer.addPass(new OutputPass());
+    composer.addPass(new ShaderPass(FILM));
     this.composer = composer;
     this.ao = ao;
     this.sizeAO();
@@ -4583,33 +4646,12 @@ export class HouseEngine {
   /** Redraw the sun's shadows on the next frame (after a door moves or someone appears). */
   private refreshShadows() { this.renderer.shadowMap.needsUpdate = true; }
 
-  /** A dome of stars, high in the sky, that fade in after dark (they ignore the fog so they stay crisp). */
-  private buildStars() {
-    const N = 460, pos = new Float32Array(N * 3), R = 130;
-    for (let i = 0; i < N; i++) {
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(Math.random() * 0.96);   // 0..~16° off straight up, so they sit high above the horizon
-      pos[i * 3] = R * Math.sin(phi) * Math.cos(theta);
-      pos[i * 3 + 1] = R * Math.cos(phi) * 0.7 + 26;  // lift the whole dome up
-      pos[i * 3 + 2] = R * Math.sin(phi) * Math.sin(theta);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const mat = new THREE.PointsMaterial({ color: '#fdf6e3', size: 1.7, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false });
-    const stars = new THREE.Points(geo, mat);
-    stars.frustumCulled = false;
-    stars.renderOrder = -1;
-    this.stars = stars;
-    this.scene.add(stars);
-  }
-
   /** Point the sky, sun, fill light and fog at the current local time (or the ?time= preview). */
   private updateDayNight(force = false) {
-    // Sunset Drive keeps its stretch of road at golden hour (sunsetDrive.ts)
     // the game's own clock (15 min of day, 5 of night, daynight.ts); after a night's sleep your day runs on from the morning
     const raw = this.timeOverride ?? gameHour(Date.now() + this.clockShift);
     this.hourNow = raw;
-    const hour = this.mode === 'explore' ? sunsetHour(raw, sunsetWeight(this.pos[0], this.pos[1])) : raw;
+    const hour = raw;
     const sky: Sky = skyAt(hour);
     this.sun.color.copy(sky.sun);
     this.sun.intensity = sky.sunI;
@@ -4619,32 +4661,43 @@ export class HouseEngine {
     // indoors the ceiling lights count (homeThings.ts): on, a room is bright even at night; switched off it's dim (a
     // little dim by day), and darker still in a blackout; lit candles help a little
     let hemiI = sky.hemiI, env = sky.env;
-    if (this.pos[0] > HOUSE.x0 - 1 && this.pos[0] < HOUSE.x1 + 1 && this.pos[1] > HOUSE.z0 - 1 && this.pos[1] < HOUSE.z1 + 1) {
+    const atHome = this.pos[0] > HOUSE.x0 - 1 && this.pos[0] < HOUSE.x1 + 1 && this.pos[1] > HOUSE.z0 - 1 && this.pos[1] < HOUSE.z1 + 1;
+    if (atHome) {
       const room = roomAt(this.pos[0], this.pos[1])?.id;
       const switched = room !== undefined && room !== 'veranda' && this.home?.state.lights[room] !== undefined;
       if (this.fixit.blackout || (switched && this.home.state.lights[room] === false)) {
         hemiI = hemiI * (this.fixit.blackout ? 0.35 : isNight(this.hourNow) ? 0.6 : 0.8) + (this.home?.state.candlesIn(room) ?? 0) * 0.1;
       } else if (switched) { hemiI = Math.max(hemiI, 0.62); env = Math.max(env, 0.28); }
     }
+    // outdoors the sky's own light fills the shade, and the moon is bright enough to find your way home by
+    if (!atHome) {
+      const dark = sky.stars;
+      env *= 1.25 + dark * 3.2; hemiI += 0.15 + dark * 0.75; this.sun.intensity += dark * 2.6;
+      this.hemi.color.lerp(MOONLIT, dark * 0.5); this.hemi.groundColor.lerp(MOONLIT, dark * 0.25);
+    }
     this.hemi.intensity = hemiI;
     this.scene.environmentIntensity = env;
     this.renderer.toneMappingExposure = sky.exposure;
     (this.scene.fog as THREE.Fog).color.copy(sky.fog);
-    if (this.stars) { const m = this.stars.material as THREE.PointsMaterial; m.opacity = sky.stars; this.stars.visible = sky.stars > 0.01; }
-    // the sky image is a drawn gradient: only redraw it when the hour has moved enough to matter
-    if (force || !(Math.abs(hour - this.skyHourApplied) < 0.05)) {
-      const next = T.skyGradient('#' + sky.zenith.getHexString(), '#' + sky.mid.getHexString(), '#' + sky.horizon.getHexString());
-      this.scene.background = next;
-      this.skyTex?.dispose();
-      this.skyTex = next;
-      this.skyHourApplied = hour;
+    this.lightHour = hour;
+    const hills = !this.backdrop.visible;
+    if (force || hills !== this.skyEnvAt.hills || !(Math.abs(hour - this.skyHourApplied) < 0.01)) { this.sky.set(hour, sky, hills); this.skyHourApplied = hour; }
+    // everything shiny outdoors mirrors the real sky; indoors the soft room light stays. Worked out again only when the sky has changed enough to see
+    if (!this.skyEnv || hills !== this.skyEnvAt.hills || Math.abs(hour - this.skyEnvAt.hour) > (this.opts.touch ? 0.6 : 0.3)) {
+      this.skyEnv = this.sky.light(this.renderer);
+      this.skyEnvAt = { hour, hills };
     }
+    this.scene.environment = atHome ? this.roomEnv! : this.skyEnv;
+    // lamps glow after dark; by day only the sun's own glints do
+    if (this.bloom) this.bloom.threshold = 0.3 + 2.2 * Math.min(1, sky.sunI / 2.4);
   }
 
   /** Centre the sun's shadow area (about 68 m across) on a spot. */
   private aimSun(x: number, z: number) {
     const centre = new THREE.Vector3(x, 0, z);
-    this.sun.position.copy(centre).add(new THREE.Vector3(-10, 9, 4).normalize().multiplyScalar(45));
+    lightDir(this.lightHour, this.aimed.dir);
+    this.aimed.at = this.time;
+    this.sun.position.copy(centre).addScaledVector(this.aimed.dir, 45);
     this.sun.target.position.copy(centre);
     this.sun.target.updateMatrixWorld();
     this.sunAt = [x, z];
@@ -4653,7 +4706,10 @@ export class HouseEngine {
   /** Exploring: when you've walked well away from where the shadows are drawn, draw them round you instead. */
   private followSun() {
     const [x, z] = this.mode === 'explore' ? this.pos : [10, 11];
-    if (Math.hypot(x - this.sunAt[0], z - this.sunAt[1]) < (this.mode === 'explore' ? 18 : 0.5)) return;
+    const walked = Math.hypot(x - this.sunAt[0], z - this.sunAt[1]) >= (this.mode === 'explore' ? 18 : 0.5);
+    // or the sun has moved on: small steps, and never more than two a second (a night's sleep turns the clock on)
+    const turned = Math.abs(this.time - this.aimed.at) > 0.5 && lightDir(this.lightHour).angleTo(this.aimed.dir) > (this.opts.touch ? 0.06 : 0.028);
+    if (!walked && !turned) return;
     this.aimSun(x, z);
     this.refreshShadows();
   }
@@ -4724,8 +4780,9 @@ export class HouseEngine {
       const fwd = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + this.touchMove[1];
       const side = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + this.touchMove[0];
       const run = this.running || k.has('ShiftLeft') || k.has('ShiftRight');
-      if (this.craneOn || this.driving >= 0 || this.riding) this.turning = 0;
+      if (this.craneOn || this.flying || this.driving >= 0 || this.riding) this.turning = 0;
       if (this.craneOn) this.stepCrane(dt, fwd, side);
+      else if (this.flying) this.stepDrone(dt, fwd, side);
       else if (this.driving >= 0) this.stepDrive(dt, this.job?.car === this.driving ? 0 : fwd, this.job?.car === this.driving ? 0 : side);
       else if (this.riding) this.stepRide();
       else {
@@ -4781,15 +4838,14 @@ export class HouseEngine {
       }
       if (this.started && this.mode === 'hunt') this.elapsed += dt;
 
-      const room = roomAtLevel(this.pos[0], this.pos[1], this.floorY);
+      const room = this.flying ? null : roomAtLevel(this.pos[0], this.pos[1], this.floorY);
       if (room?.area && !this.visited.has(room.id)) {
         this.visited.add(room.id);
         this.cb.onRooms?.(this.visited.size, this.areaTotal);
       }
 
-      this.checkPickups();
-      if (this.mode === 'explore' && this.driving < 0 && !this.riding) this.stepGames(dt);
-      if (this.mode === 'explore') this.stepSunset();
+      if (!this.flying) this.checkPickups();
+      if (this.mode === 'explore' && this.driving < 0 && !this.riding && !this.flying) this.stepGames(dt);
       if (this.sleepUntil >= 0 && this.time > this.sleepUntil) {
         this.sleepUntil = -1;
         this.clockShift += shiftTo(Date.now() + this.clockShift, WAKE_HOUR);
@@ -4802,7 +4858,7 @@ export class HouseEngine {
       if (night && !this.nightTold && this.timeOverride === undefined && this.sleepUntil < 0) this.notice('🌙 Night time! Sleep in a bed at home to skip it, or stay up: morning comes in 5 minutes.');
       this.nightTold = night;
       if (this.mode === 'explore' && this.xmasLights.length) this.stepChristmas();
-      this.chores.update(dt, this.pos);
+      this.chores.update(dt, this.flying ? this.flying.from : this.pos);
       this.stepHome(dt);
       if (room?.id === 'treehouse' && !this.lookedOut) {
         // the treehouse's reward: from up here you can see the whole compound
@@ -4826,7 +4882,7 @@ export class HouseEngine {
     // the floor under you (or what you're standing on): ease toward it so stairs and slopes feel smooth;
     // in the air, gravity until you land; walk off the edge of something and you drop
     // (on a swing, the swing holds you up)
-    if (this.driving < 0 && !this.riding) {
+    if (this.driving < 0 && !this.riding && !this.flying) {
     // in the pool or the sea (swim.ts): you sink to your shoulders, your head above the water
     const water = this.mode === 'explore' ? waterAt(this.pos[0], this.pos[1]) : null;
     if ((water !== null) !== this.swimming) {
@@ -4862,7 +4918,7 @@ export class HouseEngine {
       // the course is only drawn within sight of it
       this.course.visible = Math.hypot(this.pos[0] - (POOL.x0 + POOL.x1) / 2, this.pos[1] - (POOL.z0 + POOL.z1) / 2) < 120;
       // builds can be big (up to 1,200 bricks a plot): drawn only when you're near the Build Zone
-      this.plotBuilds.forEach((b, i) => { if (b && this.plots[i]) { const [mx, mz] = plotMiddle(this.plots[i]); b.group.visible = Math.hypot(this.pos[0] - mx, this.pos[1] - mz) < 110; } });
+      this.plotBuilds.forEach((b, i) => { if (b && this.plots[i]) { const [mx, mz] = plotMiddle(this.plots[i]); b.group.visible = Math.hypot(this.pos[0] - mx, this.pos[1] - mz) < 110 * (this.plots[i].scale ?? 1); } });
       this.spinBar.rotation.y = spinnerAngle(this.time);
       if (this.hopStar) this.hopStar.rotation.y += dt * 1.5;
       this.riddleSigns.forEach((m, i) => { m.rotation.y += dt * (this.riddleDone[i] ? 1.6 : 0.5); });
@@ -5059,6 +5115,7 @@ export class HouseEngine {
     // the beds at home, at night: sleep till morning
     if (this.driving < 0 && !this.riding && isNight(this.hourNow) && this.sleepUntil < 0) BEDS.forEach(([bx, bz, by], i) => { if (Math.abs(by - this.floorY) < 1) consider('bed', i, bx, bz, 2.1, 1.2); });   // at night sleeping comes before making the bed
     if (this.mode === 'explore' && this.driving < 0) this.plots.forEach((p, i) => consider('plot', i, p.sign.x, p.sign.z, 2.4, 0.4));
+    if (this.mode === 'explore' && this.driving < 0 && !this.riding && !this.flying) { consider('bench', 0, BENCH.x + 1.2, BENCH.z, 2.6, 0.5); consider('controls', 0, CONTROLS.x, CONTROLS.z, 2.4, 0.5); }
     if (this.mode === 'explore' && this.driving < 0 && !this.riding && !this.craneOn) consider('crane', 0, CRANE_BOX.x, CRANE_BOX.z, 2.2, 0.4);
     // standing on a plot with a build (inside a house…): add something right here
     const onPlot = this.mode === 'explore' && this.driving < 0 ? this.plotHere() : -1;
@@ -5090,14 +5147,17 @@ export class HouseEngine {
     }
     if (b?.kind === 'riddle') text = `${key} · Read the riddle`;
     if (b?.kind === 'home') text = this.home.state.prompt(b.index, key);
+    if (b?.kind === 'bench') text = `${key} · Build your drone`;
+    if (b?.kind === 'controls') text = missing(this.worn).length ? `${key} · Drone controls` : `${key} · Fly your drone 🛸`;
     if (b?.kind === 'kiosk') text = `${key} · USP Room Finder (3D campus map)`;
     if (b?.kind === 'bed') text = `${key} · Sleep till morning 💤`;
     if (b?.kind === 'fix') text = `${key} · Fix the ${this.cars[b.index]?.spec.name ?? 'car'}'s engine 🔧 (+${FIX_STARS} ⭐)`;
     if (b?.kind === 'generator') text = `${key} · Pull-start the generator ⚡ (+${FIX_STARS} ⭐)`;
-    if (b?.kind === 'plot') text = `${key} · Build on plot ${b.index + 1}`;
+    if (b?.kind === 'plot') text = `${key} · Build on ${plotName(b.index).toLowerCase()}`;
     if (b?.kind === 'parties') text = `${key} · See all the registered parties`;
     if (b?.kind === 'vote') text = `${key} · Vote here 🗳️`;
     if (b?.kind === 'crane') text = `${key} · Work the tower crane 🏗️`;
+    if (this.flying) text = `🛸 ${Math.round(this.flying.y - heightAt(this.flying.x, this.flying.z))} m up · 🔋 ${Math.ceil(batteryLeft(this.flying) * 100)}% · ${key} ${overPad(this.flying.x, this.flying.z) ? 'land' : 'bring it home'}`;
     if (this.craneOn) text = `Tower crane · ${this.opts.touch ? 'stick' : 'A D'} turn · ${this.opts.touch ? 'stick' : 'W S'} hook in and out · Q hook · ${key} step away`;
     if (b?.kind === 'buildhere') text = `${key} · Build something here (a bed, a table…)`;
     if (b?.kind === 'promo') text = `${key} · You found a hidden reward card! Pick it up`;
@@ -5147,6 +5207,7 @@ export class HouseEngine {
     g.computeVertexNormals();
     // the same tarmac as the hand-built road, whichever way the triangles face
     const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: this.tex(T.asphalt()), side: THREE.DoubleSide }));
+    this.sky.road(mesh.material);
     mesh.receiveShadow = true;
     this.raiwaiFar.add(mesh);
   }
@@ -5161,7 +5222,7 @@ export class HouseEngine {
   attachSuva(data: SuvaData) {
     if (this.suva || this.disposed) return;
     const f = frame(data.index.origin);
-    const world = new SuvaWorld(data, this.opts.touch ? { loadR: 700, dropR: 1100, lawn: this.lawn } : { loadR: 900, dropR: 1400, lawn: this.lawn });
+    const world = new SuvaWorld(data, this.opts.touch ? { loadR: 700, dropR: 1100, lawn: this.lawn, shine: this.sky } : { loadR: 900, dropR: 1400, lawn: this.lawn, shine: this.sky });
     world.exclude.push(worldRing(f, 2));
     // most of the map's buildings made way for build plots (Dec 2026): only the ones OpenStreetMap names stay (the landmarks),
     // and every house near Raiwai, so the town carries on past the edge (but never on a build plot)
@@ -5187,12 +5248,15 @@ export class HouseEngine {
     this.suva = { world, data, f, since: 9, streetAt: 0, street: undefined };
     // the build plots out in Suva: their baseplates and signs, any builds on them, and pins on the map
     const out = placeSuvaPlots(f);
-    this.plots = [...PLOTS, ...out];
+    const giant = bigPlots(ROAD_Y);
+    this.plots = [...PLOTS, ...out, ...giant];
     out.forEach((p, k) => this.plotMarker(p, ZONE_PLOT_COUNT + k, this.zone));
     this.plotSpots = SUVA_PLOTS.map((sp, k) => {
       const h = PLOT_SIZE / 2;
       return { id: `plot${ZONE_PLOT_COUNT + k}`, name: `Build plot ${ZONE_PLOT_COUNT + k + 1}`, emoji: '🧱', x: sp.x + h * (Math.cos(sp.rot) + Math.sin(sp.rot)), z: sp.z + h * (Math.cos(sp.rot) - Math.sin(sp.rot)) };
     });
+    giant.forEach((p, k) => { const [gx, gz] = toMap(f, ...plotMiddle(p)); this.plotSpots.push({ id: `plot${BIG_PLOT_FROM + k}`, name: plotName(BIG_PLOT_FROM + k), emoji: '🏙️', x: gx, z: gz }); });
+    { const [dx, dz] = toMap(f, (FIELD.x0 + FIELD.x1) / 2, (FIELD.z0 + FIELD.z1) / 2); this.plotSpots.push({ id: 'drones', name: 'Noqu Drones airfield', emoji: '🛸', x: dx, z: dz }); }
     const [sx, sz] = toMap(f, (SITE.x0 + SITE.x1) / 2, (SITE.z0 + SITE.z1) / 2);
     this.plotSpots.push({ id: 'tower', name: 'Noqu Tower site', emoji: '🏗️', x: sx, z: sz });
     this.refreshPlots();
@@ -5222,6 +5286,7 @@ export class HouseEngine {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: this.tex(T.asphalt()), side: THREE.DoubleSide }));
+    this.sky.road(mesh.material);
     mesh.receiveShadow = true;
     this.raiwaiFar.add(mesh);
     this.kick();
@@ -5310,7 +5375,14 @@ export class HouseEngine {
     if (this.third) this.placeThirdPerson(headY);
     else this.camera.position.set(this.pos[0], headY, this.pos[1]);
     if (this.craneOn) this.placeCraneCam();
-    if (this.player && this.driving >= 0) {
+    if (this.flying) this.placeDroneCam(dt);
+    if (this.player && this.flying) {
+      // you stand at the controls while it flies
+      this.player.root.visible = true;
+      this.player.root.position.set(this.flying.from[0], this.floorY, this.flying.from[1]);
+      this.player.root.rotation.y = this.flying.yaw0;
+      animate(this.player, 0, 0);
+    } else if (this.player && this.driving >= 0) {
       // in the driver's seat (on the right: Fiji drives on the left)
       const c = this.cars[this.driving];
       c.model.group.updateMatrixWorld(true);
@@ -5392,6 +5464,7 @@ export class HouseEngine {
     const t2 = performance.now();
     this.tiny.step(this.scene, this.camera);
     const back = this.unseen ? this.hideUnseen() : null;
+    this.sky.uniforms.uTime.value = this.time;
     if (this.composer && this.shade) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
     back?.();
     const t3 = performance.now();
@@ -5507,7 +5580,6 @@ export class HouseEngine {
       /** Press E: use whatever is in focus (get in or out of a vehicle, open a door…). */
       use: () => this.interact(),
       moveCar: (i: number, x: number, z: number, yaw: number) => { const c = this.cars[i]; c.x = x; c.z = z; c.yaw = yaw; c.y = floorAt(x, z, heightAt(x, z) + 0.3); this.placeCar(c, 0); },
-      sunsetRun: () => ({ ...this.run }),
       /** The Noqu Tower site (tests): the machines' job, the truck's load, the crane. */
       site: () => ({ tower: { ...this.towerState }, truckLoad: this.truckLoad, job: this.job ? this.job.kind : null, crane: { on: this.craneOn, ...this.craneS, move: !!this.craneS.move } }),
       crane: (slew: number, reach: number) => { this.craneS.slew = slew; this.craneS.reach = reach; },
@@ -5516,6 +5588,7 @@ export class HouseEngine {
       leave: () => this.exitCar(),
       work: () => this.work(),
       /** Where each build plot's sign stands and how the plot is turned (tests: walk up to a plot out in Suva). */
+      drone: () => ({ flying: this.flying ? { ...this.flying } : null, pos: [...this.pos], worn: [...this.worn] }),
       plotSigns: () => this.plots.map((p) => ({ x: p.sign.x, z: p.sign.z, rot: p.rot ?? 0, road: p.road ?? null })),
       plots: () => this.plotBuilds.map((b) => (b ? { id: b.build.id, name: b.build.name, mine: b.mine, bricks: b.build.bricks.length } : null)),
       games: () => ({ hop: { ...this.hop }, riddles: [...this.riddleDone], spinner: spinnerAngle(this.time) }),
@@ -5568,6 +5641,9 @@ export class HouseEngine {
       if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose();
     });
     for (const t of this.textures) t.dispose();
+    this.sky.dispose();
+    this.roomEnv?.dispose();
+    this.bloom?.dispose();
     this.composer?.dispose();
     this.ao?.dispose();
     this.renderer.dispose();

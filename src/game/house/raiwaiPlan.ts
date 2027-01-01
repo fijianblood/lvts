@@ -14,6 +14,7 @@ import { LOMA } from './playground.ts';
 import { ELECTION_HOUSE } from './electionHouse.ts';
 import { SHOP_ROW } from './shops.ts';
 import { GARDEN_CITY } from './gardenCity.ts';
+import { AVENUE, AVENUE_TREES, BLOCK } from './avenue.ts';
 import { USP, USP_BUILDINGS, USP_NORTH, USP_TREES, USP_SIGN } from './uspCampus.ts';
 import { DAMODAR_CITY, DAMODAR_PALMS } from './damodarCity.ts';
 import { LOOKOUT, LOOKOUT_PATH, climbBox } from './towers.ts';
@@ -112,8 +113,7 @@ export const LANDMARKS: PlanItem[] = [
   { kind: 'field', x: 158, z: 61, face: 'n', w: 72, d: 50, label: 'Lomaiviti Training Ground' },
   // and after the training ground, on the same side: the Raiwai Jame Masjid
   { kind: 'masjid', x: MASJID.x, z: MASJID.z, face: 'n', w: MASJID.w, d: MASJID.d, label: 'Raiwai Jame Masjid' },
-  // the University of the South Pacific: blocks along the north side of the road, and the campus you can
-  // walk round where McFarlane Road ends (uspCampus.ts), with a taller block behind its north wall
+  // the University of the South Pacific: the campus you can walk round beside the avenue (uspCampus.ts), and its other blocks
   ...USP_NORTH.map((b): PlanItem => ({ kind: 'campus', ...b, far: true })),
   ...USP_BUILDINGS.map((b): PlanItem => ({ kind: 'campus', ...b, far: true })),
 ];
@@ -123,8 +123,8 @@ export interface Sign { x: number; z: number; face: Face; title: string; sub: st
 export const SIGNS: Sign[] = [
   { x: 103, z: 20.6, face: 's', title: 'METHODIST CHURCH', sub: 'Raiwai', color: '#7f1d1d' },
   { x: 125, z: 33.4, face: 'n', title: 'LOMAIVITI', sub: 'Training Ground', color: '#14532d' },
-  // where McFarlane Road ends to the east: the way into the university
-  { x: USP_SIGN.x, z: USP_SIGN.z, face: 'w', title: 'USP', sub: 'The University of the South Pacific', color: '#1aa0a8', logo: 'usp.webp', bg: '#ffffff' },
+  // beside the avenue: the way into the university
+  { x: USP_SIGN.x, z: USP_SIGN.z, face: 'n', title: 'USP', sub: 'The University of the South Pacific', color: '#1aa0a8', logo: 'usp.webp', bg: '#ffffff' },
   // where McFarlane Road leaves the hand-built map at its west end: keep going and the real Suva carries on (suva/raiwaiPlace.ts)
   { x: GATE_X.west - 3, z: LANE.west + 0.3, face: 'e', title: 'SUVA CITY', sub: 'keep driving', color: '#0f6b2a' },
 ];
@@ -135,7 +135,7 @@ export const ROAD_LABELS = [
   { text: 'McFarlane Road', x: 70, z: 25.8 },
   { text: 'McFarlane Road', x: 170, z: 25.8 },
   ...(GARDEN_CITY ? [{ text: 'Garden City', x: (GARDEN_CITY.x0 + GARDEN_CITY.x1) / 2, z: 37 }] : []),
-  { text: 'USP', x: 246, z: 29.5 },
+  { text: 'USP', x: 246, z: 58 }, { text: 'Giant plots', x: 240, z: -21.7 }, { text: 'Noqu Drones', x: 244, z: -76 }, { text: 'McFarlane Road', x: 270, z: 25.8 },
   ...(DAMODAR_CITY ? [{ text: 'Damodar City', x: (DAMODAR_CITY.in0 + DAMODAR_CITY.in1) / 2, z: 47 }] : []),
   { text: 'Side road', x: (SIDE_ROAD.x0 + SIDE_ROAD.x1) / 2, z: -14, vertical: true },
   { text: LOMA.name, x: (LOMA.x0 + LOMA.x1) / 2, z: LOMA.z1 - 1.2 },
@@ -150,6 +150,8 @@ const taken: Box[] = [
   { x0: SHOP_ROW.x0 - 0.5, x1: SHOP_ROW.x1 + 0.5, z0: 31.6, z1: 46 },       // the shops (and their yards behind)
   ...(GARDEN_CITY ? [{ x0: GARDEN_CITY.x0 - 0.5, x1: GARDEN_CITY.x1 + 0.5, z0: 31.6, z1: GARDEN_CITY.z1 + 1 }] : []),   // Garden City, back to its rear wall
   { x0: MASJID.x - MASJID.w / 2, x1: MASJID.x + MASJID.w / 2, z0: 31.0, z1: MASJID.z + MASJID.d / 2 },    // the masjid and its steps
+  { x0: BLOCK.x0 - 4, x1: BLOCK.x1 + 20, z0: BLOCK.z0 - 2, z1: 22.3 },                                     // the giant plots on the avenue (avenue.ts)
+  { x0: AVENUE.x0, x1: AVENUE.x1, z0: 31.6, z1: USP.z0 },                                                  // and its south verge
   { x0: USP.x0, x1: USP.x1, z0: USP.z0, z1: USP.z1 },                                                      // the USP campus grounds
   ...(DAMODAR_CITY ? [{ x0: DAMODAR_CITY.x0 - 0.5, x1: DAMODAR_CITY.x1 + 0.5, z0: 31.6, z1: DAMODAR_CITY.z1 + 1 }] : []),   // Damodar City
   { x0: SIDE_ROAD.x0 - 0.5, x1: SIDE_ROAD.x1 + 0.5, z0: SIDE_ROAD.z0 - 1, z1: 22.5 },
@@ -256,6 +258,7 @@ export const RAIWAI_TREES: TreeSpot[] = [];
   // the tall coconut palm behind the masjid, and the USP campus's trees
   RAIWAI_TREES.push({ kind: 'palm', x: MASJID.x + 5.5, z: MASJID.z + 6, s: 7.5 });
   for (const t of USP_TREES) RAIWAI_TREES.push({ ...t, far: true });
+  for (const t of AVENUE_TREES) RAIWAI_TREES.push({ ...t, far: true });
   for (const t of DAMODAR_PALMS) RAIWAI_TREES.push({ kind: 'palm', ...t });
   for (let i = 0; i < 260; i++) {
     const x = -110 + r() * 340, z = -110 + r() * 200;

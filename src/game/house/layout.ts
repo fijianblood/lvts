@@ -13,6 +13,8 @@
 // floor and the driveway falls about 3 m to the road, where the front gate is
 // the way out.
 
+import { AVENUE, LANES, levelled } from './avenue.ts';
+import { droneField } from './droneField.ts';
 import { GENERATOR } from './fixit.ts';
 import { SHOP_ROW } from './shops.ts';
 import { GARDEN_CITY, gardenCity } from './gardenCity.ts';
@@ -231,7 +233,7 @@ export function groundY(z: number): number {
 
 /** The ground at a spot of the hand-built map: groundY, easing down to the road's level toward the edge (EDGE_SLOPE). */
 export function groundAt(x: number, z: number): number {
-  const y = groundY(z), e = WORLD_EDGE;
+  const hill = groundY(z), y = hill + (ROAD_Y - hill) * levelled(x, z), e = WORLD_EDGE;   // (flat where the giant plots are, avenue.ts)
   const k = Math.min(x - e.x0, e.x1 - x, z - e.z0) / EDGE_SLOPE;
   return k >= 1 ? y : ROAD_Y + (y - ROAD_Y) * Math.max(0, k);
 }
@@ -443,7 +445,9 @@ const GC = gardenCity(ROAD_Y);
 RAMPS.push(...GC.ramps);
 PLATFORMS.push(...GC.platforms);
 UPPER_FLOORS.push(...GC.upper);
-/** The USP campus, open to visitors where McFarlane Road ends (uspCampus.ts). */
+/** The drone airfield behind the giant plots (droneField.ts). */
+const DRONES = droneField(ROAD_Y);
+/** The USP campus, open to visitors beside the avenue (uspCampus.ts). */
 const CAMPUS = uspCampus(ROAD_Y, heightAt);
 /** Damodar City, the shopping centre across the road from the gate (damodarCity.ts). */
 const DC = damodarCity(ROAD_Y);
@@ -502,11 +506,17 @@ export const ROOMS: Room[] = [
   { id: 'footpath', name: 'The shops', x0: SHOP_ROW.x0 - 0.4, x1: SHOP_ROW.x1 + 0.4, z0: 29, z1: 31.6, floor: 'concrete', ceiling: false, outside: true, ground: true, area: true, explore: true },
   { id: 'footwest', name: 'McFarlane Road', x0: -70, x1: SHOP_ROW.x0 - 0.4, z0: 29, z1: 31.6, floor: 'concrete', ceiling: false, outside: true, ground: true, explore: true },
   { id: 'footeast', name: 'McFarlane Road', x0: SHOP_ROW.x1 + 0.4, x1: MCFARLANE.x1, z0: 29, z1: 31.6, floor: 'concrete', ceiling: false, outside: true, ground: true, explore: true },
+  // the avenue: the road and its footpath on to the edge of Raiwai, and the lanes between the giant plots
+  { id: 'avenue', name: 'McFarlane Road', x0: AVENUE.x0, x1: AVENUE.x1, z0: 22.5, z1: 29, floor: 'road', ceiling: false, outside: true, ground: true, area: true, explore: true },
+  { id: 'footavenue', name: 'McFarlane Road', x0: AVENUE.x0, x1: AVENUE.x1, z0: 29, z1: 31.6, floor: 'concrete', ceiling: false, outside: true, ground: true, explore: true },
+  ...LANES.map((l): Room => ({ ...l, name: 'The giant plots', floor: 'road', ceiling: false, outside: true, ground: true, explore: true })),
   { id: 'sideroad', name: 'Side road', x0: SIDE_ROAD.x0, x1: SIDE_ROAD.x1, z0: SIDE_ROAD.z0, z1: 22.5, floor: 'road', ceiling: false, outside: true, ground: true, area: true, explore: true },
   // Garden City: its car park, the covered walkway and the units being built
   ...GC.rooms,
-  // the USP campus: its drive, footpath, plaza, paths and lawns
+  // the USP campus: its gate, plaza, paths and lawns
   ...CAMPUS.rooms,
+  // the drone airfield: the runway, the factory and the tarmac round them
+  ...DRONES.rooms,
   // Damodar City: the way in, the car park, the walkway, inside BSP
   ...DC.rooms,
   // inside the shops along McFarlane Road
@@ -913,7 +923,7 @@ export const BARRIERS: Barrier[] = [
   ...PLAY.barriers,                                                                                            // Loma Castle Playground: its fence, the castle's walls, the slide's
   ...WORSHIP.barriers,                                                                                         // the temple's and the masjid's walls (gates open with E)
   { a: [MASJID.x + MASJID.w / 2, 31.6], b: [MCFARLANE.x1, 31.6], kind: 'low', h: 0.9, t: 0.2, mode: 'explore' },
-  ...CAMPUS.barriers,                                                                                          // the road goes on into the USP campus
+  ...CAMPUS.barriers,                                                                                          // the USP campus, beside the avenue
   { a: [SIDE_ROAD.x0, SIDE_ROAD.z0], b: [SIDE_ROAD.x0, 22.3], kind: 'low', h: 0.9, t: 0.2, mode: 'explore' },   // walls along the side road
   // (open opposite Loma Castle Playground's gate)
   // (open in front of the Election House, and at the playground's gate)
@@ -1055,6 +1065,7 @@ PROPS.push(
   ...GC.props,
   // the USP campus: the plaza's planter, shelter, benches and lamps, the covered walkway, solid tree trunks
   ...CAMPUS.props,
+  ...DRONES.props,
   // Damodar City: its sign, car park, shops, BSP and the cinema
   ...DC.props,
   // the shops along McFarlane Road: their walls, windows, insides and LvTS plaques

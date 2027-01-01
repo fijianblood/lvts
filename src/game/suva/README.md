@@ -154,7 +154,10 @@ The screen goes when its car wash, bus bay, map search and places to stay are mo
 
 ## Be honest about what this is
 
-- **Flat.** OpenStreetMap has no ground heights, so there are no hills.
+- **Flat.** OpenStreetMap has no ground heights, so there are no hills to walk or drive on.
+  The mountains on the skyline are real, though: `house/skyline.ts`, made by `tools/terrain/skyline.py` from open
+  height data (Terrain Tiles on AWS; SRTM data courtesy of the U.S. Geological Survey), drawn 2.2 times taller than they
+  look from Raiwai so they show over the roofs.
 - **Monsta Autocare and Sardar Complex are placed from the owner's Google Maps
   screenshots**: the satellite picture was lined up with OpenStreetMap's roads and
   buildings using its 10 m scale bar (about 3 m out where it was checked), so the pins
