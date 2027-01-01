@@ -40,7 +40,7 @@ export interface Env {
   /** Salt for hashing visitors' IP addresses (the IPs themselves are never stored). */
   VISITOR_SALT?: string;
   /** Loma's brick builder (a service binding to the lvts-loma Worker's BrickBuilder). */
-  BRICKS?: { build(prompt: string, add?: AddTo, photo?: BuildPhoto): Promise<BrickReply> };
+  BRICKS?: { build(prompt: string, add?: AddTo, photo?: BuildPhoto, big?: boolean): Promise<BrickReply> };
   /** Loma's riddle brain (a service binding to the lvts-loma Worker's RiddleMaker). Without it, the game uses its built-in riddles. */
   RIDDLES?: { make(day: string, count: number, avoid: string[]): Promise<RiddleReply> };
 }

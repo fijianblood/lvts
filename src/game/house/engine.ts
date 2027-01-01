@@ -23,7 +23,7 @@ import {
 } from './layout.ts';
 import { buildStaticWorld, buildCameraWorld, doorOBB, bodyOBB, moveAndSlide, circleHitsOBB, blocked, resolve, runsInto, supportAt, airStep, jumpSpeed, JUMP, JUMP_ROAM, BOUNCE, SLIDE_SPEED, rebound, type OBB, type StaticWorld } from './collision.ts';
 import { CHARACTERS, characterById, firstName, type Character, type CharacterId, type Look } from './characters.ts';
-import { buildFigure, animate, applyPose, blendPose, bakeStatic, bakeMoving, type Rig } from './figures.ts';
+import { buildFigure, animate, applyPose, blendPose, bakeStatic, bakeMoving, onePiece, type Rig } from './figures.ts';
 import { SALAH, SALAH_SECS, LINE_UP, PEWS, CHURCH_AREA, CHURCH_PEWS, salahAt, worshipPoseNumber, worshipPoseOf, type WorshipPose } from './worship.ts';
 import { QIBLA_BEARING, QIBLA_YAW, bearingOfYaw, turnToQibla, compassPoint } from './qibla.ts';
 import { dressFigure, dressCar } from './dressUp.ts';
@@ -38,7 +38,7 @@ import { shopTall } from './shopInsides.ts';
 import { Sfx } from './audio.ts';
 import { CarRadio } from './radio.ts';
 import { turnWanted, easeTurn } from './turning.ts';
-import { AutoQuality, LEVELS, savedQuality, saveQuality, type Level, type Quality } from './quality.ts';
+import { AutoQuality, LEVELS, saveAuto, savedAuto, savedQuality, saveQuality, type Level, type Quality } from './quality.ts';
 import { TREE_BED } from './treehouse.ts';
 import { FixIt, GEN_USE, FIX_SECS, FIX_STARS } from './fixit.ts';
 import { Animals } from './zoo.ts';
@@ -484,6 +484,9 @@ interface Remote {
   name: string;
   /** The last place they drove a vehicle to (x, y, z, facing): where it stays when they get out or go. */
   lastDrive?: [number, number, number, number];
+  /** How they look, and themselves as one piece for when they're far off (made the first time it's wanted). */
+  look: Look;
+  plain?: THREE.Mesh;
   /** Riding as a passenger: the driver's id and the seat; and what their figure is fixed to now. */
   ride?: { d: string; s: number };
   host?: THREE.Object3D;
@@ -841,7 +844,7 @@ export class HouseEngine {
   private ao?: GTAOPass;
   /** How much is drawn (quality.ts): what the player picked, and Auto's judge. */
   private quality: Quality = savedQuality();
-  private auto = new AutoQuality();
+  private auto = new AutoQuality(savedAuto());
   private mapAt = 0;
   private seenFrom = '';
   /** Testing only: never switch the soft shading off. */
@@ -2522,7 +2525,7 @@ export class HouseEngine {
     tag.position.set(0, (crawl ? 0.55 : look.height) + 0.32, 0);
     rig.root.add(tag);
     this.scene.add(rig.root);
-    this.remotes.set(id, { rig, tag, target: [...p], crawl, pose: Pose.stand, swingT: Math.random() * 3, phase: 0, speed: 0, vx: 0, vz: 0, height: crawl ? 0.55 : look.height, bubbleUntil: 0, name, ride: ride ? { d: ride[0], s: ride[1] } : undefined, lastDrive: vehicleForPose(p[4] ?? 0) >= 0 ? [p[0], p[1], p[2], p[3]] : undefined });
+    this.remotes.set(id, { look, rig, tag, target: [...p], crawl, pose: Pose.stand, swingT: Math.random() * 3, phase: 0, speed: 0, vx: 0, vz: 0, height: crawl ? 0.55 : look.height, bubbleUntil: 0, name, ride: ride ? { d: ride[0], s: ride[1] } : undefined, lastDrive: vehicleForPose(p[4] ?? 0) >= 0 ? [p[0], p[1], p[2], p[3]] : undefined });
     this.kick();
   }
 
@@ -2631,7 +2634,13 @@ export class HouseEngine {
     if ((this.remoteSort -= dt) <= 0) {
       this.remoteSort = 0.5;
       const list = [...this.remotes.values()].filter((r) => !r.ride).map((r) => ({ r, d: Math.hypot(r.rig.root.position.x - this.pos[0], r.rig.root.position.z - this.pos[1]) })).sort((a, b) => a.d - b.d);
-      list.forEach(({ r, d }, i) => { r.rig.root.visible = i < 16 && d < 90; });
+      let made = false;   // one new copy at a time
+      list.forEach(({ r, d }, i) => { r.rig.root.visible = i < LEVELS[this.level].people && d < 90;
+        // a long way off they're drawn as one piece (the walk can't be seen from there), not a dozen
+        const plain = d > 22 && !r.car && !r.crawl && r.pose === Pose.stand;
+        if (plain && !r.plain && !made) { made = true; r.plain = onePiece(r.look) ?? undefined; if (r.plain) { r.plain.receiveShadow = true; r.rig.root.add(r.plain); } }
+        if (r.plain) { r.plain.visible = plain; r.rig.body.visible = !plain; }
+      });
     }
   }
 
@@ -4640,7 +4649,7 @@ export class HouseEngine {
   /** On Auto: if frames stay slow, draw less (quality.ts). */
   private watchFrameRate(dt: number) {
     if (this.state !== 'playing' || this.quality !== 'auto' || this.aoPinned) return;
-    if (this.auto.frame(dt)) this.applyQuality();
+    if (this.auto.frame(dt)) { saveAuto(this.auto.level); this.applyQuality(); }
   }
 
   /** Redraw the sun's shadows on the next frame (after a door moves or someone appears). */
@@ -5353,7 +5362,8 @@ export class HouseEngine {
   private frame = (now: number) => {
     this.raf = 0;
     if (this.disposed) return;
-    const dt = this.last ? Math.min(0.05, (now - this.last) / 1000) : 1 / 60;
+    const took = this.last ? (now - this.last) / 1000 : 1 / 60;   // really, however slow: Auto has to see it (quality.ts)
+    const dt = Math.min(0.05, took);
     this.last = now;
     const t0 = performance.now();
     if (this.state === 'playing') this.easeLook(dt); else this.lookPending = [0, 0];
@@ -5460,7 +5470,7 @@ export class HouseEngine {
     if (this.state === 'playing') this.fetchLogos(now);
     this.buildLater();
     // before drawing: changing the sharpness wipes the canvas, so after it you'd see an empty frame
-    this.watchFrameRate(dt);
+    this.watchFrameRate(took);
     const t2 = performance.now();
     this.tiny.step(this.scene, this.camera);
     const back = this.unseen ? this.hideUnseen() : null;
