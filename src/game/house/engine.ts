@@ -61,7 +61,7 @@ import { tagBricks, setPlasticCoat } from './bricks.ts';
 import { glance, VEHICLES, DIMS, MACHINE_KINDS, vehicleModel, nextSpeed, steerFor, drive, bumpers, outline, poseForVehicle, vehicleForPose, rigPose, applyRig, type VehicleModel, type VehicleSpec, type VehicleKind } from './vehicles.ts';
 import { RIDE_SEATS, inVehicle, pickSeat, alightSpot } from './rides.ts';
 import { vehicleBody, walkerBody } from './crowd.ts';
-import { PLOTS, ZONE_Y, PLATE, PLOT_SIZE, PLOT_COUNT, ZONE_PLOT_COUNT, CELL, GRID, localBrickBox, toPlot, fromPlot, onPlot, plotMiddle, brickColor, buildObstacles, type Build, type Plot } from './buildZone.ts';
+import { PLOTS, ZONE_Y, PLATE, PLOT_SIZE, PLOT_COUNT, ZONE_PLOT_COUNT, BIG_PLOT_FROM, isBigPlot, bigPlots, plotName, plotSize, CELL, GRID, localBrickBox, toPlot, fromPlot, onPlot, plotMiddle, brickColor, buildObstacles, type Build, type Plot } from './buildZone.ts';
 import { placeSuvaPlots } from './suvaBuild.ts';
 import { SERVICE, TUNNEL } from '../suva/format.ts';
 import { TowerScene, hookRest } from './towerScene.ts';
@@ -69,7 +69,7 @@ import { SITE, SITE_Y, CRANE, CRANE_BOX, TIP_BAY, SOIL, GRAVEL, SCOOPS, LOAD_REA
 import { SUVA_PLOTS } from './suvaPlots.ts';
 import { waterAt, sinkAt, inSea, SEA, SEA_CROSSINGS, LAGOONS, BEACH, SWIM_SPEED } from './swim.ts';
 import { isFestive, treeUp, TREE, TREE_H, TREE_R, ARCH as XMAS_ARCH, GATE_LIGHTS, PALMS as XMAS_PALMS } from './christmas.ts';
-import { sunsetWeight, sunsetHour, ARCH_X, RINGS, RING_R, NEON, KIOSK } from './sunsetDrive.ts';
+import { AVENUE, KIOSK } from './avenue.ts';
 import { COLUMNS, columnTop, columnRect, START, SPINNER, spinnerAngle, spinnerHits, ARCH, inPool, POOL, GROUND, RIDDLES, RIDDLE_POSTS, POST_BRICKS, RIDDLE_WAIT, shuffleAnswers, fijiDay, riddlesForDay, postRiddle, cleanRiddles, readProgress, HARD_STARS, type Column, type Riddle } from './hopClimb.ts';
 /** The beds at home (layout.ts bed()): the kids' two, bedroom 3's and the main bedroom's (x, z of the mattress's middle). */
 const BEDS: [number, number, number][] = [[6.95, 0.15, 0], [8.85, 0.15, 0], [9.9, -2.45, 0], [8.0, -6.45, 0], [(TREE_BED.x0 + TREE_BED.x1) / 2, (TREE_BED.z0 + TREE_BED.z1) / 2, TREEHUT.up]];
@@ -329,7 +329,7 @@ function groundStrip(x0: number, z0: number, x1: number, z1: number, lift: numbe
   for (let i = 0; i < cuts.length - 1; i++) {
     const g = worldPlane(x0, cuts[i], x1, cuts[i + 1], 0, tile);
     const pos = g.attributes.position as THREE.BufferAttribute;
-    for (let k = 0; k < pos.count; k++) pos.setY(k, groundY(pos.getZ(k)) + lift);
+    for (let k = 0; k < pos.count; k++) pos.setY(k, groundAt(pos.getX(k), pos.getZ(k)) + lift);
     pos.needsUpdate = true;
     g.computeVertexNormals();
     out.push(g);
@@ -615,9 +615,8 @@ export class HouseEngine {
   private games = new THREE.Group();
   /** Hop & Climb itself (part of games): only drawn when you're within sight of it. */
   private course = new THREE.Group();
-  /** Sunset Drive (sunsetDrive.ts): the arch, neon lights, rings and the USP kiosk. */
-  private sunset = new THREE.Group();
-  private rings: THREE.Mesh[] = [];
+  /** The USP Room Finder kiosk on the avenue (avenue.ts). */
+  private avenue = new THREE.Group();
   /** Christmas (christmas.ts): the tree, its lights (three colours that twinkle in turn) and the star. */
   private xmas = new THREE.Group();
   private xmasLights: THREE.MeshStandardMaterial[] = [];
@@ -641,7 +640,6 @@ export class HouseEngine {
   private plotSpots: MapSpot[] = [];
   private approvedBuilds: Build[] = [];
   private myBuilds: Build[] = [];
-  private run = { next: 0, t: 0, best: null as number | null, resetAt: -1 };
   private spinBar = new THREE.Group();
   private hopStar: THREE.Object3D | null = null;
   private riddleSigns: THREE.Mesh[] = [];
@@ -926,7 +924,7 @@ export class HouseEngine {
     this.buildRaiwai();
     this.buildCars();
     this.buildGames();
-    this.buildSunset();
+    this.buildKiosk();
     if (isFestive(new Date())) this.buildChristmas();
     this.buildNewYearSign();
     // the zoo
@@ -1576,7 +1574,7 @@ export class HouseEngine {
     });
     // the shops across the road, and the centre line all along McFarlane Road
     this.buildShops(out);
-    for (let x = -68; x < MCFARLANE.x1 - 1; x += 3) push(out, '#f1f1ec', boxGeo(x, ROAD_Y + 0.006, 25.7, x + 1.5, ROAD_Y + 0.012, 25.8));
+    for (let x = -68; x < AVENUE.x1 - 1; x += 3) push(out, '#f1f1ec', boxGeo(x, ROAD_Y + 0.006, 25.7, x + 1.5, ROAD_Y + 0.012, 25.8));
     const v = van();
     v.position.set(5.5, ROAD_Y, 28.07);
     bake(v, out, this.scene, false);
@@ -2439,7 +2437,7 @@ export class HouseEngine {
     this.leaveCar();
     this.parkCars();
     this.games.visible = explore;
-    this.sunset.visible = explore;
+    this.avenue.visible = explore;
     this.xmas.visible = explore;
     this.zone.visible = explore;
     this.site.root.visible = explore;
@@ -2853,50 +2851,13 @@ export class HouseEngine {
     }
   }
 
-  // ── Sunset Drive and the USP Room Finder kiosk (sunsetDrive.ts) ────────
-  private buildSunset() {
-    const g = this.sunset;
-    const neon = (c: string) => paint(c, { emissive: c, finish: 'gloss' });
+  // ── the USP Room Finder kiosk on the avenue (avenue.ts) ────────────────
+  private buildKiosk() {
+    const g = this.avenue;
     const sign = (text: string, w: number, h: number, bg: string, fg: string, font: string) => new THREE.MeshStandardMaterial({
       map: this.tex(T.canvasTexture(w, h, (c, cw, ch) => { c.fillStyle = bg; c.fillRect(0, 0, cw, ch); c.fillStyle = fg; c.font = font; c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = fg; c.shadowBlur = 18; c.fillText(text, cw / 2, ch / 2 + 2); })),
       emissive: '#ffffff', emissiveIntensity: 0.55, roughness: 0.3,
     });
-    const y0 = heightAt(ARCH_X, 26.9);
-    // the arch over the road
-    const navy = paint('#1a1440', { finish: 'gloss' });
-    for (const z of [MCFARLANE.z0 - 1.1, MCFARLANE.z1 + 1.1]) {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.5, 6.6, 0.5), navy);
-      p.position.set(ARCH_X, y0 + 3.3, z);
-      p.castShadow = true;
-      g.add(p);
-    }
-    const face = sign('SUNSET DRIVE', 1024, 160, '#1a1440', '#ff3ea5', '900 104px system-ui, sans-serif');
-    const banner = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.3, MCFARLANE.z1 - MCFARLANE.z0 + 3), [face, face, navy, navy, navy, navy]);
-    banner.position.set(ARCH_X, y0 + 6.4, (MCFARLANE.z0 + MCFARLANE.z1) / 2);
-    g.add(banner);
-    // neon posts along the kerbs
-    const pole = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 3.2, 0.14), navy, NEON.length);
-    const byColor = new Map<string, THREE.Matrix4[]>();
-    NEON.forEach((n, i) => {
-      const y = heightAt(n.x, n.z);
-      pole.setMatrixAt(i, new THREE.Matrix4().makeTranslation(n.x, y + 1.6, n.z));
-      (byColor.get(n.color) ?? byColor.set(n.color, []).get(n.color)!).push(new THREE.Matrix4().makeTranslation(n.x, y + 2.6, n.z));
-    });
-    g.add(pole);
-    for (const [c, list] of byColor) {
-      const bars = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 1.5, 0.22), neon(c), list.length);
-      list.forEach((m, i) => bars.setMatrixAt(i, m));
-      g.add(bars);
-    }
-    // gold rings to drive through, facing the way you drive (east)
-    const ringGeo = new THREE.TorusGeometry(RING_R, 0.13, 10, 40);
-    for (const r of RINGS) {
-      const m = new THREE.Mesh(ringGeo, neon('#ffc61a'));
-      m.position.set(r.x, heightAt(r.x, r.z) + RING_R + 0.15, r.z);
-      m.rotation.y = Math.PI / 2;
-      g.add(m);
-      this.rings.push(m);
-    }
     // the USP Room Finder kiosk (it opens Samuel Ganey Tubuna's 3D map)
     const ky = heightAt(KIOSK.x, KIOSK.z);
     const teal = paint('#0b6e69', { finish: 'gloss' });
@@ -3006,32 +2967,11 @@ export class HouseEngine {
     if (this.xmasStar) this.xmasStar.rotation.y = t * 0.8;
   }
 
-  /** The ring run: drive through every ring in order to the USP entrance. */
-  private stepSunset() {
-    const r = this.run;
-    if (r.resetAt >= 0 && this.time > r.resetAt) { r.next = 0; r.resetAt = -1; for (const m of this.rings) m.visible = true; }
-    if (r.next > 0 && r.resetAt < 0 && this.time - r.t > 40) { r.next = 0; for (const m of this.rings) m.visible = true; }
-    if (this.driving < 0 || r.resetAt >= 0) return;
-    const ring = RINGS[r.next], [x, z] = this.pos;
-    if (Math.abs(x - ring.x) > 1.4 || Math.abs(z - ring.z) > RING_R) return;
-    this.rings[r.next].visible = false;
-    this.sfx.pickup();
-    if (r.next === 0) { r.t = this.time; this.cb.onHint?.('🌅 Sunset run! Drive through every ring to USP.'); }
-    r.next++;
-    if (r.next === RINGS.length) {
-      const t = Math.round((this.time - r.t) * 10) / 10;
-      const best = r.best === null || t < r.best;
-      if (best) r.best = t;
-      this.sfx.golden();
-      this.cb.onHint?.(`🌅 Made it to USP in ${t.toFixed(1)} s${best ? ' · your best yet!' : ` · best ${r.best!.toFixed(1)} s`}`);
-      r.resetAt = this.time + 4;
-    }
-  }
-
   // ── the Build Zone (buildZone.ts) ───────────────────────────────────────
   private buildZone() {
     const g = this.zone;
     PLOTS.forEach((p, i) => this.plotMarker(p, i, g));
+    bigPlots(ROAD_Y).forEach((p, k) => this.plotMarker(p, BIG_PLOT_FROM + k, g));
     g.visible = this.mode === 'explore';
     this.scene.add(g);
   }
@@ -3041,25 +2981,25 @@ export class HouseEngine {
     const g = new THREE.Group();
     g.position.set(p.x0, p.y ?? ZONE_Y, p.z0);
     g.rotation.y = p.rot ?? 0;
-    const b: Buckets = new Map();
+    const b: Buckets = new Map(), side = plotSize(p);
     const post = paint('#13254a', { finish: 'gloss' });
     // a grey baseplate (the brick look puts the studs on it)
-    push(b, '#c9ccd0', boxGeo(0, -0.05, 0, PLOT_SIZE, PLATE, PLOT_SIZE));
+    push(b, '#c9ccd0', boxGeo(0, -0.05, 0, side, PLATE, side));
+    const big = isBigPlot(i), up = big ? 2 : 1;   // a giant plot's sign is twice the size
     const tex = this.tex(T.canvasTexture(256, 160, (c, w, h) => {
       c.fillStyle = '#ffd23f'; c.fillRect(0, 0, w, h);
       c.fillStyle = '#13254a'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.font = 'bold 34px system-ui, sans-serif'; c.fillText(`Build plot ${i + 1}`, w / 2, 44);
+      c.font = 'bold 34px system-ui, sans-serif'; c.fillText(plotName(i), w / 2, 44);
       c.font = '600 22px system-ui, sans-serif'; c.fillText('Type it or send a', w / 2, 92);
-      c.fillText('photo: we build it!', w / 2, 122);
+      c.fillText(big ? 'photo: we go MASSIVE!' : 'photo: we build it!', w / 2, 122);
     }));
     const board = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.8, 0.078), post);
     const back = new THREE.PlaneGeometry(1.3, 0.8), front = new THREE.PlaneGeometry(1.3, 0.8);
     back.rotateY(Math.PI).translate(0, 0, -0.041); front.translate(0, 0, 0.041);
     const face = new THREE.Mesh(mergeGeometries([front, back]), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 }));
-    face.position.set(PLOT_SIZE / 2, 1.35, PLOT_SIZE + 0.55);
-    board.position.set(PLOT_SIZE / 2, 1.35, PLOT_SIZE + 0.55);
+    for (const m of [face, board]) { m.scale.setScalar(up); m.position.set(side / 2, 1.0 + 0.35 * up, side + 0.55); }
     const pole = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.0, 0.1), post);
-    pole.position.set(PLOT_SIZE / 2, 0.5, PLOT_SIZE + 0.55);
+    pole.position.set(side / 2, 0.5, side + 0.55);
     board.castShadow = pole.castShadow = true;
     g.add(board, pole, face);
     joinColours(g);
@@ -3100,6 +3040,7 @@ export class HouseEngine {
       const group = new THREE.Group();
       group.position.set(p.x0, p.y ?? ZONE_Y, p.z0);
       group.rotation.y = p.rot ?? 0;
+      group.scale.setScalar(p.scale ?? 1);
       const b: Buckets = new Map();
       const gap = 0.004;
       for (const brick of want.bricks) {
@@ -4302,8 +4243,8 @@ export class HouseEngine {
     if (f.kind === 'buildhere') {
       const b = this.plotBuilds[f.index], p = this.plots[f.index];
       if (!b || !p) return;
-      const [u, v] = toPlot(p, this.pos[0], this.pos[1]);
-      const at: [number, number] = [Math.min(GRID - 1, Math.max(0, Math.floor(u / CELL))), Math.min(GRID - 1, Math.max(0, Math.floor(v / CELL)))];
+      const [u, v] = toPlot(p, this.pos[0], this.pos[1]), cell = CELL * (p.scale ?? 1);
+      const at: [number, number] = [Math.min(GRID - 1, Math.max(0, Math.floor(u / cell))), Math.min(GRID - 1, Math.max(0, Math.floor(v / cell)))];
       this.cb.onBuildHere?.(f.index, b.build, at);
       this.sfx.pickup();
       return;
@@ -4485,7 +4426,7 @@ export class HouseEngine {
     if (near !== this.indoors.visible) { this.indoors.visible = near; if (near) this.refreshShadows(); }
     this.camera.updateMatrixWorld();
     if (inHouse(x, z) && this.camera.position.y < CEIL_H && !this.renderer.shadowMap.needsUpdate && !this.seesOut(x, z)) {
-      const out = [this.yard, this.raiwaiNear, this.raiwaiFar, this.scenery, this.site.root, this.games, this.sunset, this.xmas, this.zone, ...(this.animals ? [this.animals.group] : []), ...this.cars.map((c) => c.model.group)];
+      const out = [this.yard, this.raiwaiNear, this.raiwaiFar, this.scenery, this.site.root, this.games, this.avenue, this.xmas, this.zone, ...(this.animals ? [this.animals.group] : []), ...this.cars.map((c) => c.model.group)];
       if (this.suva) out.push(this.suva.world.root);
       for (const n of this.npcs) if (!inHouse(n.at[0], n.at[2])) out.push(n.rig.root);
       for (const o of out) if (o.visible) { o.visible = false; hid.push(o); }
@@ -4606,11 +4547,10 @@ export class HouseEngine {
 
   /** Point the sky, sun, fill light and fog at the current local time (or the ?time= preview). */
   private updateDayNight(force = false) {
-    // Sunset Drive keeps its stretch of road at golden hour (sunsetDrive.ts)
     // the game's own clock (15 min of day, 5 of night, daynight.ts); after a night's sleep your day runs on from the morning
     const raw = this.timeOverride ?? gameHour(Date.now() + this.clockShift);
     this.hourNow = raw;
-    const hour = this.mode === 'explore' ? sunsetHour(raw, sunsetWeight(this.pos[0], this.pos[1])) : raw;
+    const hour = raw;
     const sky: Sky = skyAt(hour);
     this.sun.color.copy(sky.sun);
     this.sun.intensity = sky.sunI;
@@ -4666,7 +4606,7 @@ export class HouseEngine {
   private followSun() {
     const [x, z] = this.mode === 'explore' ? this.pos : [10, 11];
     const walked = Math.hypot(x - this.sunAt[0], z - this.sunAt[1]) >= (this.mode === 'explore' ? 18 : 0.5);
-    // or the sun has moved on: small steps, and never more than two a second (driving into Sunset Drive turns the day to evening)
+    // or the sun has moved on: small steps, and never more than two a second (a night's sleep turns the clock on)
     const turned = Math.abs(this.time - this.aimed.at) > 0.5 && lightDir(this.lightHour).angleTo(this.aimed.dir) > (this.opts.touch ? 0.06 : 0.028);
     if (!walked && !turned) return;
     this.aimSun(x, z);
@@ -4804,7 +4744,6 @@ export class HouseEngine {
 
       this.checkPickups();
       if (this.mode === 'explore' && this.driving < 0 && !this.riding) this.stepGames(dt);
-      if (this.mode === 'explore') this.stepSunset();
       if (this.sleepUntil >= 0 && this.time > this.sleepUntil) {
         this.sleepUntil = -1;
         this.clockShift += shiftTo(Date.now() + this.clockShift, WAKE_HOUR);
@@ -4877,7 +4816,7 @@ export class HouseEngine {
       // the course is only drawn within sight of it
       this.course.visible = Math.hypot(this.pos[0] - (POOL.x0 + POOL.x1) / 2, this.pos[1] - (POOL.z0 + POOL.z1) / 2) < 120;
       // builds can be big (up to 1,200 bricks a plot): drawn only when you're near the Build Zone
-      this.plotBuilds.forEach((b, i) => { if (b && this.plots[i]) { const [mx, mz] = plotMiddle(this.plots[i]); b.group.visible = Math.hypot(this.pos[0] - mx, this.pos[1] - mz) < 110; } });
+      this.plotBuilds.forEach((b, i) => { if (b && this.plots[i]) { const [mx, mz] = plotMiddle(this.plots[i]); b.group.visible = Math.hypot(this.pos[0] - mx, this.pos[1] - mz) < 110 * (this.plots[i].scale ?? 1); } });
       this.spinBar.rotation.y = spinnerAngle(this.time);
       if (this.hopStar) this.hopStar.rotation.y += dt * 1.5;
       this.riddleSigns.forEach((m, i) => { m.rotation.y += dt * (this.riddleDone[i] ? 1.6 : 0.5); });
@@ -5109,7 +5048,7 @@ export class HouseEngine {
     if (b?.kind === 'bed') text = `${key} · Sleep till morning 💤`;
     if (b?.kind === 'fix') text = `${key} · Fix the ${this.cars[b.index]?.spec.name ?? 'car'}'s engine 🔧 (+${FIX_STARS} ⭐)`;
     if (b?.kind === 'generator') text = `${key} · Pull-start the generator ⚡ (+${FIX_STARS} ⭐)`;
-    if (b?.kind === 'plot') text = `${key} · Build on plot ${b.index + 1}`;
+    if (b?.kind === 'plot') text = `${key} · Build on ${plotName(b.index).toLowerCase()}`;
     if (b?.kind === 'parties') text = `${key} · See all the registered parties`;
     if (b?.kind === 'vote') text = `${key} · Vote here 🗳️`;
     if (b?.kind === 'crane') text = `${key} · Work the tower crane 🏗️`;
@@ -5203,12 +5142,14 @@ export class HouseEngine {
     this.suva = { world, data, f, since: 9, streetAt: 0, street: undefined };
     // the build plots out in Suva: their baseplates and signs, any builds on them, and pins on the map
     const out = placeSuvaPlots(f);
-    this.plots = [...PLOTS, ...out];
+    const giant = bigPlots(ROAD_Y);
+    this.plots = [...PLOTS, ...out, ...giant];
     out.forEach((p, k) => this.plotMarker(p, ZONE_PLOT_COUNT + k, this.zone));
     this.plotSpots = SUVA_PLOTS.map((sp, k) => {
       const h = PLOT_SIZE / 2;
       return { id: `plot${ZONE_PLOT_COUNT + k}`, name: `Build plot ${ZONE_PLOT_COUNT + k + 1}`, emoji: '🧱', x: sp.x + h * (Math.cos(sp.rot) + Math.sin(sp.rot)), z: sp.z + h * (Math.cos(sp.rot) - Math.sin(sp.rot)) };
     });
+    giant.forEach((p, k) => { const [gx, gz] = toMap(f, ...plotMiddle(p)); this.plotSpots.push({ id: `plot${BIG_PLOT_FROM + k}`, name: plotName(BIG_PLOT_FROM + k), emoji: '🏙️', x: gx, z: gz }); });
     const [sx, sz] = toMap(f, (SITE.x0 + SITE.x1) / 2, (SITE.z0 + SITE.z1) / 2);
     this.plotSpots.push({ id: 'tower', name: 'Noqu Tower site', emoji: '🏗️', x: sx, z: sz });
     this.refreshPlots();
@@ -5525,7 +5466,6 @@ export class HouseEngine {
       /** Press E: use whatever is in focus (get in or out of a vehicle, open a door…). */
       use: () => this.interact(),
       moveCar: (i: number, x: number, z: number, yaw: number) => { const c = this.cars[i]; c.x = x; c.z = z; c.yaw = yaw; c.y = floorAt(x, z, heightAt(x, z) + 0.3); this.placeCar(c, 0); },
-      sunsetRun: () => ({ ...this.run }),
       /** The Noqu Tower site (tests): the machines' job, the truck's load, the crane. */
       site: () => ({ tower: { ...this.towerState }, truckLoad: this.truckLoad, job: this.job ? this.job.kind : null, crane: { on: this.craneOn, ...this.craneS, move: !!this.craneS.move } }),
       crane: (slew: number, reach: number) => { this.craneS.slew = slew; this.craneS.reach = reach; },

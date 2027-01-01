@@ -2,7 +2,7 @@
 // has been approved yet. Plain logic over a tiny storage interface, so it can
 // run inside the Durable Object (SQLite) or in a test (in memory).
 
-import { cleanBricks, cleanBuildName, cleanPhoto, cleanPrompt, mergeBricks, GRID, MAX_ADD, PLOT_COUNT, type AddTo, type Build, type BrickReply, type BuildPhoto } from './builds.ts';
+import { cleanBricks, cleanBuildName, cleanPhoto, cleanPrompt, mergeBricks, GRID, MAX_ADD, PLOT_COUNT, BIG_LAYERS, isBigPlot, type AddTo, type Build, type BrickReply, type BuildPhoto } from './builds.ts';
 import { cleanLook, cleanName, type VisitorCharacter, type VisitorLook } from './rules.ts';
 import { RIDDLE_DAY, addDays, cleanRiddles, fijiDay, riddleKey, type DayRiddle, type RiddleReply } from './riddles.ts';
 import { RIDDLE_BANK } from './riddleBank.ts';
@@ -110,7 +110,7 @@ export interface Ctx {
   online?: () => unknown[];
   onBan?: (visitor: string) => void;
   /** Ask Loma's brick builder for a build (a service binding to the Loma Worker), from words and maybe a photo. */
-  makeBricks?: (prompt: string, add?: AddTo, photo?: BuildPhoto) => Promise<BrickReply>;
+  makeBricks?: (prompt: string, add?: AddTo, photo?: BuildPhoto, big?: boolean) => Promise<BrickReply>;
   /** Tell everyone in the shared world something changed (a build was approved or removed). */
   announce?: (msg: unknown) => void;
   /** Today's riddles aren't there yet: write them in the background (the server spaces out its tries). */
@@ -216,9 +216,9 @@ export async function handle(method: string, path: string, body: unknown, c: Ctx
     if (c.store.bump(`b:${c.visitor}`, c.now.toISOString().slice(0, 10)) > LIMITS.buildsPerDay) return err(429, `That's ${LIMITS.buildsPerDay} builds today. Come back tomorrow for more!`);
     let reply: BrickReply;
     const pic = photo?.ok ? { type: photo.type, data: photo.data } : undefined;
-    try { reply = await c.makeBricks(v.prompt, parent ? { bricks: parent.bricks, at } : undefined, pic); } catch { reply = { ok: false, why: 'failed' }; }
+    try { reply = await c.makeBricks(v.prompt, parent ? { bricks: parent.bricks, at } : undefined, pic, isBigPlot(plot)); } catch { reply = { ok: false, why: 'failed' }; }
     if (!reply.ok) return reply.why === 'refused' ? err(422, pic ? "That photo can't be built. Send a photo of a house or a shop, with no people in it." : "Let's build something friendly instead. Try a house, a boat, an animal or a tree!") : err(503, 'The builder is busy. Try again in a minute.');
-    const made = cleanBricks(reply.bricks, parent ? MAX_ADD : undefined);
+    const made = cleanBricks(reply.bricks, parent ? MAX_ADD : undefined, isBigPlot(plot) ? BIG_LAYERS : undefined);
     if (!made) return err(503, "The builder couldn't make that one. Try saying it another way.");
     let row: BuildRow;
     if (parent) {

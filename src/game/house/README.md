@@ -308,6 +308,10 @@ on them. Baby Aisha babbles, coos and reaches for cuddles instead of talking.
   satin wood, cloth, skin, glossy and metal surfaces. Wood gets a grain,
   sofas and chairs a fabric weave and walls a faint plaster texture, laid on
   by world position so the grain is the same size on every piece.
+- **The avenue** (Jan 2027, `avenue.ts`): McFarlane Road runs on to the east edge, lined with trees, in place of Sunset
+  Drive's rings. USP stands to its south side, with a gate on the road. North of it are six **giant plots** (30 m; plots
+  30 to 35, `BIG_*` in `workers/neighbourhood/src/builds.ts`): every stud is 2.5 times bigger and builds go up to
+  45 layers (54 m). The ground there is levelled (`levelled`).
 - **Cinematic sky** (Jan 2027, `sky.ts`): a dome drawn in a shader, with a sun that rises in the real east and sets in
   the real west, a moon, drifting clouds and the real mountains (`skyline.ts`, made by `tools/terrain/skyline.py`).
   Shadows follow the sun in small steps (`followSun`). Shiny things outdoors mirror the sky; water ripples (`sky.water`)

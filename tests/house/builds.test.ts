@@ -31,6 +31,15 @@ const ctx = (store = memoryStore(), extra: Partial<Ctx> = {}): Ctx => ({
   makeBricks: fake({ ok: true, name: 'Bure', bricks: [[0, 0, 0, 2, 2, 16], [2, 1, 2, 2, 2, 15]] }), ...extra,
 });
 
+test('builds: a giant plot tells the builder to go big, and keeps the layers above an ordinary plot', async () => {
+  const asked: unknown[] = [];
+  const makeBricks: Ctx['makeBricks'] = async (_p, _a, _f, big) => { asked.push(big); return { ok: true, name: 'Tower', bricks: [[0, 0, 0, 4, 4, 0], [0, 40, 0, 4, 4, 0]] }; };
+  const bricks = async (plot: number, visitor: string) => ((await handle('POST', '/builds', { prompt: 'a tower', plot }, ctx(memoryStore(), { makeBricks, visitor }))).body as { build: { bricks: unknown[] } }).build.bricks.length;
+  assert.equal(await bricks(PLOT_COUNT - 1, 'v8'), 2);
+  assert.equal(await bricks(0, 'v9'), 1);
+  assert.deepEqual(asked, [true, false]);
+});
+
 test('builds: made by Claude, waiting until LvTS approves, then on their plot for everyone (replacing the last one)', async () => {
   const store = memoryStore(), said: unknown[] = [];
   const admin = { authorization: `Bearer ${ADMIN}`, announce: (m: unknown) => said.push(m) };

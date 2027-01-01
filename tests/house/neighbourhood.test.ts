@@ -29,7 +29,7 @@ const visitors: OBB[] = VISITOR_SPOTS.map((p) => bodyOBB(p[0], p[2]));
 type Grid = { x0: number; z0: number; step: number; nx: number; nz: number };
 const FINE: Grid = { x0: -12.5, z0: -14.6, step: 0.1, nx: 450, nz: 470 };
 /** All of the walkable part of Raiwai (McFarlane Road end to end, the side road, Garden City, the USP campus), on a 20 cm grid. */
-const RAIWAI_G: Grid = { x0: -63, z0: -42, step: 0.2, nx: 1685, nz: 575 };
+const RAIWAI_G: Grid = { x0: -63, z0: -42, step: 0.2, nx: 1685, nz: 620 };
 /** As if you could jump over every piece of furniture and every loose thing (more than a jump can really do). */
 const hopAll = (w: StaticWorld): StaticWorld => ({ rects: w.rects.filter((q) => q.top === undefined), circles: w.circles.filter((c) => c.top === undefined) });
 /** The whole free-roam map (exploring), on a 50 cm grid. */
@@ -410,11 +410,11 @@ test('the Raiwai Jame Masjid: McFarlane Road goes on to it; up its steps and thr
   assert.equal(open.any((x, z) => z > SHOP_LINE + 0.05 && z < MASJID.z + MASJID_YARD.wallZ && x > MASJID.x - MASJID.w / 2 && x < MASJID.x + MASJID.w / 2 && !(x > MASJID.x + steps.x0 - 0.05 && x < MASJID.x + steps.x1 + 0.05)), false, 'stepped off the side of the masjid steps');
 });
 
-test('the USP campus: in from the end of McFarlane Road, round the plaza and all round the buildings, not through them', () => {
-  assert.equal(USP.x0, MCFARLANE.x1, "the campus doesn't start where McFarlane Road ends");
+test('the USP campus: in by its gate beside the avenue, round the plaza and all round the buildings, not through them', () => {
+  assert.ok(USP.z0 > MCFARLANE.z1, 'the campus stands on the road');
   const map = raiwaiMap();
-  assert.ok(map.near(USP.x0 + 8, 26, 0.5), "can't walk from McFarlane Road into the campus");
-  assert.ok(map.near(246, 28, 0.5) && map.near(240, 39.5, 0.5), "can't reach the plaza or its shelter");
+  assert.ok(map.near(246, 33, 0.5), "can't walk from the avenue in by the campus's gate");
+  assert.ok(map.near(246, 39.7, 0.5) && map.near(240, 51.2, 0.5), "can't reach the plaza or its shelter");
   for (const b of USP_BUILDINGS) {
     const { body } = uspFootprints(b);
     // the front, and the far side: you can walk all the way round

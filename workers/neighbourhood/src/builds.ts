@@ -6,11 +6,19 @@
 /** Build plots: six in the Build Zone behind the house, then the ones out in the real Suva (Dec 2026: most of the map's buildings made way for them). Their places are in the game's buildZone.ts and suvaPlots.ts. */
 export const ZONE_PLOT_COUNT = 6;
 export const SUVA_PLOT_COUNT = 24;
-export const PLOT_COUNT = ZONE_PLOT_COUNT + SUVA_PLOT_COUNT;
+/** Then the giant plots on the avenue (Jan 2027): the same studs, each one BIG_SCALE times bigger, and builds can go up to BIG_LAYERS high. */
+export const BIG_PLOT_COUNT = 6;
+export const BIG_PLOT_FROM = ZONE_PLOT_COUNT + SUVA_PLOT_COUNT;
+export const PLOT_COUNT = BIG_PLOT_FROM + BIG_PLOT_COUNT;
+export const isBigPlot = (plot: number): boolean => plot >= BIG_PLOT_FROM && plot < PLOT_COUNT;
+export const BIG_SCALE = 2.5;
 /** A plot is GRID × GRID studs, and builds go up to LAYERS bricks high. */
 // 30 studs (12 m) since the kids asked for bigger plots and houses (Dec 2026); builds made on the 20-stud plots still fit
 export const GRID = 30;
 export const LAYERS = 28;
+export const BIG_LAYERS = 45;
+/** A giant plot's side, in metres (a stud is 0.4 m). */
+export const BIG_SIZE = GRID * 0.4 * BIG_SCALE;
 /** Most bricks in a new build, most added at once (a bed, a table…), most on one plot in all, and the widest brick (in studs). */
 export const MAX_BRICKS = 1000;
 export const MAX_ADD = 250;
@@ -43,14 +51,14 @@ export type BrickReply = { ok: true; name: string; bricks: unknown } | { ok: fal
 const int = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : null);
 
 /** Only bricks that fit the plot, in colours allowed; bricks hanging over the edge are trimmed; a brick longer than MAX_SIZE (a 2 × 5 bed) is split into pieces; repeats dropped. Null if none are left. */
-export function cleanBricks(raw: unknown, max = MAX_BRICKS): Brick[] | null {
+export function cleanBricks(raw: unknown, max = MAX_BRICKS, layers = LAYERS): Brick[] | null {
   if (!Array.isArray(raw)) return null;
   const out: Brick[] = [];
   const seen = new Set<string>();
   for (const b of raw) {
     if (out.length >= max) break;
     if (!Array.isArray(b) || b.length !== 6) continue;
-    const x = int(b[0], 0, GRID - 1), y = int(b[1], 0, LAYERS - 1), z = int(b[2], 0, GRID - 1);
+    const x = int(b[0], 0, GRID - 1), y = int(b[1], 0, layers - 1), z = int(b[2], 0, GRID - 1);
     const w0 = int(b[3], 1, GRID), d0 = int(b[4], 1, GRID), c = int(b[5], 0, PALETTE.length - 1);
     if (x === null || y === null || z === null || w0 === null || d0 === null || c === null) continue;
     const w = Math.min(w0, GRID - x), d = Math.min(d0, GRID - z);

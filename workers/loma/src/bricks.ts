@@ -8,7 +8,7 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { GRID, LAYERS, MAX_ADD, MAX_BRICKS, MAX_SIZE, MAX_TOTAL, PALETTE, cleanBricks, cleanPhoto, floorPlan, salvage, type AddTo, type BrickReply, type BuildPhoto } from '../../neighbourhood/src/builds.ts';
+import { BIG_LAYERS, BIG_SCALE, GRID, LAYERS, MAX_ADD, MAX_BRICKS, MAX_SIZE, MAX_TOTAL, PALETTE, cleanBricks, cleanPhoto, floorPlan, salvage, type AddTo, type BrickReply, type BuildPhoto } from '../../neighbourhood/src/builds.ts';
 
 interface Env { ANTHROPIC_API_KEY: string; LOMA_MODEL?: string }
 
@@ -61,6 +61,15 @@ The player is standing inside or next to a build on this plot and wants to add s
 - Use at most ${MAX_ADD} bricks, and make it look like the real thing.
 - name: 1 to 3 plain words for what you added, like "Double bed".`;
 
+/** The giant plots on the avenue: the same bricks, but every one is much bigger, for towers. */
+const MASSIVE = `
+
+THIS IS A GIANT PLOT, and it changes the sizes above: every stud is ${(0.4 * BIG_SCALE).toFixed(0)} m and every brick ${(0.48 * BIG_SCALE).toFixed(1)} m tall, so the plot is ${(GRID * 0.4 * BIG_SCALE).toFixed(0)} m square, layers go from 0 to ${BIG_LAYERS - 1}, and a player is only about 1.5 bricks tall. Build something MASSIVE that towers over the street:
+- A tall building (a tower, hotel, office block, apartments) uses 30 to ${BIG_LAYERS} layers; a wide one (a stadium, castle, mall) fills most of the plot. Always far bigger than a house.
+- Hollow: only the outside walls, one stud thick, with bricks ${MAX_SIZE} studs long, about 16 to 20 bricks for each layer, so the whole height fits in ${MAX_BRICKS} bricks. Plan the brick count before you start, and finish the top.
+- Windows are bands or columns of sky blue or navy bricks in the walls (no gaps needed above the ground floor). Make it step in, or change colour, as it goes up, and give it a real top: a flat roof made of ${MAX_SIZE} × ${MAX_SIZE} bricks, a crown, a mast.
+- The way in is a doorway at the front, 3 studs wide and 3 layers high, into an open ground floor. The rules about room sizes and wall heights above are for houses; skip them here.`;
+
 const SCHEMA = {
   type: 'object',
   properties: {
@@ -73,7 +82,7 @@ const SCHEMA = {
 };
 
 /** Ask Claude for a build. Always answers (never throws): a refusal or a failure is part of the reply. */
-export async function makeBricks(env: Env, prompt: string, add?: AddTo, photo?: BuildPhoto): Promise<BrickReply> {
+export async function makeBricks(env: Env, prompt: string, add?: AddTo, photo?: BuildPhoto, big = false): Promise<BrickReply> {
   if (!env.ANTHROPIC_API_KEY) return { ok: false, why: 'failed' };
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   try {
@@ -84,7 +93,7 @@ export async function makeBricks(env: Env, prompt: string, add?: AddTo, photo?: 
       max_tokens: add ? 8000 : 24000,
       // a new build is seen by everyone: medium effort for a detailed, well made build
       output_config: { effort: add ? 'low' : 'medium', format: { type: 'json_schema', schema: SCHEMA } },
-      system: add ? ADD_TO : photo ? NEW_BUILD + FROM_PHOTO : NEW_BUILD,
+      system: add ? ADD_TO : NEW_BUILD + (photo ? FROM_PHOTO : '') + (big ? MASSIVE : ''),
       messages: [{
         role: 'user',
         content: add
@@ -109,12 +118,12 @@ export async function makeBricks(env: Env, prompt: string, add?: AddTo, photo?: 
 
 /** What the Neighbourhood server calls through its BRICKS service binding. */
 export class BrickBuilder extends WorkerEntrypoint<Env> {
-  async build(prompt: string, add?: AddTo, photo?: BuildPhoto): Promise<BrickReply> {
+  async build(prompt: string, add?: AddTo, photo?: BuildPhoto, big?: boolean): Promise<BrickReply> {
     // what the server sent is checked again here before it goes into the request
-    const bricks = add ? cleanBricks(add.bricks, MAX_TOTAL) : null;
+    const bricks = add ? cleanBricks(add.bricks, MAX_TOTAL, BIG_LAYERS) : null;
     const at = add && Array.isArray(add.at) ? add.at.map((v) => (Number.isInteger(v) ? Math.min(GRID - 1, Math.max(0, v)) : 0)) as [number, number] : ([0, 0] as [number, number]);
     const pic = photo && !bricks ? cleanPhoto(`data:${photo.type};base64,${photo.data}`) : null;
     if (pic && !pic.ok) return { ok: false, why: 'failed' };
-    return makeBricks(this.env, String(prompt).slice(0, 200), bricks ? { bricks, at } : undefined, pic?.ok ? { type: pic.type, data: pic.data } : undefined);
+    return makeBricks(this.env, String(prompt).slice(0, 200), bricks ? { bricks, at } : undefined, pic?.ok ? { type: pic.type, data: pic.data } : undefined, big === true);
   }
 }

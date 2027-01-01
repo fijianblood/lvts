@@ -19,7 +19,7 @@ import { WALLS, PROPS, DOORS, TREES, wallSolidRects, barrierRect, barrierBlocksS
 import { PLAN, RAIWAI_TREES, POLE_RUNS, footprint } from './raiwaiPlan.ts';
 import { USP } from './uspCampus.ts';
 import { gameSolids } from './hopClimb.ts';
-import { sunsetSolids } from './sunsetDrive.ts';
+import { avenueSolids } from './avenue.ts';
 import { christmasSolids } from './christmas.ts';
 import { zooSolids } from './zoo.ts';
 import { poolSolids } from './swim.ts';
@@ -119,7 +119,7 @@ export function roamSolids(): StaticWorld {
     rects.push({ x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1 });
   }
   // Hop & Climb and the riddle posts (hopClimb.ts)
-  rects.push(...gameSolids(), ...sunsetSolids(), ...christmasSolids(), ...zooSolids());
+  rects.push(...gameSolids(), ...avenueSolids(), ...christmasSolids(), ...zooSolids());
   const circles: Circle[] = [...arenas];
   for (const t of RAIWAI_TREES) circles.push({ x: t.x, z: t.z, r: (TREE_TRUNK[t.kind] ?? 0.2) * (t.kind === 'palm' ? 1 : t.s) });
   for (const run of POLE_RUNS) for (const [x, z] of run) {

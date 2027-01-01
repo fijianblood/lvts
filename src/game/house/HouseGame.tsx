@@ -21,9 +21,9 @@ import { deliver as towerDeliver, lift as towerLift, cleanTower, TOWER_WHY, FLOO
 import type { LookSpeed } from './engine.ts';
 import { LEVELS, savedQuality, type Quality } from './quality.ts';
 import { useSharedWorld, SHARED, SHARED_CSS, CHAT_MAX, BUILDS_CHANGED, type JoinWho } from './useSharedWorld.ts';
-import { loadMyBuilds, storeMyBuilds, type Build } from './buildZone.ts';
+import { isBigPlot, loadMyBuilds, plotName, storeMyBuilds, type Build } from './buildZone.ts';
 import { WorldPill, ChatFeed, ChatPanel } from './SharedWorld.tsx';
-import { ROOM_FINDER_URL } from './sunsetDrive.ts';
+import { ROOM_FINDER_URL } from './avenue.ts';
 import { raiwaiVehicleFor, type Side } from '../suva/raiwaiLink.ts';
 import { SuvaData } from '../suva/data.ts';
 import type { Menu } from './homeThings.ts';
@@ -340,7 +340,7 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
   const [riddle, setRiddle] = useState<{ index: number; q: string; options: string[] } | null>(null);
   const [riddles, setRiddles] = useState<[number, number]>([0, 6]);
   const [hop, setHop] = useState<{ time: number | null; best: number | null }>({ time: null, best: null });
-  // the USP Room Finder kiosk at the campus (sunsetDrive.ts)
+  // the USP Room Finder kiosk at the campus (avenue.ts)
   const [kiosk, setKiosk] = useState(false);
   // the Noqublox Vote's card, in the polling place (VoteCard.tsx)
   const [voting, setVoting] = useState(false);
@@ -1034,12 +1034,12 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
 
       {/* A Build Zone plot: type what to build, Claude answers with bricks (buildZone.ts) */}
       {phase === 'playing' && buildPlot !== null && !talk && (
-        <div className="hh-shop hh-riddle hh-build" role="dialog" aria-label={`Build plot ${buildPlot + 1}`}>
+        <div className="hh-shop hh-riddle hh-build" role="dialog" aria-label={plotName(buildPlot)}>
           <div className="hh-chores-head">
-            <b>🧱 {buildOn ? `Add to ${buildOn.parent.name}` : `Build plot ${buildPlot + 1}`}</b>
+            <b>🧱 {buildOn ? `Add to ${buildOn.parent.name}` : plotName(buildPlot)}</b>
             <button type="button" className="hh-talk-x" onPointerDown={(e) => { e.stopPropagation(); closeBuild(); }} aria-label="Close">✕</button>
           </div>
-          <p className="hh-riddle-q">{buildOn ? 'What should go right here?' : 'What should we build? Type it, or send a photo of a house or shop.'}</p>
+          <p className="hh-riddle-q">{buildOn ? 'What should go right here?' : isBigPlot(buildPlot) ? 'What MASSIVE building should go here? It can be over 50 m tall. Type it, or send a photo.' : 'What should we build? Type it, or send a photo of a house or shop.'}</p>
           {!buildOn && (
             <div className="hh-build-pic">
               <input ref={picInput} type="file" accept="image/*" hidden onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />
@@ -1052,7 +1052,7 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
             <input className="hh-build-in" value={buildText} maxLength={120} autoFocus disabled={buildBusy} placeholder={buildOn ? 'a bed with a pillow' : buildPic ? 'anything to add? (you can leave this empty)' : 'a bure with a coconut tree'}
               onChange={(e) => setBuildText(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') closeBuild(); }} aria-label="What to build" />
             {!buildPic && <div className="hh-build-ideas">
-              {(buildOn ? ['a bed with a pillow', 'a table and two chairs', 'a wardrobe', 'a TV on a stand', 'a tanoa kava bowl'] : ['a house with a big door', 'a bure with a coconut tree', 'a red fishing boat', 'a lighthouse']).map((t) => (
+              {(buildOn ? ['a bed with a pillow', 'a table and two chairs', 'a wardrobe', 'a TV on a stand', 'a tanoa kava bowl'] : isBigPlot(buildPlot) ? ['a glass skyscraper', 'a giant hotel with balconies', 'a huge castle', 'a tower that steps in'] : ['a house with a big door', 'a bure with a coconut tree', 'a red fishing boat', 'a lighthouse']).map((t) => (
                 <button key={t} type="button" disabled={buildBusy} onClick={() => setBuildText(t)}>{t}</button>
               ))}
             </div>}

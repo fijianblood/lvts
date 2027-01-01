@@ -1,5 +1,5 @@
-// The USP campus, open to visitors: where McFarlane Road ends, it carries on
-// as the campus drive into a paved plaza (a shade shelter with benches, lamp
+// The USP campus, open to visitors, to the side of the avenue (avenue.ts; it stood
+// across the end of the road until Jan 2027): in through its gate to a paved plaza (a shade shelter with benches, lamp
 // posts, a palm in a planter), with paths and a covered walkway to the
 // teaching blocks, and lawns with trees, all inside a low wall. You can walk
 // all round the buildings, not into them.
@@ -8,31 +8,32 @@
 // raiwaiPlan.ts draws the buildings (USP_BUILDINGS) and the trees (USP_TREES).
 import type { Prim, Barrier, Room, XZ } from './layout.ts';
 
-/** The grounds: from the end of McFarlane Road (layout.ts MCFARLANE.x1; a test checks they meet) east. */
-export const USP = { x0: 216, x1: 272, z0: 22.3, z1: 66 };
-/** The USP entrance sign (raiwaiPlan.ts SIGNS) stands on the lawn beside the drive, facing the road. */
-export const USP_SIGN = { x: USP.x0 + 3, z: 34.6 };
-/** The drive in from the road, the footpath beside it, the plaza. */
-const DRIVE = { x0: USP.x0, x1: 236, z0: 22.5, z1: 29 };
-const WALK = { x0: USP.x0, x1: 236, z0: 29, z1: 31.6 };
-const PLAZA = { x0: 236, x1: 256, z0: 24, z1: 44 };
+/** The grounds, south of the avenue. */
+export const USP = { x0: 216, x1: 272, z0: 34, z1: 77.7 };
+/** The gate in its front wall. */
+export const USP_GATE = { x0: 241, x1: 251 };
+/** The USP entrance sign (raiwaiPlan.ts SIGNS) stands on the lawn beside the gate, facing the road. */
+export const USP_SIGN = { x: 230.5, z: 35.6 };
+/** The way in from the avenue's footpath, and the plaza. */
+const WAY_IN = { ...USP_GATE, z0: 31.6, z1: 35.7 };
+const PLAZA = { x0: 236, x1: 256, z0: 35.7, z1: 55.7 };
 
 type Face = 'n' | 's' | 'e' | 'w';
 /** The teaching blocks you can walk round (built by raiwai.ts flats(), with a stair tower 3 m off one end). */
 export const USP_BUILDINGS: { x: number; z: number; face: Face; w: number; d: number; floors: number }[] = [
-  { x: 244, z: 56, face: 'n', w: 28, d: 12, floors: 3 },     // facing the plaza across the covered walkway
-  { x: 264, z: 38, face: 'w', w: 22, d: 12, floors: 3 },     // along the east side, facing the plaza
+  { x: 244, z: 67.7, face: 'n', w: 28, d: 12, floors: 3 },     // facing the plaza across the covered walkway
+  { x: 264, z: 49.7, face: 'w', w: 22, d: 12, floors: 3 },     // along the east side, facing the plaza
 ];
-/** USP's blocks along the north side of McFarlane Road and behind the campus's north wall (seen, not walked round). */
+/** USP's other blocks, beside and behind the campus (seen, not walked into). */
 export const USP_NORTH: { x: number; z: number; face: Face; w: number; d: number; floors: number }[] = [
-  { x: 190, z: 6, face: 's', w: 30, d: 14, floors: 3 },
-  { x: 232, z: 10, face: 's', w: 26, d: 14, floors: 4 },
+  { x: 289, z: 53, face: 'w', w: 30, d: 14, floors: 3 },
+  { x: 232, z: 90, face: 'n', w: 26, d: 14, floors: 4 },
 ];
 /** Trees on the lawns (drawn by the engine; their trunks are solid). */
 export const USP_TREES: { kind: 'mango' | 'palm'; x: number; z: number; s: number }[] = [
-  { kind: 'palm', x: 246, z: 34, s: 8 },                     // in the planter in the plaza
-  { kind: 'mango', x: 224, z: 44, s: 1.1 }, { kind: 'mango', x: 224, z: 58, s: 1.0 }, { kind: 'mango', x: 268, z: 60, s: 1.05 },
-  { kind: 'palm', x: 229, z: 36, s: 7 }, { kind: 'palm', x: 266, z: 52, s: 6.5 },
+  { kind: 'palm', x: 246, z: 45.7, s: 8 },                     // in the planter in the plaza
+  { kind: 'mango', x: 224, z: 55.7, s: 1.1 }, { kind: 'mango', x: 224, z: 69.7, s: 1.0 }, { kind: 'mango', x: 268, z: 71.7, s: 1.05 },
+  { kind: 'palm', x: 229, z: 47.7, s: 7 }, { kind: 'palm', x: 266, z: 63.7, s: 6.5 },
 ];
 
 /** A building's footprint, and its stair tower's (in plan, once turned to face its way). */
@@ -85,21 +86,19 @@ export function uspCampus(y: number, heightAt: (x: number, z: number) => number)
   }
 
   // the entrance sign's plinth (the sign itself is raiwaiPlan.ts SIGNS), facing the road
-  add(box(sign.x - 0.45, y, sign.z - 2.8, sign.x + 0.45, y + 3.6, sign.z + 2.8, 'transparent', true));
-  // kerbs along the drive
-  add(box(DRIVE.x0, y, DRIVE.z1 - 0.1, DRIVE.x1, y + 0.12, DRIVE.z1 + 0.1, '#c9c4b6'));
+  add(box(sign.x - 2.8, y, sign.z - 0.45, sign.x + 2.8, y + 3.6, sign.z + 0.45, 'transparent', true));
 
   // the plaza: a planter with a palm, a shade shelter with benches, lamp posts at the corners
-  add(cyl(246, y, 34, 1.8, 0.5, '#b9b6ae', true, 20), cyl(246, y + 0.5, 34, 1.6, 0.04, '#5b4a3a', false, 20));
+  add(cyl(246, y, 45.7, 1.8, 0.5, '#b9b6ae', true, 20), cyl(246, y + 0.5, 45.7, 1.6, 0.04, '#5b4a3a', false, 20));
   const bench = (x: number, z: number, alongX: boolean) => {
     const [hx, hz] = alongX ? [0.9, 0.22] : [0.22, 0.9];
     add(box(x - hx, y + 0.42, z - hz, x + hx, y + 0.47, z + hz, '#a0703f', true));
     add(alongX ? box(x - hx, y + 0.47, z + hz - 0.05, x + hx, y + 0.85, z + hz, '#a0703f') : box(x + hx - 0.05, y + 0.47, z - hz, x + hx, y + 0.85, z + hz, '#a0703f'));
     for (const s of [-1, 1]) add(alongX ? box(x + s * (hx - 0.1) - 0.04, y, z - hz, x + s * (hx - 0.1) + 0.04, y + 0.42, z + hz, '#3b3f44') : box(x - hx, y, z + s * (hz - 0.1) - 0.04, x + hx, y + 0.42, z + s * (hz - 0.1) + 0.04, '#3b3f44'));
   };
-  bench(249.8, 34, false); bench(242.2, 34, false);                 // either side of the planter
+  bench(249.8, 45.7, false); bench(242.2, 45.7, false);                 // either side of the planter
   // the shelter: open sides, four posts, a teal-edged roof
-  const sx0 = 237.5, sx1 = 243.5, sz0 = 36.5, sz1 = 42.5;
+  const sx0 = 237.5, sx1 = 243.5, sz0 = 48.2, sz1 = 54.2;
   for (const [px, pz] of [[sx0 + 0.3, sz0 + 0.3], [sx1 - 0.3, sz0 + 0.3], [sx0 + 0.3, sz1 - 0.3], [sx1 - 0.3, sz1 - 0.3]]) add(cyl(px, y, pz, 0.1, 2.75, '#f4f3ef', true, 10));
   add(
     box(sx0 - 0.4, y + 2.75, sz0 - 0.4, sx1 + 0.4, y + 2.95, sz1 + 0.4, TEAL),
@@ -124,9 +123,9 @@ export function uspCampus(y: number, heightAt: (x: number, z: number) => number)
     wall([r.x0, r.z0], [r.x1, r.z0]), wall([r.x0, r.z1], [r.x1, r.z1]), wall([r.x0, r.z0], [r.x0, r.z1]), wall([r.x1, r.z0], [r.x1, r.z1]),
   ];
   const barriers: Barrier[] = [
-    // a low wall round the grounds, open only where the road comes in (z 22.3–31.6 on the west side)
-    low([USP.x0, USP.z0], [USP.x1, USP.z0]), low([USP.x1, USP.z0], [USP.x1, USP.z1]),
-    low([USP.x0, USP.z1], [USP.x1, USP.z1]), low([USP.x0, 31.6], [USP.x0, USP.z1]),
+    // a low wall round the grounds, open only at the gate on the avenue
+    low([USP.x0, USP.z0], [USP_GATE.x0, USP.z0]), low([USP_GATE.x1, USP.z0], [USP.x1, USP.z0]), low([USP.x1, USP.z0], [USP.x1, USP.z1]),
+    low([USP.x0, USP.z1], [USP.x1, USP.z1]), low([USP.x0, USP.z0], [USP.x0, USP.z1]),
     // the buildings: walk round them, not through them
     ...USP_BUILDINGS.flatMap((b) => { const f = uspFootprints(b); return [...rect(f.body), ...rect(f.tower)]; }),
   ];
@@ -136,8 +135,7 @@ export function uspCampus(y: number, heightAt: (x: number, z: number) => number)
   const B_PATH = { x0: PLAZA.x1, x1: bFront, z0: B.z - 2, z1: B.z + 2 };
   const area = { ceiling: false, outside: true, ground: true, explore: true } as const;
   const rooms: Room[] = [
-    { id: 'uspdrive', name: 'USP campus', ...DRIVE, floor: 'road', ...area },
-    { id: 'uspwalk', name: 'USP campus', ...WALK, floor: 'concrete', ...area },
+    { id: 'uspgate', name: 'USP campus', ...WAY_IN, floor: 'concrete', ...area },
     { id: 'uspplaza', name: 'USP campus', ...PLAZA, floor: 'concrete', ...area },
     { id: 'usppath1', name: 'USP campus', ...A_PATH, floor: 'concrete', ...area },
     { id: 'usppath2', name: 'USP campus', ...B_PATH, floor: 'concrete', ...area },
