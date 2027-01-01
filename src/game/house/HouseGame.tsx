@@ -24,6 +24,7 @@ import { useSharedWorld, SHARED, SHARED_CSS, CHAT_MAX, BUILDS_CHANGED, type Join
 import { isBigPlot, loadMyBuilds, plotName, storeMyBuilds, type Build } from './buildZone.ts';
 import { WorldPill, ChatFeed, ChatPanel } from './SharedWorld.tsx';
 import { ROOM_FINDER_URL } from './avenue.ts';
+import { DRONE_PARTS, canFit, missing as dronePartsLeft } from './droneField.ts';
 import { raiwaiVehicleFor, type Side } from '../suva/raiwaiLink.ts';
 import { SuvaData } from '../suva/data.ts';
 import type { Menu } from './homeThings.ts';
@@ -252,7 +253,7 @@ function TouchControls({ engine, onPause, onMap, onView, rotated, canJump, work 
 
 /** This device's own Noqu Tower count, when the server can't be reached. */
 const TOWER_LOCAL = 'noqublox-tower-local';
-const WORK_LABEL: Record<'excavator' | 'backhoe' | 'dumper' | 'crane', string> = { excavator: '⛏️ Dig', backhoe: '🪣 Scoop', dumper: '⬆️ Tip', crane: '🪝 Hook' };
+const WORK_LABEL: Record<'excavator' | 'backhoe' | 'dumper' | 'crane' | 'drone', string> = { drone: "🦅 Bird's eye", excavator: '⛏️ Dig', backhoe: '🪣 Scoop', dumper: '⬆️ Tip', crane: '🪝 Hook' };
 
 /** `info`: the link to the page about the game. The game is then on a page of its own (NoqubloxPlayPage) and fills the window. */
 export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'onClick'> } = {}) {
@@ -324,7 +325,7 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
   const [picture, setPicture] = useState<Quality>(savedQuality);
   const [mouse, setMouseState] = useState<{ lock: boolean; speed: LookSpeed }>({ lock: false, speed: 'normal' });
   const setMouse = (o: { lock?: boolean; speed?: LookSpeed }) => { const e = engineRef.current; if (!e) return; e.setMouse(o); setMouseState(e.mouse); if (o.lock && e.state === 'playing') e.requestLock(); };
-  const [machine, setMachine] = useState<'excavator' | 'backhoe' | 'dumper' | 'crane' | null>(null);
+  const [machine, setMachine] = useState<'excavator' | 'backhoe' | 'dumper' | 'crane' | 'drone' | null>(null);
   const [tower, setTower] = useState<TowerState | null>(null);
   const [radioName, setRadioName] = useState<string | null>(() => LIVE[savedStation()]?.name ?? null);
   const [radioOpen, setRadioOpen] = useState(false);
@@ -342,6 +343,8 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
   const [hop, setHop] = useState<{ time: number | null; best: number | null }>({ time: null, best: null });
   // the USP Room Finder kiosk at the campus (avenue.ts)
   const [kiosk, setKiosk] = useState(false);
+  // the drone workbench (droneField.ts)
+  const [bench, setBench] = useState(false);
   // the Noqublox Vote's card, in the polling place (VoteCard.tsx)
   const [voting, setVoting] = useState(false);
   const [parties, setParties] = useState(false);
@@ -495,6 +498,8 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
     return () => window.removeEventListener('keydown', onKey);
   }, [menu, clothes, pickMenu, closeClothes]);
   useEffect(() => { if (phase !== 'playing') { if (menu) pickMenu(-1); if (clothes) closeClothes(null); } }, [phase, menu, clothes, pickMenu, closeClothes]);
+  const closeBench = useCallback(() => { setBench(false); engineRef.current?.setUiOpen(false); }, []);
+  useEffect(() => { if (bench && phase !== 'playing') closeBench(); }, [bench, phase, closeBench]);
   const closeKiosk = useCallback(() => {
     setKiosk(false);
     engineRef.current?.setUiOpen(false);
@@ -657,6 +662,9 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
           onSleep: (on) => setAsleep(on),
           onParties: () => { setShop(null); setPromo(null); setParties(true); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); },
           onVote: () => { setShop(null); setPromo(null); setVoting(true); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); },
+          onDroneBench: () => { setShop(null); setPromo(null); setKiosk(false); setBench(true); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); },
+          // (read from the device: this is called long after the page drew)
+          onDroneBump: () => { const w = loadWardrobe(); changeWardrobe({ ...w, worn: w.worn.filter((id) => id !== 'drone-props') }); },
           onKiosk: () => { setShop(null); setPromo(null); setKiosk(true); engineRef.current?.setUiOpen(true); if (document.pointerLockElement) document.exitPointerLock(); },
           onChores: (c) => setChores(c),
           onWork: (w) => setWork(w),
@@ -1068,6 +1076,34 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
 
       {phase === 'playing' && parties && !talk && <PartyCard onClose={closeParties} />}
       {phase === 'playing' && voting && !talk && <VoteCard onClose={closeVote} />}
+
+      {/* The drone workbench: buy each part with stars you've earned, then fit it yourself (droneField.ts) */}
+      {phase === 'playing' && bench && !talk && (
+        <div className="hh-shop" role="dialog" aria-label="Build your drone">
+          <div className="hh-chores-head">
+            <b>🛸 Build your drone</b>
+            <button type="button" className="hh-talk-x" onPointerDown={(e) => { e.stopPropagation(); closeBench(); }} aria-label="Close">✕</button>
+          </div>
+          <p className="hh-chores-note">{dronePartsLeft(wardrobe.worn).length ? <>Get each part with your stars, then fit it. You have <b>{wallet(chores?.stars ?? 0, wardrobe)} ⭐</b>.</> : <b>Every part is on. Go to the controls by the landing pad and fly it!</b>}</p>
+          <ul className="hh-chore-list">
+            {DRONE_PARTS.map((part) => {
+              const it = shopItems('drones').find((i) => i.id === part.id)!;
+              const owned = wardrobe.owned.includes(it.id), on = wardrobe.worn.includes(it.id);
+              const short = !owned && wallet(chores?.stars ?? 0, wardrobe) < it.price, wait = owned && !on && !canFit(wardrobe.worn, it.id);
+              return (
+                <li key={it.id}>
+                  <span className="hh-chore-emoji">{it.emoji}</span>
+                  <span className="hh-chore-text"><b>{it.name}</b><small>{wait ? (it.id === 'drone-props' ? 'Fit the motors first. ' : 'Fit the frame first. ') : ''}{part.does}</small></span>
+                  <button type="button" className="hh-star-buy" disabled={short || wait || on}
+                    onPointerDown={(e) => { e.stopPropagation(); if (!on && !wait && !short) changeWardrobe(owned ? toggleWear(wardrobe, it.id) : buy(wardrobe, it.id, chores?.stars ?? 0)); }}>
+                    {on ? '✓ Fitted' : owned ? '🔧 Fit it' : `${it.price} ⭐`}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
 
       {/* The USP Room Finder kiosk: Samuel Ganey Tubuna's 3D campus map, on his own site */}
       {phase === 'playing' && kiosk && !talk && (

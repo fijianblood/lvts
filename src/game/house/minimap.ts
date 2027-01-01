@@ -6,6 +6,7 @@ import { LOOKOUT } from './towers.ts';
 import { GARDEN_CITY } from './gardenCity.ts';
 import { USP } from './uspCampus.ts';
 import { AVENUE, BIG_CORNERS, LANES } from './avenue.ts';
+import { FACTORY, FIELD, RUNWAY } from './droneField.ts';
 import { BIG_SIZE } from '../../../workers/neighbourhood/src/builds.ts';
 import { DAMODAR_CITY } from './damodarCity.ts';
 import { SHOP_SPOTS, shopBox } from './neighbourhood.ts';
@@ -14,7 +15,7 @@ import { PARKED } from './layout.ts';
 import type { OBB } from './collision.ts';
 
 /** The map covers the compound and the part of Raiwai you can walk (McFarlane Road, the side road, Garden City, the USP campus). */
-const B = { x0: -64.0, x1: AVENUE.x1, z0: -60.0, z1: Math.max(42, (GARDEN_CITY?.z1 ?? 0) + 2, USP.z1 + 2, (DAMODAR_CITY?.z1 ?? 0) + 2) };
+const B = { x0: -64.0, x1: AVENUE.x1, z0: -112.0, z1: Math.max(42, (GARDEN_CITY?.z1 ?? 0) + 2, USP.z1 + 2, (DAMODAR_CITY?.z1 ?? 0) + 2) };
 /** The big map in the hunt shows just the compound. */
 const HUNT_FRAME = { x0: -4.0, x1: 17.0, z0: -15.0, z1: 24.5 };
 const PPM = 8;               // base-map pixels per metre (the map is ~340 m by 110 m, so this keeps its canvases to ~2.4 Mpx)
@@ -118,6 +119,7 @@ export class Minimap {
     rect(W.x0, W.z1 - 6, W.x1, W.z1, '#f2e2b8');                                          // the beach before the sea
     rect(MCFARLANE.x0 - 90, MCFARLANE.z0, WORLD_EDGE.x1, 29, INK.road);                     // McFarlane Road, and the avenue
     for (const l of LANES) rect(l.x0, l.z0, l.x1, l.z1, INK.road);
+    rect(FIELD.x0, FIELD.z0, FIELD.x1, FIELD.z1, INK.concrete); rect(RUNWAY.x0, RUNWAY.z0, RUNWAY.x1, RUNWAY.z1, INK.road); rect(FACTORY.x0, FACTORY.z0, FACTORY.x1, FACTORY.z1, '#2f6fed');
     for (const p of BIG_CORNERS) rect(p.x0, p.z0, p.x0 + BIG_SIZE, p.z0 + BIG_SIZE, '#c9ccd0');
     rect(SIDE_ROAD.x0, SIDE_ROAD.z0, SIDE_ROAD.x1, MCFARLANE.z0, INK.road);
     const ink: Partial<Record<string, string>> = { church: '#f4f3ef', pool: '#7fcfe3', field: '#9fd18a', teal: '#2fbf9f', masjid: '#2a9d99', campus: '#ecebe6', temple: '#e8a33b', shed: '#b4babd', arena: '#d6d3cc' };

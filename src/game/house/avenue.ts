@@ -6,8 +6,8 @@ import { BIG_SIZE, BIG_PLOT_COUNT } from '../../../workers/neighbourhood/src/bui
 
 /** The new stretch of road, and where the trees along it start (on the old stretch). */
 export const AVENUE = { x0: 216, x1: 300, treesFrom: 158 };
-/** The block of giant plots: levelled to the road, easing back up to the hill over LEVEL_EASE metres round it. */
-export const BLOCK = { x0: 180, x1: 300, z0: -60, z1: 22.5 };
+/** The block of giant plots, and the drone airfield behind it (droneField.ts): levelled to the road, easing back up to the hill over LEVEL_EASE metres round it. */
+export const BLOCK = { x0: 180, x1: 300, z0: -110, z1: 22.5 };
 export const LEVEL_EASE = 20;
 /** 1 in the block, easing to 0 round it: how much the hill is levelled there. */
 export function levelled(x: number, z: number): number {
@@ -24,6 +24,8 @@ if (BIG_CORNERS.length !== BIG_PLOT_COUNT) throw new Error('BIG_CORNERS and BIG_
 export const LANES = [
   { id: 'lane1', x0: 215.5, x1: 221.5, z0: -18.5, z1: 22.5 }, { id: 'lane2', x0: 258.5, x1: 264.5, z0: -18.5, z1: 22.5 },
   { id: 'backlane', x0: 182, x1: 299, z0: -25, z1: -18.5 },
+  // and on past the back row to the drone airfield
+  { id: 'lane3', x0: 215.5, x1: 221.5, z0: -63, z1: -25 }, { id: 'lane4', x0: 258.5, x1: 264.5, z0: -63, z1: -25 },
 ];
 
 /** The USP Room Finder kiosk, by the campus's gate (it opens Samuel Ganey Tubuna's 3D campus map, on his own site). */

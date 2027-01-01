@@ -14,6 +14,7 @@
 // the way out.
 
 import { AVENUE, LANES, levelled } from './avenue.ts';
+import { droneField } from './droneField.ts';
 import { GENERATOR } from './fixit.ts';
 import { SHOP_ROW } from './shops.ts';
 import { GARDEN_CITY, gardenCity } from './gardenCity.ts';
@@ -444,6 +445,8 @@ const GC = gardenCity(ROAD_Y);
 RAMPS.push(...GC.ramps);
 PLATFORMS.push(...GC.platforms);
 UPPER_FLOORS.push(...GC.upper);
+/** The drone airfield behind the giant plots (droneField.ts). */
+const DRONES = droneField(ROAD_Y);
 /** The USP campus, open to visitors beside the avenue (uspCampus.ts). */
 const CAMPUS = uspCampus(ROAD_Y, heightAt);
 /** Damodar City, the shopping centre across the road from the gate (damodarCity.ts). */
@@ -512,6 +515,8 @@ export const ROOMS: Room[] = [
   ...GC.rooms,
   // the USP campus: its gate, plaza, paths and lawns
   ...CAMPUS.rooms,
+  // the drone airfield: the runway, the factory and the tarmac round them
+  ...DRONES.rooms,
   // Damodar City: the way in, the car park, the walkway, inside BSP
   ...DC.rooms,
   // inside the shops along McFarlane Road
@@ -1060,6 +1065,7 @@ PROPS.push(
   ...GC.props,
   // the USP campus: the plaza's planter, shelter, benches and lamps, the covered walkway, solid tree trunks
   ...CAMPUS.props,
+  ...DRONES.props,
   // Damodar City: its sign, car park, shops, BSP and the cinema
   ...DC.props,
   // the shops along McFarlane Road: their walls, windows, insides and LvTS plaques

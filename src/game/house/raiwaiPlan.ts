@@ -135,7 +135,7 @@ export const ROAD_LABELS = [
   { text: 'McFarlane Road', x: 70, z: 25.8 },
   { text: 'McFarlane Road', x: 170, z: 25.8 },
   ...(GARDEN_CITY ? [{ text: 'Garden City', x: (GARDEN_CITY.x0 + GARDEN_CITY.x1) / 2, z: 37 }] : []),
-  { text: 'USP', x: 246, z: 58 }, { text: 'Giant plots', x: 240, z: -21.7 }, { text: 'McFarlane Road', x: 270, z: 25.8 },
+  { text: 'USP', x: 246, z: 58 }, { text: 'Giant plots', x: 240, z: -21.7 }, { text: 'Noqu Drones', x: 244, z: -76 }, { text: 'McFarlane Road', x: 270, z: 25.8 },
   ...(DAMODAR_CITY ? [{ text: 'Damodar City', x: (DAMODAR_CITY.in0 + DAMODAR_CITY.in1) / 2, z: 47 }] : []),
   { text: 'Side road', x: (SIDE_ROAD.x0 + SIDE_ROAD.x1) / 2, z: -14, vertical: true },
   { text: LOMA.name, x: (LOMA.x0 + LOMA.x1) / 2, z: LOMA.z1 - 1.2 },

@@ -70,6 +70,8 @@ import { SUVA_PLOTS } from './suvaPlots.ts';
 import { waterAt, sinkAt, inSea, SEA, SEA_CROSSINGS, LAGOONS, BEACH, SWIM_SPEED } from './swim.ts';
 import { isFestive, treeUp, TREE, TREE_H, TREE_R, ARCH as XMAS_ARCH, GATE_LIGHTS, PALMS as XMAS_PALMS } from './christmas.ts';
 import { AVENUE, KIOSK } from './avenue.ts';
+import { BENCH, CONTROLS, DOORWAY, FACTORY, FIELD, FLY, PAD, batteryLeft, flyStep, missing, overPad, type Flight } from './droneField.ts';
+import { droneModel, showParts, type DroneModel } from './droneModel.ts';
 import { COLUMNS, columnTop, columnRect, START, SPINNER, spinnerAngle, spinnerHits, ARCH, inPool, POOL, GROUND, RIDDLES, RIDDLE_POSTS, POST_BRICKS, RIDDLE_WAIT, shuffleAnswers, fijiDay, riddlesForDay, postRiddle, cleanRiddles, readProgress, HARD_STARS, type Column, type Riddle } from './hopClimb.ts';
 /** The beds at home (layout.ts bed()): the kids' two, bedroom 3's and the main bedroom's (x, z of the mattress's middle). */
 const BEDS: [number, number, number][] = [[6.95, 0.15, 0], [8.85, 0.15, 0], [9.9, -2.45, 0], [8.0, -6.45, 0], [(TREE_BED.x0 + TREE_BED.x1) / 2, (TREE_BED.z0 + TREE_BED.z1) / 2, TREEHUT.up]];
@@ -141,6 +143,9 @@ export interface EngineCallbacks extends ChoreCallbacks {
   onVote?: () => void;
   /** You pressed E in the Election House (electionHouse.ts): the list of parties. */
   onParties?: () => void;
+  /** You pressed E at the drone workbench; and a hard bump shook your drone's propellers loose. */
+  onDroneBench?: () => void;
+  onDroneBump?: () => void;
   /** You pressed E at the USP Room Finder kiosk. */
   onKiosk?: () => void;
   /** You went to sleep (true) and woke up in the morning (false): the game dims the screen meanwhile. */
@@ -148,7 +153,7 @@ export interface EngineCallbacks extends ChoreCallbacks {
   /** You pressed E at a Build Zone plot's sign. */
   onBuildPlot?: (plot: number) => void;
   /** You got into (or out of) a site machine or the tower crane: the game shows its work button (Q). */
-  onMachine?: (kind: 'excavator' | 'backhoe' | 'dumper' | 'crane' | null) => void;
+  onMachine?: (kind: 'excavator' | 'backhoe' | 'dumper' | 'crane' | 'drone' | null) => void;
   /** Noqu Tower: a truckload tipped, or a pallet put on top. The game tells the server (or keeps count itself offline). */
   onTowerWork?: (what: 'deliver' | 'lift') => Promise<{ ok: boolean; tower?: TowerState; error?: string; made?: string }>;
   /** Noqu Tower's count changed (for the HUD). */
@@ -577,7 +582,7 @@ interface Item {
   golden: boolean; taken: boolean; seen: boolean; phase: number; base: number;
 }
 interface Burst { mesh: THREE.InstancedMesh; vel: THREE.Vector3[]; t: number }
-type FocusKind = 'home' | 'door' | 'window' | 'poster' | 'npc' | 'shop' | 'promo' | 'seat' | 'pew' | 'pray' | 'vehicle' | 'ride' | 'riddle' | 'vote' | 'parties' | 'kiosk' | 'plot' | 'buildhere' | 'bed' | 'fix' | 'generator' | 'pet' | 'crane' | ChoreFocus;
+type FocusKind = 'home' | 'door' | 'window' | 'poster' | 'npc' | 'shop' | 'promo' | 'seat' | 'pew' | 'pray' | 'vehicle' | 'ride' | 'riddle' | 'vote' | 'parties' | 'kiosk' | 'plot' | 'buildhere' | 'bed' | 'fix' | 'generator' | 'pet' | 'crane' | 'bench' | 'controls' | ChoreFocus;
 
 const HOP_BEST = 'noqublox-hop-best';
 
@@ -632,6 +637,9 @@ export class HouseEngine {
   private job: { car: number; kind: 'excavator' | 'backhoe' | 'dumper'; t0: number; dur: number; swing: number; done: () => void } | null = null;
   /** Working the tower crane: where the jib points, the trolley's reach, the hook's height, whether it carries a pallet, and the hook going down or up. */
   private craneOn = false;
+  /** Your drone (droneField.ts): in the air, with where you stand at the controls meanwhile; its model; and the view straight down. */
+  private flying: (Flight & { from: [number, number]; yaw0: number; birdsEye: boolean; hop: number; bumpAt: number }) | null = null;
+  private drone?: DroneModel;
   private craneS = { slew: Math.PI * 0.62, reach: 14, hookY: 0, carrying: false, move: null as null | { t0: number; dur: number; from: number; to: number; then: () => void } };
   /** Every build plot: the Build Zone's six, then (once the real Suva has loaded) the ones out in Suva (suvaBuild.ts). */
   private plots: Plot[] = [...PLOTS];
@@ -925,6 +933,7 @@ export class HouseEngine {
     this.buildCars();
     this.buildGames();
     this.buildKiosk();
+    this.buildDrones();
     if (isFestive(new Date())) this.buildChristmas();
     this.buildNewYearSign();
     // the zoo
@@ -2442,6 +2451,7 @@ export class HouseEngine {
     this.zone.visible = explore;
     this.site.root.visible = explore;
     if (!explore && this.craneOn) this.leaveCrane();
+    if (!explore && this.flying) this.landDrone();
   }
   get gameMode(): GameMode { return this.mode; }
 
@@ -2473,6 +2483,7 @@ export class HouseEngine {
   /** Where you are, for the shared world: [x, feet height, z, facing]. */
   netPos(): number[] {
     if (this.driving >= 0) { const c = this.cars[this.driving]; return [c.x, c.y, c.z, c.yaw, poseForVehicle(this.driving)]; }
+    if (this.flying) return [this.flying.from[0], this.floorY, this.flying.from[1], this.flying.yaw0, 0];   // friends see you standing at the controls
     if (this.riding) return [...this.riding.at];   // the world keeps a passenger where the vehicle is
     const p = this.poseNow();
     return [this.pos[0], this.floorY, this.pos[1], this.seat ? this.seat.yaw : this.yaw, ...(p ? [p] : [])];
@@ -2484,6 +2495,7 @@ export class HouseEngine {
   /** What you've put on from the star shops (starShop.ts): on your figure, and on every car and pickup. */
   setWorn(worn: string[]) {
     this.worn = [...worn];
+    if (!this.flying) this.parkDrone();
     if (this.player) dressFigure(this.player, this.worn);
     for (const c of this.cars) if (c.spec.kind !== 'bus') {
       dressCar(c.model, this.worn);
@@ -3076,6 +3088,7 @@ export class HouseEngine {
   work() {
     if (this.state !== 'playing' || this.mode !== 'explore') return;
     if (this.craneOn) { this.craneHook(); return; }
+    if (this.flying) { this.flying.birdsEye = !this.flying.birdsEye; this.hint(this.flying.birdsEye ? "🦅 Bird's-eye view: straight down. Q to look ahead again." : '🛸 Looking ahead.'); return; }
     if (this.driving < 0 || this.job) return;
     const i = this.driving, c = this.cars[i], kind = c.spec.kind;
     if (kind !== 'excavator' && kind !== 'backhoe' && kind !== 'dumper') return;
@@ -3126,6 +3139,90 @@ export class HouseEngine {
     this.vel = [0, 0];
     this.cb.onMachine?.('crane');
     this.hint('🏗️ Tower crane: A and D (or the stick) turn it, W and S move the hook in and out, Q hooks a pallet or sets it down on the tower. E to step away.');
+  }
+
+  // ── your drone (droneField.ts) ──────────────────────────────────────────
+  private buildDrones() {
+    this.drone = droneModel();
+    this.avenue.add(this.drone.root);
+    const sign = new THREE.MeshStandardMaterial({ map: this.tex(T.canvasTexture(1024, 128, (c, w, h) => { c.fillStyle = '#2f6fed'; c.fillRect(0, 0, w, h); c.fillStyle = '#ffffff'; c.font = '900 92px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('NOQU DRONES', w / 2, h / 2 + 4); })), roughness: 0.4, emissive: '#2f6fed', emissiveIntensity: 0.12 });
+    for (const [z, turn] of [[FACTORY.z1 + 0.06, 0], [FACTORY.z0 - 0.06, Math.PI]] as const) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(DOORWAY.x1 - DOORWAY.x0, (DOORWAY.x1 - DOORWAY.x0) / 8), sign);
+      m.position.set((DOORWAY.x0 + DOORWAY.x1) / 2, ROAD_Y + 6, z);
+      m.rotation.y = turn;
+      this.avenue.add(m);
+    }
+    this.parkDrone();
+  }
+  /** On the workbench while you're building it; out on the pad once every part is on. */
+  private parkDrone() {
+    const d = this.drone;
+    if (!d) return;
+    showParts(d, this.worn);
+    d.root.rotation.set(0, 0, 0);
+    if (missing(this.worn).length) d.root.position.set(BENCH.x - 0.7, ROAD_Y + 1.05, BENCH.z); else d.root.position.set(PAD.x, ROAD_Y + 0.08, PAD.z);
+  }
+  private launchDrone() {
+    const need = missing(this.worn);
+    if (need.length) { this.hint(`🔧 Your drone still needs: ${need.map((p) => p.name.toLowerCase()).join(', ')}. Get them and fit them at the workbench in the Noqu Drones factory.`); return; }
+    if (this.seat) this.standUp();
+    this.flying = { x: PAD.x, y: ROAD_Y + 1.5, z: PAD.z, vx: 0, vy: 4, vz: 0, t: 0, from: [...this.pos], yaw0: this.yaw, birdsEye: false, hop: 0, bumpAt: -9 };
+    this.vel = [0, 0];
+    this.cb.onMachine?.('drone');
+    this.sfx.golden();
+    this.hint(this.opts.touch ? '🛸 You\'re flying! Left thumb flies, right thumb looks. Look up or down and push forward to climb or dive, ⬆️ to rise. ✋ brings it home.' : "🛸 You're flying! W A S D to fly where you look, Space up, Shift down, Q for the bird's-eye view, E to bring it home.");
+  }
+  private landDrone(say?: string) {
+    const f = this.flying;
+    if (!f) return;
+    this.flying = null;
+    this.pos = [...f.from];
+    this.yaw = f.yaw0; this.pitch = 0;
+    this.vel = [0, 0];
+    this.cb.onMachine?.(null);
+    this.parkDrone();
+    if (say) this.hint(say);
+  }
+  /** Is there something solid where the drone is? Players' builds by their bricks; other buildings up to about their height. */
+  private droneHits(x: number, y: number, z: number): boolean {
+    for (const [i, p] of this.plots.entries()) {
+      const b = this.plotBuilds[i];
+      if (!b || !onPlot(p, x, z, 0.5)) continue;
+      const s = p.scale ?? 1, [u, v] = toPlot(p, x, z), pad = 0.4 / s, h = (y - (p.y ?? ZONE_Y)) / s;
+      if (b.build.bricks.some((k) => { const r = localBrickBox(k); return u > r.x0 - pad && u < r.x1 + pad && v > r.z0 - pad && v < r.z1 + pad && h > r.y0 - pad && h < r.y1 + pad; })) return true;
+    }
+    const up = y - heightAt(x, z);
+    if (up < 7.5 && !beyondEdge(x, z) && blocked([x, z], 0.45, this.solid, [], y)) return true;
+    return up < 9 && !!this.suvaPush(x, z, 0.45);
+  }
+  private stepDrone(dt: number, fwd: number, side: number) {
+    const f = this.flying!, k = this.keys;
+    f.hop = Math.max(0, f.hop - dt);
+    const up = (k.has('Space') || f.hop > 0 ? 1 : 0) - (k.has('ShiftLeft') || k.has('ShiftRight') ? 1 : 0);
+    const n = flyStep(f, { fwd: Math.max(-1, Math.min(1, fwd)), side: Math.max(-1, Math.min(1, side)), up, yaw: this.yaw, pitch: f.birdsEye ? 0 : this.pitch }, heightAt(f.x, f.z), PAD, dt);
+    if (this.droneHits(n.x, n.y, n.z)) {
+      const hard = Math.hypot(f.vx, f.vy, f.vz) > FLY.crash;
+      // bounce off it; hard enough and a propeller works loose
+      Object.assign(f, { vx: -f.vx * 0.5, vy: Math.max(2, -f.vy * 0.5), vz: -f.vz * 0.5, t: n.t });
+      if (this.time - f.bumpAt > 1) this.sfx.boing();
+      f.bumpAt = this.time;
+      if (hard) { this.landDrone('💥 Bump! The propellers came loose, and your drone is back on the workbench. Fit them again to fix it (no stars needed).'); this.cb.onDroneBump?.(); return; }
+    } else Object.assign(f, n);
+    this.pos = [f.x, f.z];
+    this.vel = [0, 0];
+    if (batteryLeft(f) <= 0) this.landDrone('🔋 Battery empty: your drone flew itself home. It is charged and ready to go again.');
+  }
+  /** Where the drone is drawn, leaning into its flight, and the camera: behind it, or looking straight down from it. */
+  private placeDroneCam(dt: number) {
+    const f = this.flying!, d = this.drone!.root;
+    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), ahead = (-f.vx * sin - f.vz * cos) / FLY.speed, across = (f.vx * cos - f.vz * sin) / FLY.speed;
+    d.position.set(f.x, f.y, f.z);
+    d.rotation.set(-ahead * 0.35, this.yaw, -across * 0.35, 'YXZ');
+    for (const [i, s] of this.drone!.spin.entries()) s.rotation.y += dt * 45 * (i === 0 || i === 3 ? 1 : -1);
+    if (f.birdsEye) { this.camera.position.set(f.x, f.y - 0.1, f.z); this.camera.rotation.set(-Math.PI / 2 + 0.001, this.yaw, 0); d.visible = false; return; }
+    d.visible = true;
+    const back = 4.6, flat = Math.cos(this.pitch);
+    this.camera.position.set(f.x + sin * back * flat, Math.max(heightAt(f.x, f.z) + 0.3, f.y + 1.5 - Math.sin(this.pitch) * back), f.z + cos * back * flat);
   }
   private leaveCrane() {
     this.craneOn = false;
@@ -3846,6 +3943,7 @@ export class HouseEngine {
 
   /** Jump (Space, or the jump button). Not in the air already, and not the baby (she crawls). Exploring, you jump higher: over fences and walls. */
   jump() {
+    if (this.flying) { this.flying.hop = 0.7; return; }
     if (this.state !== 'playing' || this.driving >= 0 || this.riding) return;
     if (this.seat) { this.standUp(); return; }
     if (this.air || this.char.crawl || this.swimming) return;
@@ -3933,7 +4031,7 @@ export class HouseEngine {
   // ── the pets (pets.ts, petPals.ts) ───────────────────────────────────────
   private stepPets(dt: number) {
     if (!this.pals) return;
-    const away = this.driving >= 0 || !!this.riding || this.craneOn;
+    const away = this.driving >= 0 || !!this.riding || this.craneOn || !!this.flying;
     const speed = dt > 0 ? Math.min(45, Math.hypot(this.pos[0] - this.petFrom[0], this.pos[1] - this.petFrom[1]) / dt) : 0;
     this.petFrom = [this.pos[0], this.pos[1]];
     this.pals.step(dt, { pos: this.pos, floor: this.floorY, yaw: this.yaw, speed, away, swimming: this.swimming, world: this.solid, bodies: () => this.shutDoorBodies() });
@@ -3947,7 +4045,7 @@ export class HouseEngine {
   callPets() {
     if (this.state !== 'playing' || !this.pals || this.talkingTo !== null) return;
     if (this.pals.talking >= 0) { this.closePet(); return; }
-    if (this.driving >= 0 || this.riding || this.craneOn) { this.notice('🐾 Your pets are riding along. Get out to talk to them.'); return; }
+    if (this.driving >= 0 || this.riding || this.craneOn || this.flying) { this.notice('🐾 Your pets are riding along. Get out to talk to them.'); return; }
     const far = (i: number) => Math.hypot(this.pals!.pals[i].at[0] - this.pos[0], this.pals!.pals[i].at[2] - this.pos[1]);
     const near = this.pals.pals.map((_, i) => i).filter((i) => this.pals!.pals[i].mode !== 'home' || far(i) < 6).sort((a, b) => far(a) - far(b))[0];
     if (near === undefined) { this.notice('🐾 No pets with you yet. Loma is on her perch by the driveway, and Bingo, Snowy and Kitty are behind the house. Walk up and say hello!'); return; }
@@ -4211,9 +4309,12 @@ export class HouseEngine {
   /** Use whatever you are looking at: a door, a window or the poster. */
   interact() {
     if (this.state === 'playing' && this.craneOn) { this.leaveCrane(); return; }
+    if (this.state === 'playing' && this.flying) { const on = overPad(this.flying.x, this.flying.z); this.sfx.pickup(); this.landDrone(on ? '🛬 Perfect landing, right on the pad!' : '🏠 Your drone flew itself home to the pad.'); return; }
     if (this.state !== 'playing' || !this.focus) return;
     const f = this.focus;
     if (f.kind === 'crane') { this.enterCrane(); this.sfx.pickup(); return; }
+    if (f.kind === 'bench') { this.cb.onDroneBench?.(); this.sfx.pickup(); return; }
+    if (f.kind === 'controls') { this.launchDrone(); return; }
     if (this.riding) { this.alight(); return; }
     if (f.kind === 'home') { this.homeOutcome(this.home.state.use(f.index, this.time)); return; }
     if (f.kind === 'vehicle' && f.index === this.fixit.broken) { this.notice("It won't start! Fix the engine first: stand by the bonnet. 🔧"); return; }
@@ -4679,8 +4780,9 @@ export class HouseEngine {
       const fwd = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + this.touchMove[1];
       const side = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + this.touchMove[0];
       const run = this.running || k.has('ShiftLeft') || k.has('ShiftRight');
-      if (this.craneOn || this.driving >= 0 || this.riding) this.turning = 0;
+      if (this.craneOn || this.flying || this.driving >= 0 || this.riding) this.turning = 0;
       if (this.craneOn) this.stepCrane(dt, fwd, side);
+      else if (this.flying) this.stepDrone(dt, fwd, side);
       else if (this.driving >= 0) this.stepDrive(dt, this.job?.car === this.driving ? 0 : fwd, this.job?.car === this.driving ? 0 : side);
       else if (this.riding) this.stepRide();
       else {
@@ -4736,14 +4838,14 @@ export class HouseEngine {
       }
       if (this.started && this.mode === 'hunt') this.elapsed += dt;
 
-      const room = roomAtLevel(this.pos[0], this.pos[1], this.floorY);
+      const room = this.flying ? null : roomAtLevel(this.pos[0], this.pos[1], this.floorY);
       if (room?.area && !this.visited.has(room.id)) {
         this.visited.add(room.id);
         this.cb.onRooms?.(this.visited.size, this.areaTotal);
       }
 
-      this.checkPickups();
-      if (this.mode === 'explore' && this.driving < 0 && !this.riding) this.stepGames(dt);
+      if (!this.flying) this.checkPickups();
+      if (this.mode === 'explore' && this.driving < 0 && !this.riding && !this.flying) this.stepGames(dt);
       if (this.sleepUntil >= 0 && this.time > this.sleepUntil) {
         this.sleepUntil = -1;
         this.clockShift += shiftTo(Date.now() + this.clockShift, WAKE_HOUR);
@@ -4756,7 +4858,7 @@ export class HouseEngine {
       if (night && !this.nightTold && this.timeOverride === undefined && this.sleepUntil < 0) this.notice('🌙 Night time! Sleep in a bed at home to skip it, or stay up: morning comes in 5 minutes.');
       this.nightTold = night;
       if (this.mode === 'explore' && this.xmasLights.length) this.stepChristmas();
-      this.chores.update(dt, this.pos);
+      this.chores.update(dt, this.flying ? this.flying.from : this.pos);
       this.stepHome(dt);
       if (room?.id === 'treehouse' && !this.lookedOut) {
         // the treehouse's reward: from up here you can see the whole compound
@@ -4780,7 +4882,7 @@ export class HouseEngine {
     // the floor under you (or what you're standing on): ease toward it so stairs and slopes feel smooth;
     // in the air, gravity until you land; walk off the edge of something and you drop
     // (on a swing, the swing holds you up)
-    if (this.driving < 0 && !this.riding) {
+    if (this.driving < 0 && !this.riding && !this.flying) {
     // in the pool or the sea (swim.ts): you sink to your shoulders, your head above the water
     const water = this.mode === 'explore' ? waterAt(this.pos[0], this.pos[1]) : null;
     if ((water !== null) !== this.swimming) {
@@ -5013,6 +5115,7 @@ export class HouseEngine {
     // the beds at home, at night: sleep till morning
     if (this.driving < 0 && !this.riding && isNight(this.hourNow) && this.sleepUntil < 0) BEDS.forEach(([bx, bz, by], i) => { if (Math.abs(by - this.floorY) < 1) consider('bed', i, bx, bz, 2.1, 1.2); });   // at night sleeping comes before making the bed
     if (this.mode === 'explore' && this.driving < 0) this.plots.forEach((p, i) => consider('plot', i, p.sign.x, p.sign.z, 2.4, 0.4));
+    if (this.mode === 'explore' && this.driving < 0 && !this.riding && !this.flying) { consider('bench', 0, BENCH.x + 1.2, BENCH.z, 2.6, 0.5); consider('controls', 0, CONTROLS.x, CONTROLS.z, 2.4, 0.5); }
     if (this.mode === 'explore' && this.driving < 0 && !this.riding && !this.craneOn) consider('crane', 0, CRANE_BOX.x, CRANE_BOX.z, 2.2, 0.4);
     // standing on a plot with a build (inside a house…): add something right here
     const onPlot = this.mode === 'explore' && this.driving < 0 ? this.plotHere() : -1;
@@ -5044,6 +5147,8 @@ export class HouseEngine {
     }
     if (b?.kind === 'riddle') text = `${key} · Read the riddle`;
     if (b?.kind === 'home') text = this.home.state.prompt(b.index, key);
+    if (b?.kind === 'bench') text = `${key} · Build your drone`;
+    if (b?.kind === 'controls') text = missing(this.worn).length ? `${key} · Drone controls` : `${key} · Fly your drone 🛸`;
     if (b?.kind === 'kiosk') text = `${key} · USP Room Finder (3D campus map)`;
     if (b?.kind === 'bed') text = `${key} · Sleep till morning 💤`;
     if (b?.kind === 'fix') text = `${key} · Fix the ${this.cars[b.index]?.spec.name ?? 'car'}'s engine 🔧 (+${FIX_STARS} ⭐)`;
@@ -5052,6 +5157,7 @@ export class HouseEngine {
     if (b?.kind === 'parties') text = `${key} · See all the registered parties`;
     if (b?.kind === 'vote') text = `${key} · Vote here 🗳️`;
     if (b?.kind === 'crane') text = `${key} · Work the tower crane 🏗️`;
+    if (this.flying) text = `🛸 ${Math.round(this.flying.y - heightAt(this.flying.x, this.flying.z))} m up · 🔋 ${Math.ceil(batteryLeft(this.flying) * 100)}% · ${key} ${overPad(this.flying.x, this.flying.z) ? 'land' : 'bring it home'}`;
     if (this.craneOn) text = `Tower crane · ${this.opts.touch ? 'stick' : 'A D'} turn · ${this.opts.touch ? 'stick' : 'W S'} hook in and out · Q hook · ${key} step away`;
     if (b?.kind === 'buildhere') text = `${key} · Build something here (a bed, a table…)`;
     if (b?.kind === 'promo') text = `${key} · You found a hidden reward card! Pick it up`;
@@ -5150,6 +5256,7 @@ export class HouseEngine {
       return { id: `plot${ZONE_PLOT_COUNT + k}`, name: `Build plot ${ZONE_PLOT_COUNT + k + 1}`, emoji: '🧱', x: sp.x + h * (Math.cos(sp.rot) + Math.sin(sp.rot)), z: sp.z + h * (Math.cos(sp.rot) - Math.sin(sp.rot)) };
     });
     giant.forEach((p, k) => { const [gx, gz] = toMap(f, ...plotMiddle(p)); this.plotSpots.push({ id: `plot${BIG_PLOT_FROM + k}`, name: plotName(BIG_PLOT_FROM + k), emoji: '🏙️', x: gx, z: gz }); });
+    { const [dx, dz] = toMap(f, (FIELD.x0 + FIELD.x1) / 2, (FIELD.z0 + FIELD.z1) / 2); this.plotSpots.push({ id: 'drones', name: 'Noqu Drones airfield', emoji: '🛸', x: dx, z: dz }); }
     const [sx, sz] = toMap(f, (SITE.x0 + SITE.x1) / 2, (SITE.z0 + SITE.z1) / 2);
     this.plotSpots.push({ id: 'tower', name: 'Noqu Tower site', emoji: '🏗️', x: sx, z: sz });
     this.refreshPlots();
@@ -5268,7 +5375,14 @@ export class HouseEngine {
     if (this.third) this.placeThirdPerson(headY);
     else this.camera.position.set(this.pos[0], headY, this.pos[1]);
     if (this.craneOn) this.placeCraneCam();
-    if (this.player && this.driving >= 0) {
+    if (this.flying) this.placeDroneCam(dt);
+    if (this.player && this.flying) {
+      // you stand at the controls while it flies
+      this.player.root.visible = true;
+      this.player.root.position.set(this.flying.from[0], this.floorY, this.flying.from[1]);
+      this.player.root.rotation.y = this.flying.yaw0;
+      animate(this.player, 0, 0);
+    } else if (this.player && this.driving >= 0) {
       // in the driver's seat (on the right: Fiji drives on the left)
       const c = this.cars[this.driving];
       c.model.group.updateMatrixWorld(true);
@@ -5474,6 +5588,7 @@ export class HouseEngine {
       leave: () => this.exitCar(),
       work: () => this.work(),
       /** Where each build plot's sign stands and how the plot is turned (tests: walk up to a plot out in Suva). */
+      drone: () => ({ flying: this.flying ? { ...this.flying } : null, pos: [...this.pos], worn: [...this.worn] }),
       plotSigns: () => this.plots.map((p) => ({ x: p.sign.x, z: p.sign.z, rot: p.rot ?? 0, road: p.road ?? null })),
       plots: () => this.plotBuilds.map((b) => (b ? { id: b.build.id, name: b.build.name, mine: b.mine, bricks: b.build.bricks.length } : null)),
       games: () => ({ hop: { ...this.hop }, riddles: [...this.riddleDone], spinner: spinnerAngle(this.time) }),

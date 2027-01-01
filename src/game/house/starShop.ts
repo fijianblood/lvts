@@ -2,7 +2,7 @@
 // Spending never takes back a place you've opened: the places open on every star you've ever earned (chores.ts),
 // and the shops take from what you haven't spent yet. All kept on this device.
 
-export type StarItemFor = 'me' | 'car';
+export type StarItemFor = 'me' | 'car' | 'drone';
 export interface StarItem { id: string; name: string; emoji: string; for: StarItemFor; price: number; shop: string }
 
 export const STAR_ITEMS: StarItem[] = [
@@ -14,6 +14,13 @@ export const STAR_ITEMS: StarItem[] = [
   { id: 'spoiler', name: 'Rear spoiler', emoji: '🏁', for: 'car', price: 6, shop: 'manubhai' },
   { id: 'light-bar', name: 'Roof light bar', emoji: '💡', for: 'car', price: 6, shop: 'manubhai' },
   { id: 'underglow', name: 'Neon underglow', emoji: '🌈', for: 'car', price: 8, shop: 'manubhai' },
+  // the drone's parts (droneField.ts), at the Noqu Drones workbench: bought with stars you earned, then fitted by you
+  { id: 'drone-frame', name: 'Frame', emoji: '🦴', for: 'drone', price: 6, shop: 'drones' },
+  { id: 'drone-motors', name: 'Four motors', emoji: '⚙️', for: 'drone', price: 8, shop: 'drones' },
+  { id: 'drone-props', name: 'Propellers', emoji: '🌀', for: 'drone', price: 4, shop: 'drones' },
+  { id: 'drone-battery', name: 'Battery', emoji: '🔋', for: 'drone', price: 6, shop: 'drones' },
+  { id: 'drone-brain', name: 'Flight computer', emoji: '🧠', for: 'drone', price: 8, shop: 'drones' },
+  { id: 'drone-camera', name: 'Camera', emoji: '📷', for: 'drone', price: 6, shop: 'drones' },
 ];
 
 export interface Wardrobe { spent: number; owned: string[]; worn: string[] }
@@ -32,11 +39,11 @@ export function loadWardrobe(): Wardrobe {
 }
 export function saveWardrobe(w: Wardrobe) { try { localStorage.setItem(KEY, JSON.stringify(w)); } catch { /* private mode: kept for this visit */ } }
 
-/** Buy an item with unspent stars (and put it on). Null if it's unknown, already yours, or you're short. */
+/** Buy an item with unspent stars (and put it on; a drone's part you fit yourself). Null if it's unknown, already yours, or you're short. */
 export function buy(w: Wardrobe, id: string, stars: number): Wardrobe | null {
   const item = STAR_ITEMS.find((i) => i.id === id);
   if (!item || w.owned.includes(id) || wallet(stars, w) < item.price) return null;
-  return { spent: w.spent + item.price, owned: [...w.owned, id], worn: [...w.worn, id] };
+  return { spent: w.spent + item.price, owned: [...w.owned, id], worn: item.for === 'drone' ? w.worn : [...w.worn, id] };
 }
 /** Put on or take off something you own. */
 export function toggleWear(w: Wardrobe, id: string): Wardrobe {
