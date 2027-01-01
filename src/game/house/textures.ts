@@ -90,16 +90,6 @@ export const grass = () => {
   return t;
 };
 
-/** The sky behind everything: a vertical gradient, top (zenith) to the horizon.
- *  Colours default to a bright day; the day/night cycle passes dusk and night ones. */
-export const skyGradient = (zenith = '#1e7bea', mid = '#5eb3ff', horizon = '#bfe6ff') => canvasTexture(4, 256, (g, w, h) => {
-  const grd = g.createLinearGradient(0, 0, 0, h);
-  grd.addColorStop(0, zenith);
-  grd.addColorStop(0.55, mid);
-  grd.addColorStop(1, horizon);
-  g.fillStyle = grd; g.fillRect(0, 0, w, h);
-});
-
 /** A shop's sign board: its name, and a line under it. */
 export const shopSign = (name: string, sub: string, color: string) => canvasTexture(512, 88, (g, w, h) => {
   g.fillStyle = color; g.fillRect(0, 0, w, h);

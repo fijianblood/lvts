@@ -1376,7 +1376,7 @@ export default function HouseGame({ info }: { info?: Pick<AnchorHTMLAttributes<H
               <button type="button" className="hh-btn hh-btn-carwash" onClick={() => openSuva('monsta-autocare')}>🧽 Monsta Autocare car wash</button>
               <button type="button" className="hh-btn hh-btn-bus" onClick={() => openSuva('monsta-autocare', 'nasese')}>🚌 Drive the Nasese bus</button>
             </div>
-            <p className="hh-suva-note">Suva’s streets, roads and places to stay, from OpenStreetMap. Find where to stay, then drive there. Drive a bus too, and paint it at the Monsta Autocare bus bay.</p>
+            <p className="hh-suva-note">Suva’s streets, roads and places to stay, from OpenStreetMap. Find where to stay, then drive there. Drive a bus too, and paint it at the Monsta Autocare bus bay. The mountains on the skyline are from Terrain Tiles on AWS (SRTM data courtesy of the U.S. Geological Survey).</p>
             <ul className="hh-keys">
               {touch ? (
                 <>

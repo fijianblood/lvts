@@ -308,7 +308,12 @@ on them. Baby Aisha babbles, coos and reaches for cuddles instead of talking.
   satin wood, cloth, skin, glossy and metal surfaces. Wood gets a grain,
   sofas and chairs a fabric weave and walls a faint plaster texture, laid on
   by world position so the grain is the same size on every piece.
-- **Light**: an afternoon sun from the west, sky light and soft reflected room
+- **Cinematic sky** (Jan 2027, `sky.ts`): a dome drawn in a shader, with a sun that rises in the real east and sets in
+  the real west, a moon, drifting clouds and the real mountains (`skyline.ts`, made by `tools/terrain/skyline.py`).
+  Shadows follow the sun in small steps (`followSun`). Shiny things outdoors mirror the sky; water ripples (`sky.water`)
+  and roads have puddles and a damp shine from evening to morning (`sky.road`). Computers on High also get a glow
+  on lamps and the film look. Phones get a lighter version (`LITE`).
+- **Light**: sunlight that changes through the day, sky light and soft reflected room
   light, with film-like tone mapping. **Sun shadows** are drawn once (and
   again only when a door moves or who's standing where changes), so they cost
   almost nothing per frame. The roof and walls keep the sun out, so it only

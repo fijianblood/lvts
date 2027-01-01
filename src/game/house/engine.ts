@@ -12,6 +12,9 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { CinematicSky, FILM, lightDir } from './sky.ts';
 import {
   C, ROOMS, WALLS, DOORS, WINDOWS, PROPS, COLLECTIBLES, GOLDEN_SPOTS, SPAWN, EXPLORE_SPAWN, EXIT_ZONE, POSTER, PROMO_SPOTS, SEATS, SWINGS, TREEHUT, EHOUSE,
   BARRIERS, TREES, NEIGHBOURS, RAMPS, NPC_SPOTS, BACK_Y, ROAD_Y, GROUND_BREAKS, PARKED, MCFARLANE,
@@ -249,6 +252,9 @@ function boxGeo(x0: number, y0: number, z0: number, x1: number, y1: number, z1: 
 }
 
 /** Preview only: turn a ?time= value (night, dusk, 18:30 ...) into a local hour, or undefined to use the real clock. */
+/** The colour of a clear night with the moon up, outdoors. */
+const MOONLIT = new THREE.Color('#8fa6d8');
+
 function parseTimeParam(v: string | null): number | undefined {
   if (!v) return undefined;
   const named: Record<string, number> = { night: 22, midnight: 0, day: 12, noon: 12, dawn: 6.3, sunrise: 6.3, dusk: 18.5, sunset: 18.5, evening: 19.5 };
@@ -839,7 +845,16 @@ export class HouseEngine {
   private sunAt: [number, number] = [10, 11];
   // day/night (follows the player's own clock) and the Diwali lights
   private hemi!: THREE.HemisphereLight;
-  private skyTex?: THREE.CanvasTexture;
+  /** The dome with its sun, clouds and mountains; the water and the wet roads mirror it (sky.ts). */
+  private sky: CinematicSky;
+  /** Soft light for indoors, and the sky's own light with the hour it was last worked out for. */
+  private roomEnv?: THREE.Texture;
+  private skyEnv?: THREE.Texture;
+  private skyEnvAt = { hour: NaN, hills: false };
+  private bloom?: UnrealBloomPass;
+  /** The hour the light follows; which way it was last aimed from, and when. */
+  private lightHour = 12;
+  private aimed = { dir: new THREE.Vector3(), at: -Infinity };
   private stars?: THREE.Points;
   private skyHourApplied = NaN;
   private timeOverride?: number;   // preview only: ?time=night|day|dawn|dusk|HH[:MM]
@@ -850,6 +865,7 @@ export class HouseEngine {
     this.hud = hud;
     this.cb = cb;
     this.opts = opts;
+    this.sky = new CinematicSky(opts.touch);
     setPlasticCoat(!opts.touch);
     // preview overrides (?time=night, ?diwali=1); otherwise the real clock and date decide
     const q = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
@@ -872,27 +888,27 @@ export class HouseEngine {
     this.camera.rotation.order = 'YXZ';
 
     // the sky, sun, fog and fill light all follow the player's clock (see updateDayNight)
-    this.skyTex = T.skyGradient();
-    this.scene.background = this.skyTex;
+    this.scene.add(this.sky.dome);
     this.scene.fog = new THREE.Fog(new THREE.Color('#a9dcff'), 34, 110);
     // soft light bouncing round a room: gives every surface gentle shading and reflections
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const room = new RoomEnvironment();
-    this.scene.environment = pmrem.fromScene(room, 0.04).texture;
+    this.roomEnv = pmrem.fromScene(room, 0.04).texture;
+    this.scene.environment = this.roomEnv;
     this.scene.environmentIntensity = 0.45;
     room.dispose();
     pmrem.dispose();
     const hemi = new THREE.HemisphereLight('#f4f8ff', '#b9ab98', 0.6);
     this.hemi = hemi;
     this.scene.add(hemi);
-    // the sun from the west; its colour and strength change through the day, but its
-    // direction stays put so the baked shadows stay right (they fade out at night anyway)
+    // the sun: its colour and strength change through the day, and it crosses the sky from east to west (sky.ts).
+    // followSun redraws the shadows each time it has moved a little
     const sun = new THREE.DirectionalLight('#fff0d4', 6.5);
     this.sun = sun;
-    this.aimSun(10, 11);
     this.scene.add(sun, sun.target);
     this.buildStars();
     this.updateDayNight(true);
+    this.aimSun(10, 11);
     // sun shadows: the roof and walls keep the sun out, so it only reaches indoors
     // through the windows and doors. Drawn once, and again only when something moves
     // (a door, who's standing where), so they cost almost nothing per frame.
@@ -1001,6 +1017,7 @@ export class HouseEngine {
     }
     for (const [kind, list] of floors) {
       const mesh = new THREE.Mesh(mergeGeometries(list), new THREE.MeshStandardMaterial({ map: floorTex[kind].tex }));
+      if (kind === 'road') this.sky.road(mesh.material);
       this.scene.add(mesh);
     }
     const ceilMat = new THREE.MeshStandardMaterial({ map: this.tex(T.ceiling()), color: '#ffffff' });
@@ -1774,6 +1791,7 @@ export class HouseEngine {
     // Raiwai Beach: sand, then the lagoon you can swim in (swim.ts) and across, with dry land where the real roads cross it
     push(beach, '#e9d9aa', boxGeo(WORLD_EDGE.x0, ROAD_Y + 0.004, BEACH.z0, SEA.x1 + 2, ROAD_Y + 0.03, SEA.z0 + 0.2));
     const water = new THREE.MeshStandardMaterial({ color: '#2fa3c4', transparent: true, opacity: 0.78, roughness: 0.15, metalness: 0.05, depthWrite: false });
+    this.sky.water(water);
     for (const l of LAGOONS) {
       push(beach, '#d8c48f', boxGeo(l.x0, ROAD_Y + 0.006, SEA.z0, l.x1, ROAD_Y + 0.012, SEA.z1));
       const lagoon = new THREE.Mesh(new THREE.PlaneGeometry(l.x1 - l.x0, SEA.z1 - SEA.z0), water);
@@ -2615,6 +2633,7 @@ export class HouseEngine {
     const b: Buckets = new Map(), posts: Buckets = new Map();
     const pw = POOL.x1 - POOL.x0, pd = POOL.z1 - POOL.z0, cx = (POOL.x0 + POOL.x1) / 2, cz = (POOL.z0 + POOL.z1) / 2;
     const water = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.04, pd), new THREE.MeshStandardMaterial({ color: '#2a86d6', roughness: 0.12, metalness: 0.05 }));
+    this.sky.water(water.material);
     water.position.set(cx, GROUND + 0.03, cz);
     water.receiveShadow = true;
     const sand = new THREE.Mesh(new THREE.BoxGeometry(pw + 1.6, 0.03, pd + 1.6), paint('#e9d9a6', { finish: 'cloth' }));
@@ -4534,12 +4553,16 @@ export class HouseEngine {
       hideBase();
       this.scene.traverse((o) => {
         const m = o as THREE.Mesh;
-        const seeThrough = (m.isMesh && (m.material as THREE.Material).transparent) || (o as THREE.Sprite).isSprite;
+        const seeThrough = o.userData.sky || (m.isMesh && (m.material as THREE.Material).transparent) || (o as THREE.Sprite).isSprite;
         if (seeThrough && o.visible) { o.visible = false; pass._visibilityCache.push(o); }
       });
     };
     composer.addPass(ao);
+    // lamps, neon and the sun's glints glow; then the film look on the finished picture (sky.ts)
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.55, 1.05);
+    composer.addPass(this.bloom);
     composer.addPass(new OutputPass());
+    composer.addPass(new ShaderPass(FILM));
     this.composer = composer;
     this.ao = ao;
     this.sizeAO();
@@ -4619,32 +4642,44 @@ export class HouseEngine {
     // indoors the ceiling lights count (homeThings.ts): on, a room is bright even at night; switched off it's dim (a
     // little dim by day), and darker still in a blackout; lit candles help a little
     let hemiI = sky.hemiI, env = sky.env;
-    if (this.pos[0] > HOUSE.x0 - 1 && this.pos[0] < HOUSE.x1 + 1 && this.pos[1] > HOUSE.z0 - 1 && this.pos[1] < HOUSE.z1 + 1) {
+    const atHome = this.pos[0] > HOUSE.x0 - 1 && this.pos[0] < HOUSE.x1 + 1 && this.pos[1] > HOUSE.z0 - 1 && this.pos[1] < HOUSE.z1 + 1;
+    if (atHome) {
       const room = roomAt(this.pos[0], this.pos[1])?.id;
       const switched = room !== undefined && room !== 'veranda' && this.home?.state.lights[room] !== undefined;
       if (this.fixit.blackout || (switched && this.home.state.lights[room] === false)) {
         hemiI = hemiI * (this.fixit.blackout ? 0.35 : isNight(this.hourNow) ? 0.6 : 0.8) + (this.home?.state.candlesIn(room) ?? 0) * 0.1;
       } else if (switched) { hemiI = Math.max(hemiI, 0.62); env = Math.max(env, 0.28); }
     }
+    // outdoors the sky's own light fills the shade, and the moon is bright enough to find your way home by
+    if (!atHome) {
+      const dark = sky.stars;
+      env *= 1.25 + dark * 3.2; hemiI += 0.15 + dark * 0.75; this.sun.intensity += dark * 2.6;
+      this.hemi.color.lerp(MOONLIT, dark * 0.5); this.hemi.groundColor.lerp(MOONLIT, dark * 0.25);
+    }
     this.hemi.intensity = hemiI;
     this.scene.environmentIntensity = env;
     this.renderer.toneMappingExposure = sky.exposure;
     (this.scene.fog as THREE.Fog).color.copy(sky.fog);
     if (this.stars) { const m = this.stars.material as THREE.PointsMaterial; m.opacity = sky.stars; this.stars.visible = sky.stars > 0.01; }
-    // the sky image is a drawn gradient: only redraw it when the hour has moved enough to matter
-    if (force || !(Math.abs(hour - this.skyHourApplied) < 0.05)) {
-      const next = T.skyGradient('#' + sky.zenith.getHexString(), '#' + sky.mid.getHexString(), '#' + sky.horizon.getHexString());
-      this.scene.background = next;
-      this.skyTex?.dispose();
-      this.skyTex = next;
-      this.skyHourApplied = hour;
+    this.lightHour = hour;
+    const hills = this.mode === 'explore' && !this.backdrop.visible;
+    if (force || hills !== this.skyEnvAt.hills || !(Math.abs(hour - this.skyHourApplied) < 0.01)) { this.sky.set(hour, sky, hills); this.skyHourApplied = hour; }
+    // everything shiny outdoors mirrors the real sky; indoors the soft room light stays. Worked out again only when the sky has changed enough to see
+    if (!this.skyEnv || hills !== this.skyEnvAt.hills || Math.abs(hour - this.skyEnvAt.hour) > (this.opts.touch ? 0.6 : 0.3)) {
+      this.skyEnv = this.sky.light(this.renderer);
+      this.skyEnvAt = { hour, hills };
     }
+    this.scene.environment = atHome ? this.roomEnv! : this.skyEnv;
+    // lamps glow after dark; by day only the sun's own glints do
+    if (this.bloom) this.bloom.threshold = 0.3 + 2.2 * Math.min(1, sky.sunI / 2.4);
   }
 
   /** Centre the sun's shadow area (about 68 m across) on a spot. */
   private aimSun(x: number, z: number) {
     const centre = new THREE.Vector3(x, 0, z);
-    this.sun.position.copy(centre).add(new THREE.Vector3(-10, 9, 4).normalize().multiplyScalar(45));
+    lightDir(this.lightHour, this.aimed.dir);
+    this.aimed.at = this.time;
+    this.sun.position.copy(centre).addScaledVector(this.aimed.dir, 45);
     this.sun.target.position.copy(centre);
     this.sun.target.updateMatrixWorld();
     this.sunAt = [x, z];
@@ -4653,7 +4688,10 @@ export class HouseEngine {
   /** Exploring: when you've walked well away from where the shadows are drawn, draw them round you instead. */
   private followSun() {
     const [x, z] = this.mode === 'explore' ? this.pos : [10, 11];
-    if (Math.hypot(x - this.sunAt[0], z - this.sunAt[1]) < (this.mode === 'explore' ? 18 : 0.5)) return;
+    const walked = Math.hypot(x - this.sunAt[0], z - this.sunAt[1]) >= (this.mode === 'explore' ? 18 : 0.5);
+    // or the sun has moved on: small steps, and never more than two a second (driving into Sunset Drive turns the day to evening)
+    const turned = Math.abs(this.time - this.aimed.at) > 0.5 && lightDir(this.lightHour).angleTo(this.aimed.dir) > (this.opts.touch ? 0.06 : 0.028);
+    if (!walked && !turned) return;
     this.aimSun(x, z);
     this.refreshShadows();
   }
@@ -5147,6 +5185,7 @@ export class HouseEngine {
     g.computeVertexNormals();
     // the same tarmac as the hand-built road, whichever way the triangles face
     const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: this.tex(T.asphalt()), side: THREE.DoubleSide }));
+    this.sky.road(mesh.material);
     mesh.receiveShadow = true;
     this.raiwaiFar.add(mesh);
   }
@@ -5161,7 +5200,7 @@ export class HouseEngine {
   attachSuva(data: SuvaData) {
     if (this.suva || this.disposed) return;
     const f = frame(data.index.origin);
-    const world = new SuvaWorld(data, this.opts.touch ? { loadR: 700, dropR: 1100, lawn: this.lawn } : { loadR: 900, dropR: 1400, lawn: this.lawn });
+    const world = new SuvaWorld(data, this.opts.touch ? { loadR: 700, dropR: 1100, lawn: this.lawn, shine: this.sky } : { loadR: 900, dropR: 1400, lawn: this.lawn, shine: this.sky });
     world.exclude.push(worldRing(f, 2));
     // most of the map's buildings made way for build plots (Dec 2026): only the ones OpenStreetMap names stay (the landmarks),
     // and every house near Raiwai, so the town carries on past the edge (but never on a build plot)
@@ -5222,6 +5261,7 @@ export class HouseEngine {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: this.tex(T.asphalt()), side: THREE.DoubleSide }));
+    this.sky.road(mesh.material);
     mesh.receiveShadow = true;
     this.raiwaiFar.add(mesh);
     this.kick();
@@ -5392,6 +5432,8 @@ export class HouseEngine {
     const t2 = performance.now();
     this.tiny.step(this.scene, this.camera);
     const back = this.unseen ? this.hideUnseen() : null;
+    this.sky.uniforms.uTime.value = this.time;
+    this.stars?.position.set(this.camera.position.x, 0, this.camera.position.z);   // the stars go where you go
     if (this.composer && this.shade) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
     back?.();
     const t3 = performance.now();
@@ -5568,6 +5610,9 @@ export class HouseEngine {
       if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose();
     });
     for (const t of this.textures) t.dispose();
+    this.sky.dispose();
+    this.roomEnv?.dispose();
+    this.bloom?.dispose();
     this.composer?.dispose();
     this.ao?.dispose();
     this.renderer.dispose();
