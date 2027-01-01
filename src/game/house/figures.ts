@@ -510,6 +510,14 @@ export function bakeMoving(rig: Rig) {
   }
 }
 
+/** A whole standing figure as one simple piece, for when it's far away (made afresh: a baked figure's colours are on its corners already). */
+export function onePiece(look: Look): THREE.Mesh | null {
+  const rig = buildFigure(look, 'stand');
+  const m = mergePainted(rig.body, rig.root);
+  rig.root.traverse((o) => { const q = o as THREE.Mesh; if (q.isMesh) q.geometry.dispose(); });
+  return m;
+}
+
 export function bakeStatic(rig: Rig) {
   rig.root.updateMatrixWorld(true);
   rig.root.attach(rig.head);
