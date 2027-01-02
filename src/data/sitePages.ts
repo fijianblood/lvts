@@ -15,7 +15,7 @@ export interface SitePage {
 
 export const SITE_PAGES: SitePage[] = [
   { id: 'home', label: 'Home', color: '#2563eb',
-    blurb: 'The main landing page — an overview of LomaVata Tech Services, skills, certifications, and tech tips.' },
+    blurb: 'The main landing page — an overview of LomaVata Tech Services, services, free games and learning tools.' },
   { id: 'house', label: 'Noqublox', icon: IconHomeSearch, color: '#f59e0b',
     blurb: 'Noqublox ("noqu" is iTaukei for "my"): a virtual universe of places in Fiji, made by LvTS and played in your web browser. Right now it is Raiwai, by USP and around the blocks — a 3D walk-through of a Suva family home and its yard: play as a member of the family, find 12 hidden tech parts, hunt the Golden Chip and get out through the front gate. During prize rounds the win screen shows a secret code to claim a cash prize paid by M-PAiSA. Visitors can create their own character and explore the neighbourhood together with everyone else online (one shared world with filtered chat): McFarlane Road and its shops, Garden City, Damodar City, the temple, the masjid and the USP campus.' },
   { id: 'kids', label: 'Kids', icon: IconAbc, color: '#6d4aff',
