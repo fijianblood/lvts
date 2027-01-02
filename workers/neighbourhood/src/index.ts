@@ -27,7 +27,7 @@ import { approvedName, handle, isAdminKey, isBanned, LIMITS, makeRiddleDay, type
 import { MAX_PHOTO_BYTES, type AddTo, type BrickReply, type BuildPhoto } from './builds.ts';
 import { RIDDLE_DAY, addDays, fijiDay, nextMakeTime, type RiddleReply } from './riddles.ts';
 import { noVotes } from './vote.ts';
-import { handleAccount, isAccountPath, ACCOUNTS, type AccountRow, type AccountStore } from './accounts.ts';
+import { handleAccount, isAccountPath, ACCOUNTS, type AccountRow, type AccountStore, type RacerState } from './accounts.ts';
 import { World, type Conn, type Saved } from './world.ts';
 
 export interface Env {
@@ -333,6 +333,8 @@ export class Accounts extends DurableObject<Env> {
     sql.exec('CREATE TABLE IF NOT EXISTS star_days (account TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (account, day))');
     // what has been counted already, so nothing counts twice
     sql.exec('CREATE TABLE IF NOT EXISTS star_log (account TEXT NOT NULL, what TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY (account, what))');
+    // the star prize: who has reached it, in order (n). A winner's row stays even if the account goes, so the prize stays won.
+    sql.exec('CREATE TABLE IF NOT EXISTS racers (n INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT NOT NULL UNIQUE, at TEXT NOT NULL, state TEXT NOT NULL)');
     sql.exec('CREATE TABLE IF NOT EXISTS tries (what TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (what, day))');
     const toRow = (r: Record<string, SqlStorageValue>): AccountRow => ({
       id: String(r.id), name: String(r.name), codeHash: String(r.code_hash), createdAt: String(r.created_at), seenAt: String(r.seen_at),
@@ -347,6 +349,7 @@ export class Accounts extends DurableObject<Env> {
         (SELECT COALESCE(SUM(n), 0) FROM star_days WHERE account = accounts.id) AS earned FROM accounts ORDER BY created_at DESC LIMIT ?`, n).toArray().map((r) => ({ ...toRow(r), earned: Number(r.earned) })),
       count: () => Number(sql.exec('SELECT COUNT(*) AS n FROM accounts').one().n),
       remove: (id) => {
+        sql.exec("DELETE FROM racers WHERE account = ? AND state <> 'won'", id);
         for (const t of ['sessions', 'star_days', 'star_log']) sql.exec(`DELETE FROM ${t} WHERE account = ?`, id);
         return sql.exec('DELETE FROM accounts WHERE id = ?', id).rowsWritten > 0;
       },
@@ -368,6 +371,9 @@ export class Accounts extends DurableObject<Env> {
       },
       addStars: (id, day, n) => { sql.exec('INSERT INTO star_days (account, day, n) VALUES (?, ?, ?) ON CONFLICT (account, day) DO UPDATE SET n = n + excluded.n', id, day, n); },
       forget: (id, day) => { sql.exec("DELETE FROM star_log WHERE account = ? AND day < ? AND what NOT LIKE 'pet:%'", id, day); },
+      reached: (id, at) => { sql.exec("INSERT INTO racers (account, at, state) SELECT ?, ?, 'waiting' WHERE NOT EXISTS (SELECT 1 FROM racers WHERE account = ?)", id, at, id); },
+      racers: () => sql.exec('SELECT account, at, state FROM racers ORDER BY n').toArray().map((r) => ({ account: String(r.account), at: String(r.at), state: String(r.state) as RacerState })),
+      setRacer: (id, state) => { sql.exec('UPDATE racers SET state = ? WHERE account = ?', state, id); },
       tries: (k, day) => Number(one('SELECT n FROM tries WHERE what = ? AND day = ?', k, day)?.n ?? 0),
       bump: (k, day) => {
         sql.exec('DELETE FROM tries WHERE day < ?', day);

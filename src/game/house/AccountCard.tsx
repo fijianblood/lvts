@@ -25,12 +25,16 @@ export function PrizeBar() {
   const [p, setP] = useState(prizeNow);
   useEffect(() => { const t = window.setInterval(() => setP(prizeNow()), 2000); return () => window.clearInterval(t); }, []);
   if (!p) return null;
-  const goal = PRIZE.goal.toLocaleString('en'), won = p.stars >= PRIZE.goal;
+  const goal = PRIZE.goal.toLocaleString('en'), done = p.stars >= PRIZE.goal, race = p.race ?? 'open';
   return (
     <div className="hh-prize">
-      <div className="hh-prize-top"><b>📱 Star prize: {PRIZE.what}</b><span>{p.stars.toLocaleString('en')} / {goal} ⭐</span></div>
+      <div className="hh-prize-top"><b>📱 First to {goal} ⭐ wins {PRIZE.what}</b><span>{p.stars.toLocaleString('en')} / {goal}</span></div>
       <div className="hh-prize-bar" role="progressbar" aria-label="Star prize progress" aria-valuemin={0} aria-valuemax={PRIZE.goal} aria-valuenow={p.stars}><i style={{ width: `${(p.stars / PRIZE.goal) * 100}%` }} /></div>
-      <small>{won ? '🎉 You reached the goal! Ask your parent to message LvTS. LvTS checks your stars first.'
+      <small>{race === 'won' ? '🏆 You won the phone! Vinaka for playing.'
+        : race === 'over' ? 'The phone has been won. Vinaka to everyone who played! Your stars are still yours to spend.'
+        : race === 'first' ? '🎉 You got there first! Ask your parent to message LvTS. LvTS checks your stars before you get the phone.'
+        : race === 'checking' ? `Another player got there first. LvTS is checking their stars.${done ? ' You made it too!' : p.daysLeft ? ' Keep going in case they don\'t count!' : ''}`
+        : done ? '🎉 You reached 10,000! Saving your stars…'
         : p.daysLeft === 0 ? 'Your 6 months are over. Your stars are still yours to spend!'
         : p.today >= PRIZE.perDay ? `All ${PRIZE.perDay} prize stars for today are in. Come back tomorrow! · ${p.daysLeft} days left`
         : `${p.today} of ${PRIZE.perDay} prize stars today · ${p.daysLeft} days left`}</small>
@@ -78,7 +82,7 @@ export function AccountCard({ onClose }: { onClose: () => void }) {
       <>
         <p className="hh-lead">⭐ <b>{deviceStars()}</b> stars{waiting() ? <> ({waiting()} waiting to be saved)</> : ', all saved'}. Sign in with your name and secret code on any phone or computer to carry on.</p>
         <PrizeBar />
-        <p className="hh-acct-small"><b>The rules:</b> earn {PRIZE.goal.toLocaleString('en')} ⭐ within 6 months of signing up. Up to {PRIZE.perDay} a day count. Stars from before you signed up don't. LvTS checks every winner's stars and talks to their parent.</p>
+        <p className="hh-acct-small"><b>The rules:</b> there is one phone, for the first player to earn {PRIZE.goal.toLocaleString('en')} ⭐ within 6 months of signing up. Up to {PRIZE.perDay} a day count. Stars from before you signed up don't. LvTS checks the winner's stars and talks to their parent. If the stars aren't real, the next player to get there wins.</p>
         {m.code && (show ? codeBox(m.code) : <div className="hh-row"><button type="button" className="hh-btn hh-btn-ghost" onClick={() => setShow(true)}>🔑 Show my secret code</button></div>)}
         <div className="hh-row hh-acct-gap"><button type="button" className="hh-btn" disabled={busy} onClick={out}>{stuck ? 'Sign out anyway' : 'Sign out'}</button></div>
         <p className="hh-acct-small"><button type="button" onClick={() => go('newcode')}>Change my secret code</button> · <button type="button" onClick={() => go('delete')}>Delete my account</button></p>

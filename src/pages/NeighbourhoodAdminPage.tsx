@@ -12,7 +12,7 @@ import { characterById } from '../game/house/characters.ts';
 import { PRIZE } from '../../workers/neighbourhood/src/accounts.ts';
 import type { BanRow, ReportRow, RiddleDayRow } from '../../workers/neighbourhood/src/registry.ts';
 
-interface AccountInfo { id: string; name: string; createdAt: string; seenAt: string; earned: number; carried: number; prize?: { stars: number; daysLeft: number } }
+interface AccountInfo { id: string; name: string; createdAt: string; seenAt: string; earned: number; carried: number; prize?: { stars: number; daysLeft: number }; racer?: { at: string; state: 'waiting' | 'won' | 'out' }; first?: boolean }
 interface OnlineRow { label: string; family?: string; visitor: string; since: string }
 const WHY: Record<string, string> = { rude: 'Rude or mean', personal: 'Personal details', spam: 'Spamming', other: 'Something else' };
 const fijiTime = (iso: string) => new Date(iso).toLocaleString('en-FJ', { timeZone: 'Pacific/Fiji' });
@@ -160,12 +160,15 @@ export default function NeighbourhoodAdminPage() {
               <li key={a.id} style={{ ...row, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <div style={{ flex: 1, minWidth: 200 }}>
                   <div style={{ fontWeight: 700 }}>{a.name} · ⭐ {a.earned} counted{a.carried ? ` + ${a.carried} brought` : ''}</div>
-                  {a.prize && <div style={{ fontSize: '0.85rem', color: a.prize.stars >= PRIZE.goal ? '#15803d' : '#92400e', fontWeight: 600 }}>{a.prize.stars >= PRIZE.goal ? '🎉 Reached the star prize: check their stars by day' : `📱 Star prize: ${a.prize.stars} of ${PRIZE.goal} · ${a.prize.daysLeft} days left`}</div>}
+                  {a.prize && <div style={{ fontSize: '0.85rem', color: a.prize.stars >= PRIZE.goal ? '#15803d' : '#92400e', fontWeight: 600 }}>{a.prize.stars >= PRIZE.goal ? `${a.racer?.state === 'won' ? '🏆 Won the phone' : a.racer?.state === 'out' ? '✖ Out of the star prize' : a.first ? '🎉 FIRST to the star prize: check their stars by day, then pick below' : 'Reached the star prize, but not first'}${a.racer ? ` · got there ${fijiTime(a.racer.at)}` : ''}` : `📱 Star prize: ${a.prize.stars} of ${PRIZE.goal} · ${a.prize.daysLeft} days left`}</div>}
                   <div style={{ color: '#64748b', fontSize: '0.8rem' }}>Signed up {fijiTime(a.createdAt)} · last played {fijiTime(a.seenAt)}</div>
                   {starDays[a.id] && <div style={{ fontSize: '0.8rem', marginTop: 4 }}>{starDays[a.id].map((d) => `${d.day}: ${d.n}`).join(' · ') || 'No stars counted yet.'}</div>}
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {btn('Stars by day', () => { void call('GET', `/admin/accounts/${a.id}/days`).then((r) => setStarDays((s) => ({ ...s, [a.id]: r.days }))).catch((e) => setMsg((e as Error).message)); }, '#2563eb')}
+                  {a.first && a.racer?.state === 'waiting' && btn('🏆 They won', () => { if (window.confirm(`Give ${a.name} the phone? Everyone will see that the prize has been won. Check their stars by day and talk to their parent first.`)) void act(`/admin/accounts/${a.id}/prize`, 'POST', `${a.name} won the phone.`, { state: 'won' }); }, '#16a34a')}
+                  {a.first && a.racer?.state === 'waiting' && btn("Stars aren't real", () => { if (window.confirm(`Take ${a.name} out of the star prize? The next player to get there becomes first.`)) void act(`/admin/accounts/${a.id}/prize`, 'POST', `${a.name} is out of the star prize.`, { state: 'out' }); }, '#b91c1c')}
+                  {(a.racer?.state === 'won' || a.racer?.state === 'out') && btn('Undo prize choice', () => { if (window.confirm(`Undo your choice about ${a.name}?`)) void act(`/admin/accounts/${a.id}/prize`, 'POST', `${a.name} is waiting to be checked again.`, { state: 'waiting' }); }, '#64748b')}
                   {btn('New code', () => { if (window.confirm(`Make a new secret code for ${a.name}? Their old one stops working and every device is signed out. Check you're talking to the right family first.`)) void call('POST', `/admin/accounts/${a.id}/code`).then((r) => setLostCode({ name: a.name, code: r.code })).catch((e) => setMsg((e as Error).message)); }, '#b45309')}
                   {btn('Delete', () => { if (window.confirm(`Delete ${a.name}'s account and all their stars? This can't be undone.`)) void act(`/admin/accounts/${a.id}`, 'DELETE', `Deleted ${a.name}'s account.`); }, '#dc2626')}
                 </div>
