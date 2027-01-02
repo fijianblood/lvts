@@ -152,7 +152,10 @@ export default {
     if (!(await allowed(request, env))) return overLimit(request);
 
     const knowledge = cleanKnowledge(data.knowledge);
-    const system = knowledge ? `${SYSTEM_PROMPT}\n\n<lvts_knowledge>\n${knowledge}\n</lvts_knowledge>` : SYSTEM_PROMPT;
+    const instructions = knowledge ? `${SYSTEM_PROMPT}\n\n<lvts_knowledge>\n${knowledge}\n</lvts_knowledge>` : SYSTEM_PROMPT;
+    // Saved at Claude on its own, so every visitor in the next few minutes shares one copy of the knowledge
+    // at the cheaper rate, not just the same visitor's follow-up questions.
+    const system: Anthropic.TextBlockParam[] = [{ type: 'text', text: instructions, cache_control: { type: 'ephemeral' } }];
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
 
     try {
