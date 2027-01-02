@@ -196,9 +196,10 @@ export const LVTS_KNOWLEDGE: KnowledgeEntry[] = [
       'weekly draw', 'mega draw',
     ],
     answer:
-      "**LomaVata Rewards**\n\n" +
-      "A loyalty and prize draw program — buy a Single Entry or a Monthly Membership and get automatically entered into weekly draws, plus a monthly Mega Draw, for grocery vouchers, fuel vouchers, and cash prizes. Payments go through M-PAiSA or MyCash.\n\n" +
-      "Check the **Rewards** page for current pricing and sign-up.",
+      "**LomaVata Rewards: not launched yet**\n\n" +
+      "It's a planned prize draw with weekly draws and a monthly Mega Draw for grocery vouchers, fuel vouchers and cash. " +
+      "You can't enter yet, and prices and the first draw date aren't confirmed.\n\n" +
+      "You can register your interest on the [Rewards page](https://lomavata.com.fj/rewards/).",
   },
   {
     id: 'meditrack',
