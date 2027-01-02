@@ -1,4 +1,6 @@
 import { LVTS_KNOWLEDGE } from '../data/lvtsKnowledge';
+import { buildKnowledge } from '../data/lomaBrain';
+import knowledgeFile from '../data/loma-knowledge.md?raw';
 
 /** A file shown on a visitor's chat bubble. */
 export interface ChatFile {
@@ -82,7 +84,7 @@ export function timeOf(at: number): string {
 /** A link to one of this site's own pages opens in this tab, so the chat comes along; others open a new tab. */
 const ownPage = (href?: string) => {
   if (!href) return undefined;
-  const m = href.match(/^https:\/\/(?:fijianblood\.github\.io\/lvts|lvts\.lomavatatechfiji\.workers\.dev)(?:\/(.*))?$/i);
+  const m = href.match(/^https:\/\/(?:(?:www\.)?lomavata\.com\.fj|fijianblood\.github\.io\/lvts|lvts\.lomavatatechfiji\.workers\.dev)(?:\/(.*))?$/i);
   return m ? `${import.meta.env.BASE_URL}${m[1] ?? ''}` : undefined;
 };
 
@@ -103,7 +105,5 @@ export const markdownComponents = {
   ),
 };
 
-export const LVTS_KNOWLEDGE_SUMMARY: string = LVTS_KNOWLEDGE
-  .slice(0, 30)
-  .map(e => `Q: ${e.keywords.join(', ')}\nA: ${e.answer}`)
-  .join('\n\n');
+/** Everything Loma is told about LvTS, sent with each question. */
+export const LVTS_KNOWLEDGE_SUMMARY: string = buildKnowledge(knowledgeFile, LVTS_KNOWLEDGE);

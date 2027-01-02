@@ -20,7 +20,7 @@ export const LIMITS = {
   /** The whole chat request body, in bytes. Files never travel in it. */
   maxChatBytes: 1_000_000,
   /** Characters of the site's knowledge summary. */
-  maxKnowledgeChars: 60_000,
+  maxKnowledgeChars: 80_000,
   /** Largest file accepted by POST /upload (Cloudflare's free plan allows 100 MB per request). */
   maxUploadBytes: 50 * 1024 * 1024,
   /** Uploaded files expire after this many seconds (Claude's Files API allows 1 hour to 90 days). */
