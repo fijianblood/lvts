@@ -52,7 +52,7 @@ export default function DiscoverServices({ onNav }: { onNav: (p: string) => void
           <div style={card}>
             <div style={{ ...icon, background: 'rgba(242,169,60,0.14)' }} aria-hidden="true">🖧</div>
             <div style={h3}>Networking</div>
-            <p style={p}>Home and office networks set up and troubleshot — Wi-Fi, LAN and Linux — backed by CCNA and hands-on tools like nmap, tcpdump and dig.</p>
+            <p style={p}>Home and office networks set up and troubleshot — Wi-Fi, LAN and Linux — with hands-on tools like nmap, tcpdump and dig.</p>
             <a {...pageLink('services', onNav)} style={cta}>See our services →</a>
           </div>
           <div style={card}>

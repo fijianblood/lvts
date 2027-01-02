@@ -22,18 +22,15 @@ export const LVTS_KNOWLEDGE: KnowledgeEntry[] = [
       "Ask me about any of these, or [chat with us directly on WhatsApp](https://wa.me/6797466941) for anything specific.",
   },
   {
-    id: 'ccna-networking-cert',
+    id: 'networking-setup',
     keywords: [
-      'ccna', 'cisco', 'cisco certified', 'network certification', 'networking certification',
-      'certified network', 'network engineer', 'are you certified', 'network qualifications',
-      'qualified networking', 'ccna notes', 'ccna resources', 'study for ccna', 'learn networking',
+      'networking setup', 'network setup', 'set up my network', 'set up wifi', 'office network',
+      'home network', 'router setup', 'configure router', 'network installation', 'network engineer',
     ],
     answer:
-      "**CCNA Certified**\n\n" +
-      "Josese (Joe) holds a CCNA (Cisco Certified Network Associate) certification — covering IP networking fundamentals, routing & switching, network security basics, and troubleshooting.\n\n" +
-      "That backs our networking setup service: home/office Wi-Fi and LAN setup, router/switch configuration, and network troubleshooting done to a certified standard.\n\n" +
-      "Studying for CCNA yourself? Here's a solid set of community study notes: [CCNA_Course_Notes on GitHub](https://github.com/psaumur/CCNA_Course_Notes) (notes from Jeremy's IT Lab CCNA 200-301 course).\n\n" +
-      "[Message us on WhatsApp](https://wa.me/6797466941) if you need networking set up or fixed.",
+      "**Networking setup**\n\n" +
+      "We set up and fix home and office networks: Wi-Fi and LAN, router and switch configuration, and network troubleshooting.\n\n" +
+      "[Message us on WhatsApp](https://wa.me/6797466941) with what you need for a quote.",
   },
   {
     id: 'linux-networking-commands',
